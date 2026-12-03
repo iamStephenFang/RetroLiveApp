@@ -18,19 +18,27 @@ does not copy captures into the system Camera Roll.
 
 ## Capture contract
 
-1. Create the permanent UUID, shutter timestamp, orientation, camera position,
-   mirroring state, flash mode, and selected aspect ratio before asynchronous
-   JPEG completion.
+1. Create the permanent UUID, requested shutter timestamp, orientation, camera
+   position, mirroring state, flash mode, and selected aspect ratio before
+   asynchronous JPEG completion.
 2. Capture `photo.jpg` independently at the shutter event; never substitute a
    frame extracted from `motion.mov`.
 3. Keep a bounded compressed rolling movie on disk and close it after the
    configured post-roll window.
-4. Trim motion around the same shutter event and record actual duration,
-   dimensions, frame rate, audio presence, pre-roll, post-roll, and still time.
-5. If recording, trimming, or motion validation fails, commit `motion: null`,
+4. When the platform exposes a compatible capture-session clock, derive the
+   JPEG's source-movie position from its sample-buffer presentation timestamp.
+   Trim around that measured position and write `stillImageTimeAccuracy` as
+   `measured`. If the clock or timestamp is unavailable or invalid, retain the
+   requested shutter timestamp and write `estimated`.
+5. Record actual motion duration, dimensions, frame rate, audio presence,
+   pre-roll, post-roll, and still time. Do not begin motion export until the
+   asynchronous JPEG result has resolved its timing path.
+6. If recording, trimming, or motion validation fails, commit `motion: null`,
    zero motion timings, and no MOV while retaining the captured JPEG.
-6. Camera switching, orientation changes, interruptions, backgrounding, and
+7. Camera switching, orientation changes, interruptions, backgrounding, and
    session restart must not expose partial assets or reuse an asset identifier.
+   After locking or returning from the Home screen, recover the preview when
+   the capture session is available and re-enable the shutter after restart.
 
 ## Storage transaction
 
@@ -90,6 +98,10 @@ state, and app build.
 7. For `4:3`, `1:1`, and `16:9`, verify persistence across relaunch, control
    rotation, preview/focus alignment, and saved still/motion composition.
 8. Confirm no capture is written to the system Camera Roll.
+9. On an iPhone 5c, repeat lock/unlock and Home/App cycles with both cameras and
+   motion capture on and off. Verify that the preview returns and each
+   subsequent shutter press saves a photo. Repeat while a shot is in post-roll
+   and while the library covers the camera.
 
 Focus/exposure cases are owned by [Tap to Focus](tap-to-focus.md). Camera chrome
 comparison is owned by [Camera UI Measurements](camera-ui-measurements.md).

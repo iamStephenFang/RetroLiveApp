@@ -54,6 +54,7 @@ int main(void)
         event.orientation = RLVCaptureOrientationPortrait;
         event.cameraPosition = AVCaptureDevicePositionBack;
         event.flashMode = @"off";
+        event.stillImageTimeMeasured = YES;
         event.stillImageTimeSeconds = 1.5;
         event.preRollSeconds = 1.5;
         event.postRollSeconds = 1.5;
@@ -95,6 +96,7 @@ int main(void)
             [[motion objectForKey:@"durationSeconds"] doubleValue] != 3.0 ||
             [[motion objectForKey:@"frameRate"] doubleValue] != 30.0 ||
             [[capture objectForKey:@"stillImageTimeSeconds"] doubleValue] != 1.5 ||
+            ![[capture objectForKey:@"stillImageTimeAccuracy"] isEqualToString:@"measured"] ||
             ![[thumbnail objectForKey:@"filename"] isEqualToString:@"thumbnail.jpg"] ||
             [[thumbnail objectForKey:@"width"] unsignedIntegerValue] == 0 ||
             [[thumbnail objectForKey:@"height"] unsignedIntegerValue] == 0) {
@@ -129,6 +131,7 @@ int main(void)
         NSDictionary *photoCapture = [photoManifest objectForKey:@"capture"];
         if ([photoManifest objectForKey:@"motion"] != [NSNull null] ||
             [[photoCapture objectForKey:@"stillImageTimeSeconds"] doubleValue] != 0.0 ||
+            ![[photoCapture objectForKey:@"stillImageTimeAccuracy"] isEqualToString:@"estimated"] ||
             [[photoCapture objectForKey:@"preRollSeconds"] doubleValue] != 0.0 ||
             [[photoCapture objectForKey:@"postRollSeconds"] doubleValue] != 0.0) {
             fprintf(stderr, "FAIL photo-only manifest semantics\n");

@@ -19,6 +19,8 @@ typedef NS_ENUM(NSInteger, RLVCaptureOrientation) {
 @property (nonatomic, assign, getter=isMirrored) BOOL mirrored;
 @property (nonatomic, copy) NSString *flashMode;
 @property (nonatomic, copy) NSString *aspectRatio;
+/// YES only when the still marker was derived from the JPEG sample timestamp.
+@property (nonatomic, assign) BOOL stillImageTimeMeasured;
 @property (nonatomic, assign) NSTimeInterval stillImageTimeSeconds;
 @property (nonatomic, assign) NSTimeInterval preRollSeconds;
 @property (nonatomic, assign) NSTimeInterval postRollSeconds;

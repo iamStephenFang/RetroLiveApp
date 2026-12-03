@@ -109,8 +109,9 @@ Sharing advertises a `_retrolive._tcp.` Bonjour service and exposes only committ
 5. Use the **Library** tab to browse assets imported by RetroLive, or open Photos to verify the imported photo or Live Photo.
 
 The importer uses system tabs for Devices, Library, and Settings. On iOS 26 and
-later they adopt the system Liquid Glass appearance; earlier systems render them
-as ordinary tabs.
+later, Library and Settings share the main Liquid Glass tab group, with Devices
+as a separate trailing tab. Tapping Devices switches to the device page.
+Earlier systems retain the ordinary three-tab layout.
 
 If discovery fails, confirm that both devices are on the same Wi-Fi network, Local Network permission is enabled for both apps, sharing is still running, and the network does not isolate wireless[...]
 

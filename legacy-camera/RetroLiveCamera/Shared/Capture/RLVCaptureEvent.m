@@ -9,6 +9,7 @@
 @synthesize mirrored = _mirrored;
 @synthesize flashMode = _flashMode;
 @synthesize aspectRatio = _aspectRatio;
+@synthesize stillImageTimeMeasured = _stillImageTimeMeasured;
 @synthesize stillImageTimeSeconds = _stillImageTimeSeconds;
 @synthesize preRollSeconds = _preRollSeconds;
 @synthesize postRollSeconds = _postRollSeconds;

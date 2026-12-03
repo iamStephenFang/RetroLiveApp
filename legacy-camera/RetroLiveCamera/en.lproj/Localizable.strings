@@ -5,6 +5,8 @@
 "camera.flash.on" = "Flash On";
 "camera.flash.off" = "Flash Off";
 "camera.last_photo" = "Last Photo";
+"camera.saving" = "Saving photo";
+"camera.thumbnail.loading" = "Loading thumbnail";
 "camera.live.capturing" = "Capturing Live Photo";
 "camera.live.toggle" = "Live Photo";
 "camera.live.on" = "On";

@@ -72,7 +72,46 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
     private var tabs: some View {
+        if #available(iOS 26.0, *) {
+            separatedDeviceTabs
+        } else {
+            standardTabs
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private var separatedDeviceTabs: some View {
+        TabView(selection: $selectedTab) {
+            Tab(L10n.text("tab.library"), systemImage: "photo.stack", value: ImporterTab.library) {
+                libraryNavigation
+            }
+            Tab(L10n.text("tab.settings"), systemImage: "gearshape", value: ImporterTab.settings) {
+                settingsNavigation
+            }
+            Tab(
+                L10n.text("tab.devices"),
+                systemImage: "iphone.gen2",
+                value: ImporterTab.devices,
+                role: deviceTabRole
+            ) {
+                deviceNavigation
+            }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private var deviceTabRole: TabRole {
+        if #available(iOS 27.0, *) {
+            return .prominent
+        }
+        // iOS 26 exposes the detached trailing position through the search role.
+        // Keep the device label and destination, without attaching searchable UI.
+        return .search
+    }
+
+    private var standardTabs: some View {
         TabView(selection: $selectedTab) {
             deviceNavigation
                 .tabItem { Label(L10n.text("tab.devices"), systemImage: "iphone.gen2") }

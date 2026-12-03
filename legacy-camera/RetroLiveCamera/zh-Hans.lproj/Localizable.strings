@@ -5,6 +5,8 @@
 "camera.flash.on" = "闪光灯 开";
 "camera.flash.off" = "闪光灯 关";
 "camera.last_photo" = "上一张照片";
+"camera.saving" = "正在保存照片";
+"camera.thumbnail.loading" = "正在加载缩略图";
 "camera.live.capturing" = "正在拍摄实况照片";
 "camera.live.toggle" = "实况照片";
 "camera.live.on" = "开启";

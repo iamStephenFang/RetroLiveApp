@@ -25,7 +25,7 @@
         event.flashMode ?: @"off", @"flashMode",
         event.aspectRatio ?: @"4:3", @"aspectRatio",
         [NSNumber numberWithDouble:hasMotion ? event.stillImageTimeSeconds : 0.0], @"stillImageTimeSeconds",
-        @"estimated", @"stillImageTimeAccuracy",
+        hasMotion && event.stillImageTimeMeasured ? @"measured" : @"estimated", @"stillImageTimeAccuracy",
         [NSNumber numberWithDouble:hasMotion ? event.preRollSeconds : 0.0], @"preRollSeconds",
         [NSNumber numberWithDouble:hasMotion ? event.postRollSeconds : 0.0], @"postRollSeconds",
         [NSNumber numberWithLongLong:milliseconds], @"shutterTimestampUnixMilliseconds", nil];

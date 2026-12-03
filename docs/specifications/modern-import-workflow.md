@@ -34,8 +34,14 @@ The importer is a system `TabView` application with three destinations:
    access, and version details. The About section links to the release notes,
    privacy policy, and official RetroLive website.
 
-On iOS 26 and later, the system provides the Liquid Glass tab appearance.
-Earlier systems render the same three destinations as ordinary tabs.
+On iOS 26 and later, Library and Settings share the main Liquid Glass tab group,
+with Devices occupying the separate trailing position. Devices remains a page
+destination, not a sheet action; the initial selection remains Devices. iOS 26
+uses the system search tab role solely for this position, with an explicit device
+label and icon and no searchable field. On iOS 27 and later, the prominent tab
+role provides that position directly. Native tab visibility continues to apply
+in asset previews and batch selection mode.
+Earlier systems retain the ordinary Devices, Library, Settings tab order.
 
 Outside selection mode, tapping a remote asset opens a preview and never starts
 an import. A photo preview loads the full-resolution still. A motion preview may

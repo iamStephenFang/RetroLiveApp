@@ -38,6 +38,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, assign) NSUInteger thumbnailRequestGeneration;
 @property (nonatomic, copy) NSString *activeAspectRatio;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
+@property (nonatomic, assign, getter=isLoadingThumbnail) BOOL loadingThumbnail;
+@property (nonatomic, strong) UIView *thumbnailBusyOverlay;
+@property (nonatomic, strong) UIActivityIndicatorView *thumbnailActivityIndicator;
 @property (nonatomic, strong) UIAlertView *errorAlertView;
 @property (nonatomic, strong) UITapGestureRecognizer *focusTapGestureRecognizer;
 @property (nonatomic, strong) UITapGestureRecognizer *zoomDoubleTapGestureRecognizer;
@@ -52,6 +55,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)configureCameraActions;
 - (BOOL)isCameraInteractionAvailable;
 - (void)updateCameraControls;
+- (void)configureThumbnailBusyIndicator;
 - (void)configureFocusReticle;
 - (void)requestFocusAtPreviewPoint:(CGPoint)point;
 - (void)showFocusReticleAtPreviewPoint:(CGPoint)point;
@@ -78,6 +82,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     if (![@[@"4:3", @"1:1", @"16:9"] containsObject:savedAspectRatio]) savedAspectRatio = @"4:3";
     self.activeAspectRatio = savedAspectRatio;
     [self configureCameraActions];
+    [self configureThumbnailBusyIndicator];
     [self updateCameraControls];
 
     self.shutterOverlay = [[UIView alloc] initWithFrame:self.previewView.bounds];
@@ -142,10 +147,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     (void)notification;
     if (!self.isViewVisible) return;
-    [self.captureController refreshPreviewLayer];
-    [self attachPreviewLayerIfNeeded];
-    [self updatePreviewFrame];
-    [self.captureController resumeAfterInterruption];
+    [self.captureController startRunning];
 }
 
 - (void)viewDidLayoutSubviews
@@ -187,6 +189,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         // captured media and rotating controls, not to the preview surface.
         previewConnection.videoOrientation = AVCaptureVideoOrientationPortrait;
     }
+    [self updatePreviewFrame];
     [self.view setNeedsLayout];
 }
 
@@ -242,16 +245,26 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 - (BOOL)isCameraInteractionAvailable
 {
-    return self.captureController.state == RLVCaptureStateRunning &&
+    return self.isViewVisible &&
+        [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive &&
+        self.captureController.state == RLVCaptureStateRunning &&
         !self.captureController.isSwitchingCamera && !self.isSavingAsset;
 }
 
 - (void)updateCameraControls
 {
     BOOL available = [self isCameraInteractionAvailable];
+    BOOL thumbnailBusy = self.isSavingAsset || self.isLoadingThumbnail;
     self.shutterButton.enabled = available;
-    self.thumbnailButton.enabled = available &&
+    self.thumbnailButton.enabled = available && !thumbnailBusy &&
         [self.thumbnailButton imageForState:UIControlStateNormal] != nil;
+    self.thumbnailBusyOverlay.hidden = !thumbnailBusy;
+    [self.thumbnailButton bringSubviewToFront:self.thumbnailBusyOverlay];
+    if (thumbnailBusy) [self.thumbnailActivityIndicator startAnimating];
+    else [self.thumbnailActivityIndicator stopAnimating];
+    self.thumbnailButton.accessibilityValue = self.isSavingAsset
+        ? NSLocalizedString(@"camera.saving", nil)
+        : (self.isLoadingThumbnail ? NSLocalizedString(@"camera.thumbnail.loading", nil) : nil);
     self.livePhotoButton.enabled = available;
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
@@ -262,6 +275,27 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.zoomIndicatorButton.enabled = available;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton |
         (available ? 0 : UIAccessibilityTraitNotEnabled);
+}
+
+- (void)configureThumbnailBusyIndicator
+{
+    self.thumbnailBusyOverlay = [[UIView alloc] initWithFrame:CGRectZero];
+    self.thumbnailBusyOverlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+    self.thumbnailBusyOverlay.userInteractionEnabled = NO;
+    self.thumbnailBusyOverlay.isAccessibilityElement = NO;
+    [self.thumbnailButton addSubview:self.thumbnailBusyOverlay];
+    RLVPinViewToEdges(self.thumbnailBusyOverlay, self.thumbnailButton);
+
+    self.thumbnailActivityIndicator = [[UIActivityIndicatorView alloc]
+        initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhite];
+    self.thumbnailActivityIndicator.hidesWhenStopped = YES;
+    self.thumbnailActivityIndicator.isAccessibilityElement = NO;
+    [self.thumbnailBusyOverlay addSubview:self.thumbnailActivityIndicator];
+    RLVPrepareViewsForAutoLayout(@[self.thumbnailActivityIndicator]);
+    RLVAlignViews(self.thumbnailBusyOverlay, self.thumbnailActivityIndicator, NSLayoutAttributeCenterX,
+        self.thumbnailBusyOverlay, NSLayoutAttributeCenterX);
+    RLVAlignViews(self.thumbnailBusyOverlay, self.thumbnailActivityIndicator, NSLayoutAttributeCenterY,
+        self.thumbnailBusyOverlay, NSLayoutAttributeCenterY);
 }
 
 - (void)configureFocusReticle
@@ -418,7 +452,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)thumbnailPressed:(id)sender
 {
     (void)sender;
-    if (![self isCameraInteractionAvailable]) return;
+    if (![self isCameraInteractionAvailable] || self.isLoadingThumbnail) return;
     self.thumbnailButton.enabled = NO;
     __weak RLVBaseCameraViewController *controller = self;
     [[RLVAssetStore sharedStore] loadAssetsWithCompletion:^(NSArray *assets, NSError *error) {
@@ -687,6 +721,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 - (void)captureController:(RLVCaptureController *)controller didChangeState:(RLVCaptureState)state
 {
+    if (self.isViewVisible && (state == RLVCaptureStateRunning || state == RLVCaptureStateCapturing)) {
+        [self attachPreviewLayerIfNeeded];
+    }
     self.shutterButton.capturing = state == RLVCaptureStateCapturing;
     [self updateCameraControls];
     if (state != RLVCaptureStateRunning) {
@@ -767,6 +804,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)updateThumbnail
 {
     NSUInteger generation = ++self.thumbnailRequestGeneration;
+    self.loadingThumbnail = YES;
+    [self updateCameraControls];
     __weak RLVBaseCameraViewController *controller = self;
     [[RLVAssetStore sharedStore] loadAssetsWithCompletion:^(NSArray *assets, NSError *error) {
         (void)error;
@@ -774,6 +813,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         RLVAsset *asset = [assets count] > 0 ? [assets objectAtIndex:0] : nil;
         controller.thumbnailRequestAssetId = asset.assetId;
         if (!asset) {
+            controller.loadingThumbnail = NO;
             [controller.thumbnailButton setImage:nil forState:UIControlStateNormal];
             [controller updateCameraControls];
             return;
@@ -809,6 +849,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
                 controller.thumbnailButton.imageView.contentMode = UIViewContentModeScaleAspectFill;
                 controller.thumbnailButton.clipsToBounds = YES;
             }
+            controller.loadingThumbnail = NO;
             [controller updateCameraControls];
         });
     });

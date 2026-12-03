@@ -31,7 +31,7 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 /// Current lifecycle state. Observe delegate changes rather than polling during transitions.
 @property (nonatomic, assign, readonly) RLVCaptureState state;
 /// Layer attached to the current session; it may be replaced during foreground recovery.
-@property (nonatomic, strong, readonly) AVCaptureVideoPreviewLayer *previewLayer;
+@property (atomic, strong, readonly) AVCaptureVideoPreviewLayer *previewLayer;
 @property (nonatomic, assign, readonly) AVCaptureDevicePosition cameraPosition;
 @property (nonatomic, assign, readonly, getter=isSwitchingCamera) BOOL switchingCamera;
 @property (nonatomic, assign, readonly) AVCaptureFlashMode flashMode;
@@ -52,10 +52,6 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 - (void)stopRunning;
 /// Stops session work while preserving enough state for foreground recovery.
 - (void)interrupt;
-/// Rebuilds preview state as needed and restarts after an interruption.
-- (void)resumeAfterInterruption;
-/// Replaces the preview layer when the existing layer no longer renders session output.
-- (void)refreshPreviewLayer;
 /// Captures a still and, when enabled and available, its rolling-motion companion.
 ///
 /// - Parameters:

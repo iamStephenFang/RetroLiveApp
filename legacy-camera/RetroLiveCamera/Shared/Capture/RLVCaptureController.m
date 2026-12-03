@@ -18,13 +18,14 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 @property (nonatomic, strong) AVCaptureStillImageOutput *stillImageOutput;
 @property (nonatomic, strong) AVCaptureMovieFileOutput *movieFileOutput;
 @property (nonatomic, strong) AVCaptureDeviceInput *audioInput;
-@property (nonatomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
+@property (atomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
 @property (nonatomic, assign, readwrite) AVCaptureDevicePosition cameraPosition;
 @property (nonatomic, assign, readwrite, getter=isSwitchingCamera) BOOL switchingCamera;
 @property (nonatomic, assign, readwrite) AVCaptureFlashMode flashMode;
 @property (nonatomic, assign, readwrite) CGFloat zoomFactor;
 @property (nonatomic, assign, readwrite) CGFloat requestedZoomFactor;
 @property (nonatomic, assign, readwrite) CGFloat maximumZoomFactor;
+@property (nonatomic, strong) NSURL *recordingURL;
 @property (nonatomic, strong) NSURL *rollingURL;
 @property (nonatomic, strong) NSDate *rollingStartedAt;
 @property (nonatomic, strong) RLVCaptureEvent *pendingEvent;
@@ -32,9 +33,16 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 @property (nonatomic, strong) NSURL *pendingMotionURL;
 @property (nonatomic, assign) BOOL pendingMotionFinished;
 @property (nonatomic, assign) BOOL pendingMotionRequested;
+@property (nonatomic, assign) BOOL pendingMotionSourceReady;
+@property (nonatomic, assign) NSTimeInterval pendingSourceStillImageTimeSeconds;
 @property (nonatomic, assign) AVCaptureVideoOrientation rollingOrientation;
 @property (nonatomic, assign) BOOL wantsSessionRunning;
+// The main thread advances the request generation before enqueuing lifecycle work.
+@property (atomic, assign) NSUInteger sessionRequestGeneration;
 @property (nonatomic, assign) NSUInteger sessionStartGeneration;
+@property (nonatomic, assign) BOOL sessionStartPending;
+@property (nonatomic, assign) BOOL sessionReady;
+@property (nonatomic, assign) BOOL previewNeedsRefresh;
 @property (nonatomic, assign) BOOL cameraSwitchPending;
 @property (nonatomic, assign) BOOL orientationRestartPending;
 @property (nonatomic, assign) CGFloat pendingZoomFactor;
@@ -42,7 +50,13 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 @property (nonatomic, assign) BOOL zoomUpdateScheduled;
 @property (nonatomic, assign) NSUInteger zoomRequestGeneration;
 @property (nonatomic, assign) NSUInteger cameraSwitchZoomRequestGeneration;
+- (void)beginSessionStartOnSessionQueue;
+- (void)stopSessionWithState:(RLVCaptureState)state;
+- (void)markSessionInterruptedOnSessionQueue;
+- (void)refreshPreviewLayer;
 - (void)startSessionOnSessionQueueForGeneration:(NSUInteger)generation remainingRetries:(NSUInteger)remainingRetries;
+- (void)beginPendingMotionExportIfReady;
+- (void)applyStillImagePresentationTime:(CMTime)presentationTime toEvent:(RLVCaptureEvent *)event;
 - (void)resetFocusAndExposureForDevice:(AVCaptureDevice *)device;
 - (void)subjectAreaDidChange:(NSNotification *)notification;
 - (void)finishPointOfInterestRequest:(void (^)(RLVPointOfInterestResult result))completion
@@ -153,6 +167,10 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
             [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:0];
             [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sessionRuntimeError:)
                                                          name:AVCaptureSessionRuntimeErrorNotification object:session];
+            [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sessionWasInterrupted:)
+                                                         name:AVCaptureSessionWasInterruptedNotification object:session];
+            [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sessionInterruptionEnded:)
+                                                         name:AVCaptureSessionInterruptionEndedNotification object:session];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             if (error) {
@@ -174,39 +192,67 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
 - (void)startRunning
 {
+    NSUInteger generation = self.sessionRequestGeneration + 1;
+    self.sessionRequestGeneration = generation;
     dispatch_async(_sessionQueue, ^{
         self.wantsSessionRunning = YES;
-        NSUInteger generation = ++self.sessionStartGeneration;
-        [self startSessionOnSessionQueueForGeneration:generation remainingRetries:1];
+        self.sessionStartGeneration = generation;
+        self.sessionStartPending = NO;
+        [self beginSessionStartOnSessionQueue];
     });
+}
+
+- (void)beginSessionStartOnSessionQueue
+{
+    if (self.sessionStartPending || !self.wantsSessionRunning || !self.session) return;
+    NSUInteger generation = self.sessionStartGeneration;
+    if (generation != self.sessionRequestGeneration) return;
+
+    self.sessionStartPending = YES;
+    self.sessionReady = NO;
+    [self startSessionOnSessionQueueForGeneration:generation remainingRetries:3];
 }
 
 - (void)startSessionOnSessionQueueForGeneration:(NSUInteger)generation remainingRetries:(NSUInteger)remainingRetries
 {
-    if (!self.wantsSessionRunning || generation != self.sessionStartGeneration) return;
-    if (!self.session) return;
-
+    if (generation != self.sessionRequestGeneration) return;
     BOOL wasRunning = [self.session isRunning];
-    if (!wasRunning) [self.session startRunning];
-    if ([self.session isRunning]) {
-        AVCaptureConnection *previewConnection = self.previewLayer.connection;
-        if (previewConnection && ![previewConnection isEnabled]) previewConnection.enabled = YES;
+    if (![self.session isInterrupted] && !wasRunning) [self.session startRunning];
+    if (generation != self.sessionRequestGeneration) return;
+
+    BOOL interrupted = [self.session isInterrupted];
+    if (interrupted) {
+        // The interruption-ended notification can arrive after the app becomes active.
+        [self markSessionInterruptedOnSessionQueue];
+    } else if ([self.session isRunning]) {
+        self.sessionStartPending = NO;
+        self.sessionReady = YES;
+        BOOL refreshPreview = self.previewNeedsRefresh;
+        self.previewNeedsRefresh = NO;
         if (!wasRunning) [self resetFocusAndExposureForDevice:self.videoInput.device];
         [self startRollingRecording];
         RLVCaptureState runningState = self.pendingEvent ? RLVCaptureStateCapturing : RLVCaptureStateRunning;
-        dispatch_async(dispatch_get_main_queue(), ^{ [self updateState:runningState]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != self.sessionRequestGeneration) return;
+            if (refreshPreview) [self refreshPreviewLayer];
+            AVCaptureConnection *previewConnection = self.previewLayer.connection;
+            if (previewConnection && ![previewConnection isEnabled]) previewConnection.enabled = YES;
+            [self updateState:runningState];
+        });
         return;
     }
 
     if (remainingRetries > 0) {
-        NSLog(@"RetroLive: capture session did not start; retrying once");
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), _sessionQueue, ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), _sessionQueue, ^{
             [self startSessionOnSessionQueueForGeneration:generation remainingRetries:remainingRetries - 1];
         });
         return;
     }
 
+    self.sessionStartPending = NO;
+    if (interrupted) return;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (generation != self.sessionRequestGeneration) return;
         [self updateState:RLVCaptureStateFailed];
         [self notifyError:[self errorWithCode:5 description:NSLocalizedString(@"capture.error.session_failed", nil)]];
     });
@@ -214,35 +260,31 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
 - (void)stopRunning
 {
-    NSUInteger zoomGeneration = [self recordZoomTargetOnMainThread:1.0];
-    dispatch_async(_sessionQueue, ^{
-        self.wantsSessionRunning = NO;
-        self.sessionStartGeneration += 1;
-        [self resetFocusAndExposureForDevice:self.videoInput.device];
-        [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:zoomGeneration];
-        if ([self.movieFileOutput isRecording]) [self.movieFileOutput stopRecording];
-        if ([self.session isRunning]) {
-            [self.session stopRunning];
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{ [self updateState:RLVCaptureStateIdle]; });
-    });
+    [self stopSessionWithState:RLVCaptureStateIdle];
 }
 
 - (void)interrupt
 {
-    dispatch_async(_sessionQueue, ^{
-        self.wantsSessionRunning = NO;
-        self.sessionStartGeneration += 1;
-        [self resetFocusAndExposureForDevice:self.videoInput.device];
-        if ([self.movieFileOutput isRecording]) [self.movieFileOutput stopRecording];
-        if ([self.session isRunning]) [self.session stopRunning];
-        dispatch_async(dispatch_get_main_queue(), ^{ [self updateState:RLVCaptureStateInterrupted]; });
-    });
+    [self stopSessionWithState:RLVCaptureStateInterrupted];
 }
 
-- (void)resumeAfterInterruption
+- (void)stopSessionWithState:(RLVCaptureState)state
 {
-    [self startRunning];
+    self.sessionRequestGeneration += 1;
+    BOOL resetZoom = state == RLVCaptureStateIdle;
+    NSUInteger zoomGeneration = resetZoom ? [self recordZoomTargetOnMainThread:1.0] : 0;
+    dispatch_async(_sessionQueue, ^{
+        self.wantsSessionRunning = NO;
+        self.sessionStartPending = NO;
+        self.sessionReady = NO;
+        self.previewNeedsRefresh = YES;
+        [self resetFocusAndExposureForDevice:self.videoInput.device];
+        if (resetZoom) [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:zoomGeneration];
+        if ([self.movieFileOutput isRecording]) [self.movieFileOutput stopRecording];
+        // An interrupted session can still have a pending start request in AVFoundation.
+        if ([self.session isRunning] || [self.session isInterrupted]) [self.session stopRunning];
+    });
+    [self updateState:state];
 }
 
 - (void)refreshPreviewLayer
@@ -282,10 +324,6 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
             [self startRollingRecording];
         } else if ([self.movieFileOutput isRecording]) {
             [self.movieFileOutput stopRecording];
-        } else {
-            if (self.rollingURL) [[NSFileManager defaultManager] removeItemAtURL:self.rollingURL error:NULL];
-            self.rollingURL = nil;
-            self.rollingStartedAt = nil;
         }
     });
 }
@@ -311,16 +349,15 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     self.pendingMotionURL = nil;
     self.pendingMotionFinished = NO;
     self.pendingMotionRequested = self.isMotionCaptureEnabled && [self.movieFileOutput isRecording];
+    self.pendingMotionSourceReady = NO;
+    self.pendingSourceStillImageTimeSeconds = 0.0;
     [self updateState:RLVCaptureStateCapturing];
 
     dispatch_async(_sessionQueue, ^{
         AVCaptureConnection *connection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
-        if (connection == nil) {
-            self.pendingEvent = nil;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self updateState:RLVCaptureStateRunning];
-                [self notifyError:[self errorWithCode:6 description:NSLocalizedString(@"capture.error.still_connection", nil)]];
-            });
+        if (!self.sessionReady || [self.session isInterrupted] ||
+            connection == nil || ![connection isEnabled] || ![connection isActive]) {
+            [self failPendingCapture:[self errorWithCode:6 description:NSLocalizedString(@"capture.error.still_connection", nil)]];
             return;
         }
         if ([connection isVideoOrientationSupported]) {
@@ -332,13 +369,16 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
         [self.stillImageOutput captureStillImageAsynchronouslyFromConnection:connection
                                                            completionHandler:^(CMSampleBufferRef buffer, NSError *error) {
             NSData *data = buffer ? [AVCaptureStillImageOutput jpegStillImageNSDataRepresentation:buffer] : nil;
+            CMTime presentationTime = buffer ? CMSampleBufferGetPresentationTimeStamp(buffer) : kCMTimeInvalid;
             dispatch_async(self->_sessionQueue, ^{
                 if (self.pendingEvent != event) return;
                 if (!data) {
                     [self failPendingCapture:error ?: [self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
                     return;
                 }
+                [self applyStillImagePresentationTime:presentationTime toEvent:event];
                 self.pendingPhotoData = data;
+                [self beginPendingMotionExportIfReady];
                 if (self.pendingMotionFinished) {
                     [self completePendingCaptureWithMotionURL:nil];
                 }
@@ -434,8 +474,10 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
 - (void)startRollingRecording
 {
-    if (!self.isMotionCaptureEnabled || !self.wantsSessionRunning || ![self.session isRunning] ||
-        self.pendingEvent || [self.movieFileOutput isRecording]) return;
+    if (!self.isMotionCaptureEnabled || !self.sessionReady ||
+        self.sessionStartGeneration != self.sessionRequestGeneration ||
+        ![self.session isRunning] || [self.session isInterrupted] ||
+        self.pendingEvent || self.recordingURL) return;
     AVCaptureConnection *connection = [self.movieFileOutput connectionWithMediaType:AVMediaTypeVideo];
     if (connection == nil || ![connection isEnabled] || ![connection isActive]) {
         _motionCaptureEnabled = NO;
@@ -450,6 +492,7 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     NSURL *url = [self uniqueRollingURLWithPrefix:@"segment"];
     if ([connection isVideoOrientationSupported]) connection.videoOrientation = self.rollingOrientation;
     if ([connection isVideoMirroringSupported]) connection.videoMirrored = self.cameraPosition == AVCaptureDevicePositionFront;
+    self.recordingURL = url;
     self.rollingURL = url;
     self.rollingStartedAt = [NSDate date];
     [self.movieFileOutput startRecordingToOutputFileURL:url recordingDelegate:self];
@@ -474,9 +517,14 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     (void)captureOutput;
     (void)connections;
     dispatch_async(_sessionQueue, ^{
+        // A stopped segment may still be finalizing when the session restarts.
+        if (![outputFileURL isEqual:self.recordingURL]) return;
+        self.recordingURL = nil;
         if (self.pendingEvent && self.pendingMotionRequested) {
             if ([[NSFileManager defaultManager] fileExistsAtPath:[outputFileURL path]]) {
-                [self exportMotionFromRollingURL:outputFileURL startedAt:self.rollingStartedAt event:self.pendingEvent];
+                self.rollingURL = outputFileURL;
+                self.pendingMotionSourceReady = YES;
+                [self beginPendingMotionExportIfReady];
             } else {
                 [self finishMotionWithError:error ?: [self errorWithCode:8 description:NSLocalizedString(@"capture.error.no_movie", nil)]];
             }
@@ -501,11 +549,52 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     });
 }
 
+- (void)beginPendingMotionExportIfReady
+{
+    if (!self.pendingEvent || !self.pendingMotionRequested || !self.pendingPhotoData ||
+        !self.pendingMotionSourceReady || self.pendingMotionFinished) return;
+    self.pendingMotionSourceReady = NO;
+    [self exportMotionFromRollingURL:self.rollingURL startedAt:self.rollingStartedAt event:self.pendingEvent];
+}
+
+- (void)applyStillImagePresentationTime:(CMTime)presentationTime toEvent:(RLVCaptureEvent *)event
+{
+    if (!self.pendingMotionRequested || ![self.movieFileOutput isRecording] ||
+        !CMTIME_IS_NUMERIC(presentationTime) ||
+        ![self.session respondsToSelector:@selector(masterClock)]) return;
+
+    CMClockRef clock = [self.session masterClock];
+    if (!clock) return;
+    CMTime clockTime = CMClockGetTime(clock);
+    CMTime recordedDuration = self.movieFileOutput.recordedDuration;
+    if (!CMTIME_IS_NUMERIC(clockTime) || !CMTIME_IS_NUMERIC(recordedDuration)) return;
+
+    NSTimeInterval captureDelay = CMTimeGetSeconds(CMTimeSubtract(clockTime, presentationTime));
+    NSTimeInterval recordedSeconds = CMTimeGetSeconds(recordedDuration);
+    if (!isfinite(captureDelay) || !isfinite(recordedSeconds) ||
+        captureDelay < -0.05 || recordedSeconds <= 0.0) return;
+
+    captureDelay = MAX(0.0, captureDelay);
+    NSTimeInterval sourceStillTime = recordedSeconds - captureDelay;
+    if (!isfinite(sourceStillTime) || sourceStillTime < 0.0) return;
+
+    self.pendingSourceStillImageTimeSeconds = sourceStillTime;
+    event.stillImageTimeMeasured = YES;
+    event.shutterTimestamp = [NSDate dateWithTimeIntervalSinceNow:-captureDelay];
+}
+
 - (void)exportMotionFromRollingURL:(NSURL *)sourceURL startedAt:(NSDate *)startedAt event:(RLVCaptureEvent *)event
 {
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:sourceURL options:nil];
     NSTimeInterval sourceDuration = CMTimeGetSeconds([asset duration]);
-    NSTimeInterval shutterOffset = [event.shutterTimestamp timeIntervalSinceDate:startedAt];
+    NSTimeInterval shutterOffset = event.stillImageTimeMeasured
+        ? self.pendingSourceStillImageTimeSeconds
+        : [event.shutterTimestamp timeIntervalSinceDate:startedAt];
+    if (event.stillImageTimeMeasured &&
+        (!isfinite(shutterOffset) || shutterOffset < 0.0 || shutterOffset >= sourceDuration)) {
+        event.stillImageTimeMeasured = NO;
+        shutterOffset = [event.shutterTimestamp timeIntervalSinceDate:startedAt];
+    }
     if (!isfinite(sourceDuration) || sourceDuration <= 0.0 || !isfinite(shutterOffset)) {
         [[NSFileManager defaultManager] removeItemAtURL:sourceURL error:NULL];
         [self finishMotionWithError:[self errorWithCode:9 description:NSLocalizedString(@"capture.error.invalid_timeline", nil)]];
@@ -584,10 +673,16 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     self.pendingMotionURL = nil;
     self.pendingMotionFinished = NO;
     self.pendingMotionRequested = NO;
+    self.pendingMotionSourceReady = NO;
+    self.pendingSourceStillImageTimeSeconds = 0.0;
     self.rollingURL = nil;
     self.rollingStartedAt = nil;
+    NSUInteger generation = self.sessionStartGeneration;
+    BOOL sessionReady = self.sessionReady;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.wantsSessionRunning) [self updateState:RLVCaptureStateRunning];
+        if (sessionReady && generation == self.sessionRequestGeneration) {
+            [self updateState:RLVCaptureStateRunning];
+        }
         if ([self.delegate respondsToSelector:@selector(captureController:didCapturePhotoData:motionURL:event:)]) {
             [self.delegate captureController:self didCapturePhotoData:photoData motionURL:completedMotionURL event:event];
         }
@@ -603,6 +698,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     }
     if (self.pendingEvent) {
         self.pendingEvent.stillImageTimeSeconds = 0.0;
+        self.pendingEvent.stillImageTimeMeasured = NO;
         self.pendingEvent.preRollSeconds = 0.0;
         self.pendingEvent.postRollSeconds = 0.0;
         [self completePendingCaptureWithMotionURL:nil];
@@ -612,12 +708,22 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 - (void)failPendingCapture:(NSError *)error
 {
     if (self.pendingMotionURL) [[NSFileManager defaultManager] removeItemAtURL:self.pendingMotionURL error:NULL];
+    if (self.pendingMotionSourceReady && self.rollingURL) {
+        [[NSFileManager defaultManager] removeItemAtURL:self.rollingURL error:NULL];
+        self.rollingURL = nil;
+        self.rollingStartedAt = nil;
+    }
     self.pendingEvent = nil;
     self.pendingPhotoData = nil;
     self.pendingMotionURL = nil;
     self.pendingMotionFinished = NO;
     self.pendingMotionRequested = NO;
+    self.pendingMotionSourceReady = NO;
+    self.pendingSourceStillImageTimeSeconds = 0.0;
+    NSUInteger generation = self.sessionStartGeneration;
+    BOOL sessionReady = self.sessionReady;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (!sessionReady || generation != self.sessionRequestGeneration) return;
         [self updateState:RLVCaptureStateRunning];
         [self notifyError:error];
     });
@@ -911,35 +1017,44 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     return nil;
 }
 
+- (void)sessionWasInterrupted:(NSNotification *)notification
+{
+    dispatch_async(_sessionQueue, ^{
+        if ([notification object] != self.session || ![self.session isInterrupted]) return;
+        [self markSessionInterruptedOnSessionQueue];
+    });
+}
+
+- (void)sessionInterruptionEnded:(NSNotification *)notification
+{
+    dispatch_async(_sessionQueue, ^{
+        if ([notification object] != self.session || [self.session isInterrupted] || self.sessionReady) return;
+        [self beginSessionStartOnSessionQueue];
+    });
+}
+
+- (void)markSessionInterruptedOnSessionQueue
+{
+    self.sessionReady = NO;
+    self.previewNeedsRefresh = YES;
+    NSUInteger generation = self.sessionStartGeneration;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (generation == self.sessionRequestGeneration) [self updateState:RLVCaptureStateInterrupted];
+    });
+}
+
 - (void)sessionRuntimeError:(NSNotification *)notification
 {
     NSError *error = [[notification userInfo] objectForKey:AVCaptureSessionErrorKey];
     NSLog(@"RetroLive: capture session runtime error (%@/%ld): %@", [error domain],
           (long)[error code], [error localizedDescription]);
 
-    // Runtime errors are frequently transient while the app is moving between
-    // foreground and background. They are not, by themselves, a failed user
-    // operation. Keep them out of the modal error path and recover the session
-    // when the camera still wants to be running.
     dispatch_async(_sessionQueue, ^{
-        BOOL shouldRun = self.wantsSessionRunning;
-        if (shouldRun && self.session && ![self.session isRunning]) {
-            [self.session startRunning];
-        }
-        BOOL recovered = shouldRun && [self.session isRunning];
-        if (recovered) [self startRollingRecording];
-        RLVCaptureState recoveredState = self.pendingEvent ? RLVCaptureStateCapturing : RLVCaptureStateRunning;
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (recovered) {
-                [self updateState:recoveredState];
-            } else if (shouldRun) {
-                [self updateState:RLVCaptureStateFailed];
-                [self notifyError:error ?: [self errorWithCode:5 description:NSLocalizedString(@"capture.error.session_failed", nil)]];
-            } else {
-                [self updateState:RLVCaptureStateInterrupted];
-            }
-        });
+        // Failures from startRunning are handled by its bounded retry sequence.
+        if ([notification object] != self.session || !self.sessionReady) return;
+        if ([self.session isRunning] && ![self.session isInterrupted]) return;
+        [self markSessionInterruptedOnSessionQueue];
+        [self beginSessionStartOnSessionQueue];
     });
 }
 
@@ -996,6 +1111,8 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 @synthesize pendingPhotoData = _pendingPhotoData;
 @synthesize pendingMotionURL = _pendingMotionURL;
 @synthesize pendingMotionFinished = _pendingMotionFinished;
+@synthesize pendingMotionSourceReady = _pendingMotionSourceReady;
+@synthesize pendingSourceStillImageTimeSeconds = _pendingSourceStillImageTimeSeconds;
 @synthesize rollingOrientation = _rollingOrientation;
 @synthesize wantsSessionRunning = _wantsSessionRunning;
 @synthesize cameraSwitchPending = _cameraSwitchPending;
