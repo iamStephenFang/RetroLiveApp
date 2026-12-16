@@ -46,6 +46,7 @@ Task-oriented operational guidance:
 - [`ios-6-build-environment.md`](guides/ios-6-build-environment.md) — archived toolchain and device-build requirements.
 - [`legacy-mac-sync-build.md`](guides/legacy-mac-sync-build.md) — one-way source synchronization and local archived-Xcode builds.
 - [`modern-legacy-build.md`](guides/modern-legacy-build.md) — experimental Apple Silicon builds and Wi-Fi/USB deployment to jailbroken legacy devices.
+- [`camera-performance-diagnostics.md`](guides/camera-performance-diagnostics.md) — device timing, log retrieval, and A/B comparison.
 
 ### `specifications/`
 

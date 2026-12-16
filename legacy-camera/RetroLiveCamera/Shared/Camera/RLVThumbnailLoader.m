@@ -2,6 +2,9 @@
 #import "RLVAsset.h"
 #import "RLVAssetStore.h"
 #import <ImageIO/ImageIO.h>
+#if RLV_PERFORMANCE_DIAGNOSTICS
+#import "RLVPerformanceTrace.h"
+#endif
 
 static const CGFloat RLVThumbnailMaximumSize = 120.0;
 static const NSTimeInterval RLVThumbnailRetryDelay = 0.35;
@@ -51,6 +54,7 @@ static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
         RLVThumbnailLoader *strongLoader = loader;
         if (!strongLoader || generation != strongLoader->_requestGeneration) return;
         (void)error;
+        [strongLoader.performanceTrace mark:@"thumbnail_lookup_finished"];
         RLVAsset *asset = [assets count] > 0 ? [assets objectAtIndex:0] : nil;
         if (!asset) {
             [strongLoader finishWithResult:RLVThumbnailResultNoAsset image:NULL generation:generation];
@@ -98,9 +102,15 @@ static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
 {
     if (generation != _requestGeneration) return;
     _loading = NO;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    [self.performanceTrace mark:@"thumbnail_load_finished"];
+#endif
     [self.delegate thumbnailLoader:self didFinishWithResult:result image:image];
 }
 
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@synthesize performanceTrace = _performanceTrace;
+#endif
 @synthesize delegate = _delegate;
 @synthesize loading = _loading;
 

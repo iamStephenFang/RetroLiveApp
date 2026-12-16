@@ -1,6 +1,7 @@
 #import "RLVLibraryViewController.h"
 #import "RLVAssetStore.h"
 #import "RLVLayout.h"
+#import "RLVPerformanceTrace.h"
 #import "RLVSettingsViewController.h"
 #import <ImageIO/ImageIO.h>
 
@@ -59,6 +60,9 @@
 @property (nonatomic, strong) NSCache *thumbnailCache;
 @property (nonatomic, strong) NSOperationQueue *thumbnailQueue;
 @property (nonatomic, assign) NSUInteger reloadGeneration;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@property (nonatomic, strong) RLVPerformanceTrace *libraryTrace;
+#endif
 @property (nonatomic, assign, getter=isSelectingAssets) BOOL selectingAssets;
 @property (nonatomic, strong) UIBarButtonItem *shareButton;
 @property (nonatomic, strong) UIBarButtonItem *deleteButton;
@@ -145,6 +149,11 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
 - (void)viewWillAppear:(BOOL)animated
 {
     [super viewWillAppear:animated];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    [self.libraryTrace finish:@"superseded" error:nil];
+    self.libraryTrace = [[RLVPerformanceTrace alloc] initWithKind:@"library"
+        identifier:[[NSUUID UUID] UUIDString] context:@{}];
+#endif
     if (self.navigationController.navigationBarHidden) {
         [self.navigationController setNavigationBarHidden:NO animated:animated];
     }
@@ -152,6 +161,22 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
     [self updateSelectionToolbarAnimated:NO];
     [self reloadAssets];
 }
+
+#if RLV_PERFORMANCE_DIAGNOSTICS
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    [self.libraryTrace finish:@"left_library" error:nil];
+    self.libraryTrace = nil;
+}
+
+- (void)recordFirstLibraryTile
+{
+    [self.libraryTrace mark:@"first_tile_ready"];
+    [self.libraryTrace finish:@"ok" error:nil];
+    self.libraryTrace = nil;
+}
+#endif
 
 - (void)updateSelectionToolbarAnimated:(BOOL)animated
 {
@@ -209,6 +234,13 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
         (void)error;
         if (!controller || generation != controller.reloadGeneration) return;
         controller.assets = assets ?: [NSArray array];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        [controller.libraryTrace mark:@"assets_loaded"];
+        if (error || [controller.assets count] == 0) {
+            [controller.libraryTrace finish:error ? @"load_failed" : @"empty" error:error];
+            controller.libraryTrace = nil;
+        }
+#endif
         [controller.collectionView reloadData];
         controller.navigationItem.leftBarButtonItem.enabled = [controller.assets count] > 0;
         [controller updateSelectionActions];
@@ -238,6 +270,9 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
     cell.imageView.backgroundColor = [UIColor clearColor];
     UIImage *cachedImage = [self.thumbnailCache objectForKey:asset.assetId];
     cell.imageView.image = cachedImage;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    if (cachedImage) [self recordFirstLibraryTile];
+#endif
     if (!cachedImage) {
         NSString *assetId = [asset.assetId copy];
         NSURL *thumbnailURL = asset.thumbnailURL;
@@ -257,6 +292,9 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
                 if (![currentAsset.assetId isEqualToString:assetId]) return;
                 RLVAssetCell *visibleCell = (RLVAssetCell *)[controller.collectionView cellForItemAtIndexPath:indexPath];
                 visibleCell.imageView.image = image;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+                if (visibleCell && image) [controller recordFirstLibraryTile];
+#endif
             }];
         }];
     }
@@ -377,6 +415,9 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
 @synthesize flowLayout = _flowLayout;
 @synthesize thumbnailCache = _thumbnailCache;
 @synthesize thumbnailQueue = _thumbnailQueue;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@synthesize libraryTrace = _libraryTrace;
+#endif
 @synthesize reloadGeneration = _reloadGeneration;
 @synthesize selectingAssets = _selectingAssets;
 @synthesize shareButton = _shareButton;

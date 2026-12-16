@@ -3,6 +3,9 @@
 @implementation RLVCaptureEvent
 
 @synthesize assetId = _assetId;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@synthesize performanceTrace = _performanceTrace;
+#endif
 @synthesize shutterTimestamp = _shutterTimestamp;
 @synthesize orientation = _orientation;
 @synthesize cameraPosition = _cameraPosition;

@@ -1,5 +1,6 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
+#import "../Utilities/RLVPerformanceTrace.h"
 
 /// EXIF-compatible orientation values persisted in Manifest V1.
 typedef NS_ENUM(NSInteger, RLVCaptureOrientation) {
@@ -13,6 +14,9 @@ typedef NS_ENUM(NSInteger, RLVCaptureOrientation) {
 @interface RLVCaptureEvent : NSObject
 
 @property (nonatomic, copy) NSString *assetId;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@property (nonatomic, strong) RLVPerformanceTrace *performanceTrace;
+#endif
 @property (nonatomic, strong) NSDate *shutterTimestamp;
 @property (nonatomic, assign) RLVCaptureOrientation orientation;
 @property (nonatomic, assign) AVCaptureDevicePosition cameraPosition;

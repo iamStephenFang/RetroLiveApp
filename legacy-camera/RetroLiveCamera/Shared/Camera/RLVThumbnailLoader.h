@@ -12,6 +12,9 @@ typedef NS_ENUM(NSInteger, RLVThumbnailResult) {
 };
 
 @protocol RLVThumbnailLoaderDelegate;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@class RLVPerformanceTrace;
+#endif
 
 /// Delivers the committed asset snapshot on the main thread.
 typedef void (^RLVThumbnailAssetsCompletion)(NSArray *assets, NSError *error);
@@ -28,6 +31,10 @@ typedef void (^RLVThumbnailAssetsLoader)(RLVThumbnailAssetsCompletion completion
 @property (nonatomic, assign) id<RLVThumbnailLoaderDelegate> delegate;
 /// Whether a request is in flight. Changes on the main thread only.
 @property (nonatomic, assign, readonly, getter=isLoading) BOOL loading;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+/// Optional capture trace that receives the lookup and decode stage marks.
+@property (nonatomic, strong) RLVPerformanceTrace *performanceTrace;
+#endif
 
 /// Creates a loader backed by the shared asset store.
 - (id)init;

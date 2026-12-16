@@ -41,6 +41,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, copy) NSString *activeAspectRatio;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
 @property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@property (nonatomic, strong) RLVPerformanceTrace *thumbnailTrace;
+#endif
 @property (nonatomic, strong) UIView *thumbnailBusyOverlay;
 @property (nonatomic, strong) UIActivityIndicatorView *thumbnailActivityIndicator;
 @property (nonatomic, strong) UIAlertView *errorAlertView;
@@ -298,6 +301,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     BOOL available = [self isCameraInteractionAvailable];
     BOOL thumbnailBusy = self.isSavingAsset || self.thumbnailLoader.isLoading || self.isLibraryOpening;
     self.shutterButton.enabled = available;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    if (self.shutterButton.enabled) [self.thumbnailTrace mark:@"shutter_ready"];
+#endif
     self.thumbnailButton.enabled = [self isLibraryInteractionAvailable];
     self.thumbnailBusyOverlay.hidden = !thumbnailBusy;
     [self.thumbnailButton bringSubviewToFront:self.thumbnailBusyOverlay];
@@ -599,9 +605,23 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [[RLVAssetStore sharedStore] createAssetWithPhotoData:photoData motionURL:motionURL event:event capabilities:self.capabilities
                                               completion:^(RLVAsset *asset, NSError *error) {
         if (motionURL) [[NSFileManager defaultManager] removeItemAtURL:motionURL error:NULL];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        RLVPerformanceTrace *trace = event.performanceTrace;
+        [trace mark:@"save_callback"];
+        if (!cameraController || !asset) {
+            [trace finish:asset ? @"camera_gone" : @"save_failed" error:error];
+        }
+#endif
         if (!cameraController) return;
         cameraController.savingAsset = NO;
-        if (asset) [cameraController updateThumbnail];
+        if (asset) {
+            [cameraController updateThumbnail];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+            cameraController.thumbnailTrace = trace;
+            cameraController.thumbnailLoader.performanceTrace = trace;
+            [trace mark:@"thumbnail_lookup_started"];
+#endif
+        }
         [cameraController updateCameraControls];
         if (error) [cameraController showError:error];
     }];
@@ -627,6 +647,11 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 - (void)updateThumbnail
 {
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    [self.thumbnailTrace finish:@"thumbnail_superseded" error:nil];
+    self.thumbnailTrace = nil;
+    self.thumbnailLoader.performanceTrace = nil;
+#endif
     [self.thumbnailLoader reloadThumbnail];
     [self updateCameraControls];
 }
@@ -644,6 +669,15 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         [self.thumbnailButton setImage:nil forState:UIControlStateNormal];
     }
     [self updateCameraControls];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    if (self.thumbnailTrace) {
+        BOOL thumbnailReady = result == RLVThumbnailResultImage && image && self.thumbnailButton.enabled;
+        if (thumbnailReady) [self.thumbnailTrace mark:@"thumbnail_ready"];
+        [self.thumbnailTrace finish:thumbnailReady ? @"ok" : @"thumbnail_unavailable" error:nil];
+        self.thumbnailTrace = nil;
+        self.thumbnailLoader.performanceTrace = nil;
+    }
+#endif
 }
 
 - (void)showError:(NSError *)error
@@ -694,6 +728,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize previewInteraction = _previewInteraction;
 @synthesize viewVisible = _viewVisible;
 @synthesize thumbnailLoader = _thumbnailLoader;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+@synthesize thumbnailTrace = _thumbnailTrace;
+#endif
 @synthesize activeAspectRatio = _activeAspectRatio;
 @synthesize savingAsset = _savingAsset;
 

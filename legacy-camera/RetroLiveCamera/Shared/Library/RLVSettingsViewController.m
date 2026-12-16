@@ -147,7 +147,11 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     }
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
     NSString *build = [[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString *)kCFBundleVersionKey] ?: @"—";
-    return [NSString stringWithFormat:NSLocalizedString(@"settings.about.version", nil), version, build];
+    NSString *footer = [NSString stringWithFormat:NSLocalizedString(@"settings.about.version", nil), version, build];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    footer = [footer stringByAppendingString:@" · PERF"];
+#endif
+    return footer;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath

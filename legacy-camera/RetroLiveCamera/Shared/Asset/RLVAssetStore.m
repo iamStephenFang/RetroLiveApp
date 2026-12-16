@@ -64,7 +64,9 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
                     capabilities:(RLVDeviceCapabilities *)capabilities
                       completion:(void (^)(RLVAsset *asset, NSError *error))completion
 {
+    RLVPerfMark(event, @"save_enqueued");
     dispatch_async(_fileQueue, ^{
+        RLVPerfMark(event, @"save_started");
         NSError *error = nil;
         RLVAsset *asset = nil;
         CGImageSourceRef imageSource = photoData ? CGImageSourceCreateWithData((__bridge CFDataRef)photoData, NULL) : NULL;
@@ -93,7 +95,9 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         if (error == nil && ![photoData writeToURL:photoURL options:NSDataWritingAtomic error:&error]) {
             // error populated by NSData
         }
+        RLVPerfMark(event, @"thumbnail_generation_started");
         NSData *thumbnailData = error == nil ? [self thumbnailDataForPhotoData:photoData maxPixelSize:320] : nil;
+        RLVPerfMark(event, @"thumbnail_generation_finished");
         NSURL *thumbnailURL = [stagingURL URLByAppendingPathComponent:@"thumbnail.jpg"];
         if (thumbnailData && ![thumbnailData writeToURL:thumbnailURL options:NSDataWritingAtomic error:&error]) {
             // A generated thumbnail is part of the transaction once written.
@@ -118,10 +122,13 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         if (error == nil && ![manifestData writeToURL:manifestURL options:NSDataWritingAtomic error:&error]) {
             // error populated by NSData
         }
+        RLVPerfMark(event, @"precommit_validation_started");
         if (error == nil) {
             asset = [self loadAssetAtURL:stagingURL verifyHashes:YES error:&error];
         }
+        RLVPerfMark(event, @"precommit_validation_finished");
         if (asset && [manager moveItemAtURL:stagingURL toURL:finalURL error:&error]) {
+            RLVPerfMark(event, @"asset_committed");
             asset.photoURL = [finalURL URLByAppendingPathComponent:@"photo.jpg"];
             asset.manifestURL = [finalURL URLByAppendingPathComponent:@"manifest.json"];
             if (asset.motionURL) asset.motionURL = [finalURL URLByAppendingPathComponent:@"motion.mov"];
