@@ -15,6 +15,7 @@ struct RetroLiveImporterApp: App {
     var body: some Scene {
         WindowGroup {
             ImporterRootView()
+                .tint(RetroPalette.ink)
         }
     }
 }

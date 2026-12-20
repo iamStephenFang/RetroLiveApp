@@ -5,12 +5,30 @@ struct RememberedDeviceRecord: Codable, Equatable, Sendable {
     let serviceName: String
     let deviceId: String
     let deviceName: String
-    let session: PairingSession
+    var session: PairingSession?
     let lastConnectedAt: Date
+}
+
+struct RememberedDeviceSummary: Identifiable, Equatable, Sendable {
+    let serviceName: String
+    let deviceName: String
+    let lastConnectedAt: Date
+    let sessionExpiresAt: Date?
+
+    var id: String { serviceName }
+    var hasValidSession: Bool { sessionExpiresAt.map { $0 > Date() } ?? false }
+
+    init(record: RememberedDeviceRecord) {
+        serviceName = record.serviceName
+        deviceName = record.deviceName
+        lastConnectedAt = record.lastConnectedAt
+        sessionExpiresAt = record.session?.expiresAt
+    }
 }
 
 protocol RememberedDeviceStoring: AnyObject {
     func record(for serviceName: String) -> RememberedDeviceRecord?
+    func records() throws -> [RememberedDeviceRecord]
     func save(_ record: RememberedDeviceRecord) throws
     func remove(serviceName: String) throws
     func removeAll() throws
@@ -28,7 +46,11 @@ enum RememberedDeviceStoreError: Error, LocalizedError {
 }
 
 final class KeychainRememberedDeviceStore: RememberedDeviceStoring {
-    private let service = "com.retrolive.importer.remembered-device"
+    private let service: String
+
+    init(service: String = "com.retrolive.importer.remembered-device") {
+        self.service = service
+    }
 
     func record(for serviceName: String) -> RememberedDeviceRecord? {
         var query = baseQuery(serviceName: serviceName)
@@ -37,14 +59,33 @@ final class KeychainRememberedDeviceStore: RememberedDeviceStoring {
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data,
-              let record = try? JSONDecoder().decode(RememberedDeviceRecord.self, from: data) else {
+              var record = try? JSONDecoder().decode(RememberedDeviceRecord.self, from: data) else {
             return nil
         }
-        guard record.session.isValid else {
-            try? remove(serviceName: serviceName)
+        guard let session = record.session else { return nil }
+        guard session.isValid else {
+            record.session = nil
+            try? save(record)
             return nil
         }
         return record
+    }
+
+    func records() throws -> [RememberedDeviceRecord] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess else {
+            throw RememberedDeviceStoreError.keychain(status)
+        }
+        let items = (result as? [Data]) ?? (result as? Data).map { [$0] } ?? []
+        return items.compactMap { try? JSONDecoder().decode(RememberedDeviceRecord.self, from: $0) }
     }
 
     func save(_ record: RememberedDeviceRecord) throws {

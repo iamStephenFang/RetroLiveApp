@@ -11,6 +11,7 @@ private struct AssetSharePayload: Identifiable {
 private class ZoomableMediaContainerView: UIView, UIScrollViewDelegate {
     let scrollView = UIScrollView()
     let mediaView: UIView
+    var onZoomChange: (Bool) -> Void = { _ in }
     var mediaSize: CGSize = .zero {
         didSet { setNeedsLayout() }
     }
@@ -25,6 +26,7 @@ private class ZoomableMediaContainerView: UIView, UIScrollViewDelegate {
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
         scrollView.bouncesZoom = true
+        scrollView.panGestureRecognizer.isEnabled = false
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
         scrollView.delegate = self
@@ -60,6 +62,13 @@ private class ZoomableMediaContainerView: UIView, UIScrollViewDelegate {
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerMedia()
+        let isZoomed = scrollView.zoomScale > scrollView.minimumZoomScale + 0.01
+        guard scrollView.panGestureRecognizer.isEnabled != isZoomed else { return }
+        // Let the gallery handle horizontal pans at the fitted scale.
+        scrollView.panGestureRecognizer.isEnabled = isZoomed
+        DispatchQueue.main.async {
+            self.onZoomChange(self.scrollView.panGestureRecognizer.isEnabled)
+        }
     }
 
     private func aspectFitSize(_ size: CGSize, inside viewport: CGSize) -> CGSize {
@@ -120,6 +129,7 @@ private final class ZoomableLivePhotoContainerView: ZoomableMediaContainerView {
 private struct ZoomableLivePhotoView: UIViewRepresentable {
     let livePhoto: PHLivePhoto
     let aspectSize: CGSize
+    let onZoomChange: (Bool) -> Void
 
     final class Coordinator {
         var displayedLivePhoto: PHLivePhoto?
@@ -132,6 +142,7 @@ private struct ZoomableLivePhotoView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ZoomableLivePhotoContainerView, context: Context) {
+        view.onZoomChange = onZoomChange
         view.mediaSize = aspectSize
         guard context.coordinator.displayedLivePhoto != livePhoto else { return }
         context.coordinator.displayedLivePhoto = livePhoto
@@ -159,12 +170,14 @@ private final class ZoomableImageContainerView: ZoomableMediaContainerView {
 
 private struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
+    let onZoomChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> ZoomableImageContainerView {
         ZoomableImageContainerView()
     }
 
     func updateUIView(_ view: ZoomableImageContainerView, context: Context) {
+        view.onZoomChange = onZoomChange
         view.mediaSize = image.size
         view.imageView.image = image
     }
@@ -172,215 +185,26 @@ private struct ZoomableImageView: UIViewRepresentable {
 
 struct RemoteAssetPreviewView: View {
     @ObservedObject var model: ImporterViewModel
+    @ObservedObject var libraryModel: ImportedLibraryViewModel
     let asset: CameraAssetSummary
 
-    @State private var image: UIImage?
-    @State private var livePhoto: PHLivePhoto?
-    @State private var isLoadingPreview = true
-    @State private var previewLoadingProgress = 0.0
-    @State private var isPreparingLivePhoto = false
-    @State private var previewError: String?
-
-    private var state: ImporterAssetState {
-        model.assetStates[asset.assetId] ?? .available
-    }
-
-    private var isSelected: Bool {
-        model.selectedAssetIds.contains(asset.assetId)
-    }
-
-    private var displayedImage: UIImage? {
-        image ?? model.thumbnailImages[asset.assetId]
-    }
-
-    private var importActionTitle: String {
-        switch state {
-        case .available, .cached: L10n.text("preview.import")
-        case .failed, .cancelled: L10n.text("common.retry")
-        default: state.title
-        }
-    }
-
-    private var canImport: Bool {
-        switch state {
-        case .available, .cached, .failed, .cancelled: true
-        default: false
-        }
-    }
-
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
-            if let livePhoto {
-                ZoomableLivePhotoView(
-                    livePhoto: livePhoto,
-                    aspectSize: displayedImage?.size ?? livePhoto.size
-                )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-            } else if let displayedImage {
-                ZoomableImageView(image: displayedImage)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-            } else if let previewError {
-                ContentUnavailableView(
-                    L10n.text("preview.unavailable"),
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(previewError)
-                )
-            }
-
-            if let previewError, displayedImage != nil, livePhoto == nil,
-               !isLoadingPreview {
-                VStack {
-                    Spacer()
-                    Label(previewError, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                        .lineLimit(3)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.black.opacity(0.66), in: RoundedRectangle(cornerRadius: 14))
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 20)
-                }
-            }
-        }
-        .navigationTitle(previewDate)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if !model.selectionMode { model.setSelectionMode(true) }
-                    model.toggleSelection(asset.assetId)
-                } label: {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                }
-                .disabled(!model.canSelect(asset.assetId) && !isSelected)
-                .accessibilityLabel(
-                    L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item")
-                )
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            importButton
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-        }
-        .task(id: asset.assetId) {
-            await loadPreview()
-        }
-    }
-
-    private var previewDate: String {
-        guard let date = RetroLiveISO8601.date(from: asset.createdAt) else { return asset.createdAt }
-        return date.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    @ViewBuilder
-    private var importButton: some View {
-        if #available(iOS 26.0, *) {
-            importButtonProgressOverlay(
-                importButtonContent.buttonStyle(.glassProminent)
-            )
-        } else {
-            importButtonProgressOverlay(
-                importButtonContent.buttonStyle(.borderedProminent)
-            )
-        }
-    }
-
-    private var importButtonContent: some View {
-        Button {
-            model.importAsset(asset)
-        } label: {
-            Text(importActionTitle)
-                .opacity(isLoadingPreview ? 0 : 1)
-            .fontWeight(.semibold)
-            .frame(maxWidth: .infinity)
-            .frame(height: 22)
-        }
-        .controlSize(.large)
-        .disabled(isLoadingPreview || !canImport)
-        .accessibilityLabel(isLoadingPreview ? previewLoadingTitle : importActionTitle)
-    }
-
-    private var previewLoadingTitle: String {
-        L10n.text(
-            isPreparingLivePhoto
-                ? "preview.preparing_live"
-                : "preview.loading"
+        let imported = Dictionary(
+            libraryModel.items.map { ($0.assetId, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
-    }
-
-    private func importButtonProgressOverlay<Content: View>(_ content: Content) -> some View {
-        content.overlay {
-            if isLoadingPreview {
-                GeometryReader { proxy in
-                    ZStack {
-                        HStack(spacing: 0) {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.16))
-                                .frame(
-                                    width: proxy.size.width * previewLoadingProgress
-                                )
-                            Spacer(minLength: 0)
-                        }
-
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text(previewLoadingTitle)
-                                .fontWeight(.semibold)
-                        }
-                    }
-                    .clipShape(Capsule())
+        let assets = model.assets.isEmpty ? [asset] : model.assets
+        AssetPreviewBrowser(
+            pages: assets.map { asset in
+                if model.assetStates[asset.id] == .imported, let item = imported[asset.id] {
+                    return .imported(item, cameraAsset: asset)
                 }
-                .allowsHitTesting(false)
-            }
-        }
-    }
-
-    private func loadPreview() async {
-        isLoadingPreview = true
-        previewLoadingProgress = 0
-        isPreparingLivePhoto = asset.hasMotion == true
-        previewError = nil
-        let simulatedProgressTask = Task { @MainActor in
-            var nextProgress = 0.12
-            while !Task.isCancelled {
-                withAnimation(.linear(duration: 0.35)) {
-                    previewLoadingProgress = nextProgress
-                }
-                try? await Task.sleep(for: .milliseconds(400))
-                nextProgress = min(0.9, nextProgress + (0.9 - nextProgress) * 0.2)
-            }
-        }
-        defer {
-            simulatedProgressTask.cancel()
-            isLoadingPreview = false
-            isPreparingLivePhoto = false
-        }
-        do {
-            if asset.hasMotion == true {
-                let preview = try await model.livePhotoPreview(for: asset)
-                try Task.checkCancellation()
-                image = preview.image
-                livePhoto = preview.livePhoto
-            } else {
-                image = try await model.previewImage(for: asset)
-            }
-            simulatedProgressTask.cancel()
-            withAnimation(.easeOut(duration: 0.18)) {
-                previewLoadingProgress = 1
-            }
-            try? await Task.sleep(for: .milliseconds(180))
-        } catch is CancellationError {
-            return
-        } catch {
-            previewError = error.localizedDescription
-        }
+                return .remote(asset)
+            },
+            initialID: asset.id,
+            libraryModel: libraryModel,
+            cameraModel: model
+        )
     }
 }
 
@@ -388,121 +212,142 @@ struct ImportedAssetPreviewView: View {
     @ObservedObject var model: ImportedLibraryViewModel
     let item: ImportedLibraryItem
 
+    var body: some View {
+        AssetPreviewBrowser(
+            pages: (model.items.isEmpty ? [item] : model.items).map { .imported($0) },
+            initialID: item.id,
+            libraryModel: model
+        )
+    }
+}
+
+private enum AssetPreviewPage: Hashable, Identifiable {
+    case remote(CameraAssetSummary)
+    case imported(ImportedLibraryItem, cameraAsset: CameraAssetSummary? = nil)
+
+    var id: String {
+        switch self {
+        case .remote(let asset): asset.id
+        case .imported(let item, let cameraAsset): cameraAsset?.id ?? item.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .remote(let asset):
+            guard let date = RetroLiveISO8601.date(from: asset.createdAt) else { return asset.createdAt }
+            return date.formatted(date: .abbreviated, time: .shortened)
+        case .imported(let item, _):
+            return (item.creationDate ?? item.importedAt).formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+}
+
+private struct LoadedAssetPreview {
+    let page: AssetPreviewPage
+    var image: UIImage?
+    var livePhoto: PHLivePhoto?
+    var error: String?
+}
+
+private struct AssetPreviewBrowser: View {
+    let pages: [AssetPreviewPage]
+    let libraryModel: ImportedLibraryViewModel
+    let cameraModel: ImporterViewModel?
+
     @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
-    @State private var livePhoto: PHLivePhoto?
-    @State private var errorMessage: String?
+    @State private var selection: String
+    @State private var isZoomed = false
+    @State private var loaded: LoadedAssetPreview?
     @State private var actionError: String?
     @State private var sharePayload: AssetSharePayload?
     @State private var sharedResourcesPendingCleanup: [ImportedShareResource] = []
-    @State private var showsInfo = false
+    @State private var infoItem: ImportedLibraryItem?
     @State private var isPreparingShare = false
     @State private var isDeleting = false
     @State private var details: ImportedAssetDetails?
     @State private var detailsError: String?
 
+    init(
+        pages: [AssetPreviewPage],
+        initialID: String,
+        libraryModel: ImportedLibraryViewModel,
+        cameraModel: ImporterViewModel? = nil
+    ) {
+        self.pages = pages
+        self.libraryModel = libraryModel
+        self.cameraModel = cameraModel
+        _selection = State(initialValue: initialID)
+    }
+
+    private var currentPage: AssetPreviewPage? {
+        pages.first { $0.id == selection } ?? pages.first
+    }
+
+    private var scrollPosition: Binding<String?> {
+        Binding(
+            get: { currentPage?.id },
+            set: { if let id = $0 { selection = id } }
+        )
+    }
+
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
-            if let livePhoto {
-                ZoomableLivePhotoView(
-                    livePhoto: livePhoto,
-                    aspectSize: image?.size ?? livePhoto.size
-                )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-            } else if let image {
-                ZoomableImageView(image: image)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea()
-            } else if let errorMessage {
-                ContentUnavailableView(
-                    L10n.text("preview.unavailable"),
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage)
-                )
-            } else {
-                ProgressView(L10n.text("preview.loading"))
+        GeometryReader { geometry in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(pages) { page in
+                        previewPage(page)
+                            .containerRelativeFrame(.horizontal)
+                            .frame(height: geometry.size.height)
+                            .clipped()
+                            .id(page.id)
+                    }
+                }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: scrollPosition, anchor: .center)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(isZoomed || isPreparingShare || isDeleting)
         }
-        .navigationTitle(displayDate)
+        .background(RetroPalette.canvas.ignoresSafeArea())
+        .navigationTitle(currentPage?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar, .bottomBar)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button {
-                    prepareShare()
-                } label: {
-                    if isPreparingShare {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.body)
-                            .imageScale(.medium)
-                    }
+            if case .remote(let asset) = currentPage, let cameraModel {
+                ToolbarItem(placement: .topBarTrailing) {
+                    selectButton(asset, model: cameraModel)
                 }
-                .disabled(
-                    image == nil
-                        || isPreparingShare
-                        || isDeleting
-                )
-                .tint(Color.primary)
-                .accessibilityLabel(L10n.text("library.preview.share"))
-
-                Spacer()
-
-                Button {
-                    showsInfo = true
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.body)
-                        .imageScale(.medium)
+            }
+            if case .imported(let item, _) = currentPage {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    libraryActions(item)
                 }
-                .disabled(isDeleting)
-                .tint(Color.primary)
-                .accessibilityLabel(L10n.text("library.preview.info"))
-
-                Spacer()
-
-                Button(role: .destructive) {
-                    deleteItem()
-                } label: {
-                    if isDeleting {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(RetroPalette.destructive)
-                    } else {
-                        Image(systemName: "trash")
-                            .font(.body)
-                            .imageScale(.medium)
-                            .foregroundStyle(RetroPalette.destructive)
-                    }
-                }
-                .disabled(isPreparingShare || isDeleting)
-                .accessibilityLabel(L10n.text("library.preview.delete"))
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if case .remote(let asset) = currentPage, let cameraModel {
+                importButton(asset, model: cameraModel)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
             }
         }
         .sheet(item: $sharePayload, onDismiss: removeSharedResources) { payload in
             AssetActivityViewController(payload: payload)
         }
-        .sheet(isPresented: $showsInfo) {
+        .sheet(item: $infoItem) { item in
             ImportedAssetInfoSheet(
                 item: item,
                 details: details,
                 detailsError: detailsError,
                 onRetry: {
                     detailsError = nil
-                    Task { await fetchDetails() }
+                    Task { await fetchDetails(item) }
                 },
-                onDone: { showsInfo = false }
+                onDone: { infoItem = nil }
             )
-            .task(id: item.id) {
-                if details == nil && detailsError == nil {
-                    await fetchDetails()
-                }
-            }
+            .task(id: item.id) { await fetchDetails(item) }
         }
         .alert(
             L10n.text("error.operation_failed"),
@@ -515,35 +360,199 @@ struct ImportedAssetPreviewView: View {
         } message: {
             Text(actionError ?? "")
         }
-        .task(id: item.id) {
-            do {
-                image = try await model.previewImage(for: item)
-                try Task.checkCancellation()
-                livePhoto = try await model.livePhoto(for: item)
-            } catch is CancellationError {
-                return
-            } catch {
-                if image == nil { errorMessage = error.localizedDescription }
-            }
+        .onChange(of: currentPage) {
+            isZoomed = false
+        }
+        .task(id: currentPage) {
+            if let currentPage { await loadPreview(currentPage) }
         }
     }
 
-    private var displayDate: String {
-        (item.creationDate ?? item.importedAt).formatted(date: .abbreviated, time: .shortened)
+    private func previewPage(_ page: AssetPreviewPage) -> some View {
+        let preview = loaded?.page == page && currentPage == page ? loaded : nil
+
+        return ZStack {
+            if let livePhoto = preview?.livePhoto {
+                ZoomableLivePhotoView(
+                    livePhoto: livePhoto,
+                    aspectSize: preview?.image?.size ?? livePhoto.size,
+                    onZoomChange: { updateZoom($0, for: page) }
+                )
+            } else if let image = preview?.image {
+                ZoomableImageView(image: image, onZoomChange: { updateZoom($0, for: page) })
+            } else if let thumbnail = thumbnail(for: page) {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .overlay(alignment: .bottom) {
+                        if let error = preview?.error {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                .padding(16)
+                        } else if currentPage == page, case .imported = page {
+                            ProgressView()
+                                .padding(12)
+                                .background(.regularMaterial, in: Circle())
+                                .padding(.bottom, 16)
+                        }
+                    }
+            } else if let error = preview?.error {
+                ContentUnavailableView(
+                    L10n.text("preview.unavailable"),
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(error)
+                )
+            } else {
+                ProgressView(L10n.text("preview.loading"))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func prepareShare() {
-        guard !isPreparingShare, let image else { return }
+    private func thumbnail(for page: AssetPreviewPage) -> UIImage? {
+        switch page {
+        case .remote(let asset):
+            return cameraModel?.thumbnailImages[asset.id]
+        case .imported(let item, let cameraAsset):
+            if let image = libraryModel.thumbnails[item.id] { return image }
+            return cameraAsset.flatMap { cameraModel?.thumbnailImages[$0.id] }
+        }
+    }
+
+    private func updateZoom(_ zoomed: Bool, for page: AssetPreviewPage) {
+        if currentPage == page { isZoomed = zoomed }
+    }
+
+    private func loadPreview(_ page: AssetPreviewPage) async {
+        loaded = LoadedAssetPreview(page: page)
+        do {
+            switch page {
+            case .remote(let asset):
+                guard let cameraModel else { return }
+                if asset.hasMotion == true {
+                    let result = try await cameraModel.livePhotoPreview(for: asset)
+                    try Task.checkCancellation()
+                    loaded = LoadedAssetPreview(page: page, image: result.image, livePhoto: result.livePhoto)
+                } else {
+                    let image = try await cameraModel.previewImage(for: asset)
+                    try Task.checkCancellation()
+                    loaded = LoadedAssetPreview(page: page, image: image)
+                }
+            case .imported(let item, _):
+                let image = try await libraryModel.previewImage(for: item)
+                try Task.checkCancellation()
+                loaded = LoadedAssetPreview(page: page, image: image)
+                let livePhoto = try await libraryModel.livePhoto(for: item)
+                try Task.checkCancellation()
+                if let livePhoto {
+                    isZoomed = false
+                    loaded?.livePhoto = livePhoto
+                }
+            }
+        } catch {
+            guard !Task.isCancelled, loaded?.page == page, loaded?.image == nil else { return }
+            loaded?.error = error.localizedDescription
+        }
+    }
+
+    private func selectButton(_ asset: CameraAssetSummary, model: ImporterViewModel) -> some View {
+        let isSelected = model.selectedAssetIds.contains(asset.id)
+        return Button {
+            if !model.selectionMode { model.setSelectionMode(true) }
+            model.toggleSelection(asset.id)
+        } label: {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+        }
+        .disabled(!model.canSelect(asset.id) && !isSelected)
+        .accessibilityLabel(L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item"))
+    }
+
+    private func importButton(_ asset: CameraAssetSummary, model: ImporterViewModel) -> some View {
+        let state = model.assetStates[asset.id] ?? .available
+        let isLoading = loaded?.page != currentPage || (loaded?.image == nil && loaded?.error == nil)
+        let actionTitle: String
+        let canImport: Bool
+        switch state {
+        case .available, .cached:
+            actionTitle = L10n.text("preview.import")
+            canImport = true
+        case .failed, .cancelled:
+            actionTitle = L10n.text("common.retry")
+            canImport = true
+        default:
+            actionTitle = state.title
+            canImport = false
+        }
+
+        return Button {
+            model.importAsset(asset)
+        } label: {
+            if isLoading {
+                ProgressView(L10n.text(asset.hasMotion == true ? "preview.preparing_live" : "preview.loading"))
+                    .controlSize(.small)
+            } else {
+                Text(actionTitle)
+            }
+        }
+        .buttonStyle(ImporterPrimaryButtonStyle())
+        .disabled(isLoading || !canImport)
+        .frame(maxWidth: 420)
+    }
+
+    @ViewBuilder
+    private func libraryActions(_ item: ImportedLibraryItem) -> some View {
+        Button {
+            prepareShare(item)
+        } label: {
+            if isPreparingShare {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "square.and.arrow.up")
+            }
+        }
+        .disabled(loaded?.page != currentPage || loaded?.image == nil || isPreparingShare || isDeleting)
+        .accessibilityLabel(L10n.text("library.preview.share"))
+
+        Spacer()
+
+        Button {
+            details = nil
+            detailsError = nil
+            infoItem = item
+        } label: {
+            Image(systemName: "info.circle")
+        }
+        .disabled(isDeleting)
+        .accessibilityLabel(L10n.text("library.preview.info"))
+
+        Spacer()
+
+        Button(role: .destructive) {
+            deleteItem(item)
+        } label: {
+            if isDeleting {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "trash")
+            }
+        }
+        .disabled(isPreparingShare || isDeleting)
+        .accessibilityLabel(L10n.text("library.preview.delete"))
+    }
+
+    private func prepareShare(_ item: ImportedLibraryItem) {
+        guard !isPreparingShare, loaded?.page == currentPage, let image = loaded?.image else { return }
         isPreparingShare = true
         Task {
             defer { isPreparingShare = false }
             do {
-                let resources = try await model.shareResources(for: item)
+                let resources = try await libraryModel.shareResources(for: item)
                 sharedResourcesPendingCleanup = resources
-                sharePayload = AssetSharePayload(
-                    resources: resources,
-                    previewImage: image
-                )
+                sharePayload = AssetSharePayload(resources: resources, previewImage: image)
             } catch {
                 actionError = error.localizedDescription
             }
@@ -551,34 +560,35 @@ struct ImportedAssetPreviewView: View {
     }
 
     private func removeSharedResources() {
-        model.removeSharedResources(sharedResourcesPendingCleanup)
+        libraryModel.removeSharedResources(sharedResourcesPendingCleanup)
         sharedResourcesPendingCleanup = []
     }
 
-    private func deleteItem() {
+    private func deleteItem(_ item: ImportedLibraryItem) {
         guard !isDeleting else { return }
         isDeleting = true
         Task {
             defer { isDeleting = false }
             do {
-                try await model.delete(item)
+                try await libraryModel.delete(item)
                 dismiss()
+                await cameraModel?.refreshImportStatuses()
             } catch {
                 actionError = error.localizedDescription
             }
         }
     }
 
-    private func fetchDetails() async {
+    private func fetchDetails(_ item: ImportedLibraryItem) async {
         do {
-            details = try await model.details(for: item)
-        } catch is CancellationError {
-            return
+            let itemDetails = try await libraryModel.details(for: item)
+            guard !Task.isCancelled, infoItem == item else { return }
+            details = itemDetails
         } catch {
+            guard !Task.isCancelled, infoItem == item else { return }
             detailsError = error.localizedDescription
         }
     }
-
 }
 
 private struct ImportedAssetInfoSheet: View {
@@ -707,7 +717,7 @@ struct ImportedLibraryView: View {
     @ObservedObject var model: ImportedLibraryViewModel
     var showsCountHeader = true
 
-    private let columns = [GridItem(.adaptive(minimum: 92, maximum: 160), spacing: 3)]
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
 
     var body: some View {
         Group {
@@ -717,7 +727,7 @@ struct ImportedLibraryView: View {
                 accessContent
             }
         }
-        .background(Color(uiColor: .systemBackground))
+        .background(RetroPalette.canvas)
         .alert(
             L10n.text("error.operation_failed"),
             isPresented: Binding(
@@ -738,44 +748,21 @@ struct ImportedLibraryView: View {
                     ProgressView(L10n.text("library.loading"))
                         .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 } else if model.items.isEmpty {
-                    ContentUnavailableView {
-                        Label {
-                            Text(L10n.text("library.empty"))
-                                .font(.title3.weight(.semibold))
-                        } icon: {
-                            Image(systemName: "photo.stack")
-                                .font(.largeTitle)
-                        }
-                    } description: {
-                        Text(L10n.text("library.empty.note"))
-                            .font(.subheadline)
-                            .foregroundStyle(RetroPalette.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
+                    ImporterEmptyState(
+                        title: L10n.text("library.empty"),
+                        description: L10n.text("library.empty.note"),
+                        systemImage: "photo.stack"
+                    ) {}
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 12) {
                         if showsCountHeader {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(L10n.text("asset.state.imported"))
-                                    .font(.title3.bold())
-                                    .foregroundStyle(RetroPalette.ink)
-
-                                Spacer()
-
-                                Text(L10n.format("library.imported_count", model.items.count))
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(RetroPalette.secondaryInk)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.top, 6)
-                            .padding(.bottom, 2)
+                            Text(L10n.format("library.imported_count", model.items.count))
+                                .font(.subheadline)
+                                .foregroundStyle(RetroPalette.secondaryInk)
                         }
 
-                        LazyVGrid(columns: columns, spacing: 3) {
+                        LazyVGrid(columns: columns, spacing: 8) {
                             ForEach(model.items) { item in
                                 NavigationLink {
                                     ImportedAssetPreviewView(model: model, item: item)
@@ -787,7 +774,8 @@ struct ImportedLibraryView: View {
                             }
                         }
                     }
-                    .padding(4)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
                 }
             }
             .refreshable { await model.refresh() }
@@ -795,75 +783,48 @@ struct ImportedLibraryView: View {
     }
 
     private func libraryTile(_ item: ImportedLibraryItem) -> some View {
-        ZStack(alignment: .topLeading) {
-            Color(uiColor: .tertiarySystemFill)
-            if let image = model.thumbnails[item.id] {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: item.kind == .livePhoto ? "livephoto" : "photo")
-                    .foregroundStyle(.secondary)
+        RetroPalette.surface
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = model.thumbnails[item.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: item.kind == .livePhoto ? "livephoto" : "photo")
+                        .foregroundStyle(RetroPalette.secondaryInk)
+                }
             }
-            if item.kind == .livePhoto {
-                Image(systemName: "livephoto")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.white)
-                    .padding(5)
-                    .background(.black.opacity(0.46), in: Circle())
-                    .padding(5)
+            .overlay(alignment: .topLeading) {
+                if item.kind == .livePhoto {
+                    Image(systemName: "livephoto")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .padding(6)
+                }
             }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .clipped()
-        .contentShape(Rectangle())
-        .accessibilityLabel(
-            item.kind == .livePhoto
-                ? L10n.text("asset.kind.live_photo")
-                : L10n.text("asset.kind.photo")
-        )
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .accessibilityLabel(
+                item.kind == .livePhoto
+                    ? L10n.text("asset.kind.live_photo")
+                    : L10n.text("asset.kind.photo")
+            )
     }
 
     private var accessContent: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 22) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 32, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 76, height: 76)
-                            .background(
-                                Color.accentColor.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 24)
-                            )
-
-                        Image(systemName: accessBadgeSymbol)
-                            .font(.system(size: 21, weight: .semibold))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, accessBadgeColor)
-                            .background(Color(uiColor: .systemBackground), in: Circle())
-                            .offset(x: 5, y: 5)
-                    }
-
-                    VStack(spacing: 8) {
-                        Text(accessTitle)
-                            .font(.title2.bold())
-                            .foregroundStyle(RetroPalette.ink)
-                            .multilineTextAlignment(.center)
-
-                        Text(accessNote)
-                            .font(.subheadline)
-                            .foregroundStyle(RetroPalette.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
+                ImporterEmptyState(
+                    title: accessTitle,
+                    description: accessNote,
+                    systemImage: model.access == .restricted ? "lock" : "photo.on.rectangle"
+                ) {
                     accessAction
                 }
-                .frame(maxWidth: 380)
-                .padding(.horizontal, 32)
-                .padding(.vertical, 32)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
         }
@@ -875,21 +836,17 @@ struct ImportedLibraryView: View {
             Button {
                 Task { await model.requestAccess() }
             } label: {
-                Label(L10n.text("library.access.action"), systemImage: "checkmark.circle.fill")
-                    .frame(maxWidth: .infinity)
+                Text(L10n.text("library.access.action"))
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(ImporterPrimaryButtonStyle())
         } else if model.access == .denied {
             Button {
                 guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                 UIApplication.shared.open(url)
             } label: {
-                Label(L10n.text("library.access.settings"), systemImage: "gearshape.fill")
-                    .frame(maxWidth: .infinity)
+                Text(L10n.text("library.access.settings"))
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(ImporterPrimaryButtonStyle())
         }
     }
 
@@ -903,21 +860,5 @@ struct ImportedLibraryView: View {
         model.access == .restricted
             ? L10n.text("library.access.restricted.note")
             : L10n.text("library.access.note")
-    }
-
-    private var accessBadgeSymbol: String {
-        switch model.access {
-        case .notDetermined: "plus.circle.fill"
-        case .restricted: "lock.circle.fill"
-        default: "exclamationmark.circle.fill"
-        }
-    }
-
-    private var accessBadgeColor: Color {
-        switch model.access {
-        case .notDetermined: Color.accentColor
-        case .restricted: RetroPalette.mustard
-        default: RetroPalette.destructive
-        }
     }
 }

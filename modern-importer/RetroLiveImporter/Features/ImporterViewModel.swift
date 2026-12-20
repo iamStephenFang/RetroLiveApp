@@ -95,7 +95,7 @@ final class ImporterViewModel: ObservableObject {
     @Published private(set) var isPreparingBatch = false
     @Published private(set) var storageOverview: ImportStorageOverview?
     @Published private(set) var lastPreflight: ImportStoragePreflight?
-    @Published private var rememberedDevicesRevision = 0
+    @Published private(set) var rememberedDevices: [RememberedDeviceSummary] = []
 
     private let discovery: DeviceDiscovery
     private let downloadStore: DownloadStore
@@ -210,6 +210,7 @@ final class ImporterViewModel: ObservableObject {
                 } else {
                     try? rememberedDeviceStore.remove(serviceName: camera.name)
                 }
+                refreshRememberedDevices()
                 deviceInfo = info
                 pairingCode = ""
                 isPairing = false
@@ -982,9 +983,31 @@ final class ImporterViewModel: ObservableObject {
     func forgetAllRememberedDevices() {
         do {
             try rememberedDeviceStore.removeAll()
-            rememberedDevicesRevision &+= 1
+            refreshRememberedDevices()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshRememberedDevices() {
+        do {
+            rememberedDevices = try rememberedDeviceStore.records()
+                .map { RememberedDeviceSummary(record: $0) }
+                .sorted { $0.lastConnectedAt > $1.lastConnectedAt }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func forgetRememberedDevice(_ serviceName: String) -> Bool {
+        do {
+            try rememberedDeviceStore.remove(serviceName: serviceName)
+            refreshRememberedDevices()
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -1065,18 +1088,19 @@ final class ImporterViewModel: ObservableObject {
     }
 
     func forgetSelectedDevice() {
-        if let camera = selectedCamera { try? rememberedDeviceStore.remove(serviceName: camera.name) }
+        if let camera = selectedCamera, !forgetRememberedDevice(camera.name) { return }
         disconnect()
     }
 
     private func restoreRememberedSession(for camera: DiscoveredCamera) {
-        guard let api, let record = rememberedDeviceStore.record(for: camera.name) else { return }
+        guard let api, let record = rememberedDeviceStore.record(for: camera.name),
+              let session = record.session else { return }
         let generation = connectionGeneration
         isRestoringSession = true
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await api.restore(record.session)
+                try await api.restore(session)
                 let info = try await api.deviceInfo()
                 guard generation == connectionGeneration, self.api === api else {
                     await api.disconnect()
@@ -1085,13 +1109,30 @@ final class ImporterViewModel: ObservableObject {
                 guard info.deviceId == record.deviceId else {
                     throw CameraAPIError.invalidPayload("deviceId")
                 }
+                if rememberedDeviceStore.record(for: camera.name) == record {
+                    do {
+                        try rememberedDeviceStore.save(RememberedDeviceRecord(
+                            serviceName: camera.name,
+                            deviceId: info.deviceId,
+                            deviceName: info.deviceName,
+                            session: session,
+                            lastConnectedAt: Date()
+                        ))
+                    } catch { errorMessage = error.localizedDescription }
+                }
+                refreshRememberedDevices()
                 deviceInfo = info
                 isRestoringSession = false
                 await refreshAssets()
                 if isQueuePaused { resumeQueue() } else { startQueueIfPossible() }
             } catch {
                 guard generation == connectionGeneration, self.api === api else { return }
-                try? rememberedDeviceStore.remove(serviceName: camera.name)
+                if rememberedDeviceStore.record(for: camera.name) == record {
+                    var expiredRecord = record
+                    expiredRecord.session = nil
+                    try? rememberedDeviceStore.save(expiredRecord)
+                }
+                refreshRememberedDevices()
                 isRestoringSession = false
                 pairingErrorMessage = L10n.text("pairing.saved_expired")
                 pairingFailureCount += 1

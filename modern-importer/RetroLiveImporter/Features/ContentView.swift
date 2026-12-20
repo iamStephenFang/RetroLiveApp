@@ -4,11 +4,59 @@ enum RetroPalette {
     static let ink = Color.primary
     static let secondaryInk = Color.secondary
     static let surface = Color(uiColor: .secondarySystemBackground)
-    static let groupedCanvas = Color(uiColor: .systemGroupedBackground)
-    static let groupedSurface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let canvas = Color(uiColor: .systemBackground)
     static let destructive = Color(uiColor: .systemRed)
     static let success = Color(uiColor: .systemGreen)
     static let mustard = Color(red: 0.95, green: 0.65, blue: 0.12)
+}
+
+struct ImporterPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(isEnabled ? RetroPalette.canvas : RetroPalette.secondaryInk)
+            .background(isEnabled ? RetroPalette.ink : RetroPalette.surface, in: Capsule())
+            .opacity(configuration.isPressed ? 0.78 : 1)
+    }
+}
+
+struct ImporterEmptyState<Actions: View>: View {
+    let title: String
+    let description: String
+    let systemImage: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: systemImage)
+                .font(.title2)
+                .foregroundStyle(RetroPalette.ink)
+                .frame(width: 60, height: 60)
+                .background(RetroPalette.surface, in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(spacing: 8) {
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(description)
+                    .font(.subheadline)
+                    .foregroundStyle(RetroPalette.secondaryInk)
+            }
+
+            actions
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 320)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 28)
+    }
 }
 
 struct ContentView: View {
@@ -18,10 +66,9 @@ struct ContentView: View {
     @FocusState private var pairingFieldFocused: Bool
     @State private var selectedTab: ImporterTab = .devices
     @State private var previewAsset: CameraAssetSummary?
-    @State private var importedPreviewItem: ImportedLibraryItem?
 
     private let assetGridColumns = [
-        GridItem(.adaptive(minimum: 92, maximum: 128), spacing: 4)
+        GridItem(.adaptive(minimum: 104), spacing: 8)
     ]
 
     private enum ImporterTab: Hashable {
@@ -131,10 +178,7 @@ struct ContentView: View {
                 .navigationDestination(isPresented: cameraIsSelected) {
                     selectedCameraView
                         .navigationDestination(item: $previewAsset) { asset in
-                            RemoteAssetPreviewView(model: model, asset: asset)
-                        }
-                        .navigationDestination(item: $importedPreviewItem) { item in
-                            ImportedAssetPreviewView(model: libraryModel, item: item)
+                            RemoteAssetPreviewView(model: model, libraryModel: libraryModel, asset: asset)
                         }
                 }
         }
@@ -187,7 +231,7 @@ struct ContentView: View {
                 assetList
             }
         }
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(RetroPalette.canvas.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(model.selectionMode ? .hidden : .automatic, for: .tabBar)
@@ -211,7 +255,7 @@ struct ContentView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "ellipsis")
                     }
                 }
             }
@@ -236,7 +280,7 @@ struct ContentView: View {
                     } label: {
                         Label(L10n.text("batch.import"), systemImage: "square.and.arrow.down")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .fontWeight(.semibold)
                     .disabled(model.selectedCount == 0 || model.isPreparingBatch)
                 }
             }
@@ -244,21 +288,42 @@ struct ContentView: View {
     }
 
     private var deviceList: some View {
-        List {
-            if !model.cameras.isEmpty {
-                Section(L10n.text("device.nearby")) {
-                    ForEach(model.cameras) { camera in
-                        deviceRow(camera)
+        GeometryReader { geometry in
+            ScrollView {
+                if model.cameras.isEmpty {
+                    ImporterEmptyState(
+                        title: L10n.text("device.none.title"),
+                        description: L10n.text("device.none.description"),
+                        systemImage: "dot.radiowaves.left.and.right"
+                    ) {
+                        RetroLiveConnectionSteps()
+                        Link(destination: RetroLiveHelpLinks.cameraInstallation) {
+                            Label(L10n.text("product.get_camera"), systemImage: "arrow.up.right")
+                                .font(.subheadline.weight(.medium))
+                        }
                     }
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.text("device.nearby"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(RetroPalette.secondaryInk)
+                            .accessibilityAddTraits(.isHeader)
+
+                        ForEach(model.cameras) { camera in
+                            if camera.id != model.cameras.first?.id {
+                                Divider()
+                            }
+                            deviceRow(camera)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .overlay {
-            if model.cameras.isEmpty {
-                emptyDeviceView
-            }
-        }
+        .background(RetroPalette.canvas)
         .navigationTitle(L10n.text("tab.devices"))
     }
 
@@ -271,12 +336,10 @@ struct ContentView: View {
             HStack(spacing: 14) {
                 Image(systemName: "iphone.gen2")
                     .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(RetroPalette.ink)
                     .frame(width: 44, height: 44)
-                    .background(
-                        Color.accentColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    )
+                    .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(rememberedName ?? camera.name)
@@ -291,12 +354,9 @@ struct ContentView: View {
                         .truncationMode(.middle)
 
                     if remembered {
-                        HStack(spacing: 3) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text(L10n.text("device.remembered"))
-                        }
-                        .font(.caption)
-                        .foregroundStyle(RetroPalette.success)
+                        Label(L10n.text("device.remembered"), systemImage: "checkmark")
+                            .font(.caption)
+                            .foregroundStyle(RetroPalette.secondaryInk)
                     }
                 }
 
@@ -306,33 +366,12 @@ struct ContentView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color(uiColor: .tertiaryLabel))
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(remembered ? L10n.text("device.remembered.hint") : L10n.text("device.connect.hint"))
-    }
-
-    private var emptyDeviceView: some View {
-        ContentUnavailableView {
-            Label {
-                Text(L10n.text("device.none.title"))
-                    .font(.title3.weight(.semibold))
-            } icon: {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.largeTitle)
-            }
-        } description: {
-            Text(L10n.text("device.none.description"))
-                .font(.subheadline)
-                .foregroundStyle(RetroPalette.secondaryInk)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var restoringView: some View {
@@ -353,12 +392,8 @@ struct ContentView: View {
         ScrollView {
             VStack(spacing: 26) {
                 VStack(spacing: 12) {
-                    Image(systemName: "number.square.fill")
-                        .font(.system(size: 52))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, RetroPalette.mustard)
                     Text(L10n.text("pairing.title"))
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.title.weight(.semibold))
                         .foregroundStyle(RetroPalette.ink)
                         .multilineTextAlignment(.center)
                     Text(L10n.format(
@@ -376,18 +411,20 @@ struct ContentView: View {
                         text: $model.pairingCode,
                         prompt: Text("••••••").foregroundStyle(RetroPalette.secondaryInk.opacity(0.35))
                     )
-                    .font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .font(.largeTitle.weight(.semibold))
                     .tracking(12)
                     .monospacedDigit()
                     .multilineTextAlignment(.center)
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
                     .focused($pairingFieldFocused)
-                    .frame(height: 78)
+                    .accessibilityLabel(L10n.text("pairing.code.placeholder"))
+                    .padding(.vertical, 14)
+                    .frame(minHeight: 64)
                     .padding(.horizontal, 16)
-                    .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 22))
+                    .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 16))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 22)
+                        RoundedRectangle(cornerRadius: 16)
                             .stroke(
                                 model.pairingErrorMessage == nil
                                     ? RetroPalette.ink.opacity(0.12)
@@ -433,6 +470,7 @@ struct ContentView: View {
                             .foregroundStyle(RetroPalette.secondaryInk)
                     }
                 }
+                .tint(RetroPalette.success)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 8)
 
@@ -441,9 +479,11 @@ struct ContentView: View {
                     .foregroundStyle(RetroPalette.secondaryInk)
                     .multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 20)
+            .frame(maxWidth: 420)
+            .padding(.horizontal, 24)
             .padding(.top, 28)
             .padding(.bottom, 40)
+            .frame(maxWidth: .infinity)
         }
         .onAppear { pairingFieldFocused = true }
     }
@@ -464,24 +504,20 @@ struct ContentView: View {
                         .font(.subheadline)
                         .foregroundStyle(RetroPalette.secondaryInk)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 44)
-                        .background(
-                            RetroPalette.groupedSurface,
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        )
+                        .padding(.vertical, 48)
                 }
 
-                LazyVGrid(columns: assetGridColumns, spacing: 4) {
+                LazyVGrid(columns: assetGridColumns, spacing: 14) {
                     ForEach(model.assets) { asset in
                         assetGridItem(asset)
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
             .padding(.bottom, 34)
         }
-        .background(RetroPalette.groupedCanvas.ignoresSafeArea())
+        .background(RetroPalette.canvas.ignoresSafeArea())
         .refreshable { await model.refreshAssets() }
         .overlay {
             if model.isLoadingAssets && model.assets.isEmpty {
@@ -493,8 +529,9 @@ struct ContentView: View {
     private var queueSummary: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(L10n.text("queue.title"), systemImage: "list.number")
+                Text(L10n.text("queue.title"))
                     .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if model.visibleQueueItems.contains(where: { !$0.status.isTerminal }) {
                     if model.isQueuePaused {
@@ -542,77 +579,40 @@ struct ContentView: View {
         }
         .padding(16)
         .background(
-            RetroPalette.groupedSurface,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RetroPalette.surface,
+            in: RoundedRectangle(cornerRadius: 16)
         )
     }
 
     private func deviceSummary(_ device: CameraDeviceInfo) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Image(systemName: "iphone.gen2")
-                    .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 46, height: 46)
-                    .background(
-                        Color.accentColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+        VStack(alignment: .leading, spacing: 10) {
+            Text(device.deviceName)
+                .font(.title.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(device.deviceName)
-                        .font(.headline)
-                        .foregroundStyle(RetroPalette.ink)
-                        .lineLimit(1)
-
-                    Label(L10n.text("device.connected"), systemImage: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(RetroPalette.success)
-                }
-
-                Spacer(minLength: 12)
-                deviceAssetCount(device.assetCount)
-            }
-
-            Divider()
+            Label(L10n.text("device.connected"), systemImage: "checkmark.circle")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(RetroPalette.success)
 
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 20) {
-                    deviceMetadata(device.modelIdentifier, systemImage: "cpu")
-                    Spacer(minLength: 8)
-                    deviceMetadata("iOS \(device.systemVersion)", systemImage: "gearshape")
+                HStack(spacing: 12) {
+                    Text(device.modelIdentifier)
+                    Text("iOS \(device.systemVersion)")
+                    Text(L10n.format("device.asset_count", device.assetCount))
                 }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    deviceMetadata(device.modelIdentifier, systemImage: "cpu")
-                    deviceMetadata("iOS \(device.systemVersion)", systemImage: "gearshape")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.modelIdentifier)
+                    Text("iOS \(device.systemVersion)")
+                    Text(L10n.format("device.asset_count", device.assetCount))
                 }
             }
-        }
-        .padding(18)
-        .background(
-            RetroPalette.groupedSurface,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
-    }
-
-    private func deviceMetadata(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(RetroPalette.secondaryInk)
-            .lineLimit(1)
-    }
 
-    private func deviceAssetCount(_ count: Int) -> some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            Text(String(count))
-                .font(.title2.bold().monospacedDigit())
-                .foregroundStyle(RetroPalette.ink)
-            Text(L10n.text("asset.count"))
-                .font(.caption2)
-                .foregroundStyle(RetroPalette.secondaryInk)
+            Divider()
+                .padding(.top, 4)
         }
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func assetGridItem(_ asset: CameraAssetSummary) -> some View {
@@ -628,60 +628,57 @@ struct ContentView: View {
                 openPreview(asset, state: state)
             }
         } label: {
-            ZStack(alignment: .topTrailing) {
-                assetThumbnail(asset)
-
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.72)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-
-                VStack {
-                    HStack(alignment: .top) {
-                        if asset.hasMotion == true {
-                            Image(systemName: "livephoto")
-                                .font(.caption.bold())
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(.black.opacity(0.45), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                RetroPalette.surface
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay { assetThumbnail(asset) }
+                    .overlay(alignment: .top) {
+                        HStack(alignment: .top) {
+                            if asset.hasMotion == true {
+                                Image(systemName: "livephoto")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.white)
+                                    .padding(5)
+                                    .background(.black.opacity(0.55), in: Circle())
+                            }
+                            Spacer(minLength: 0)
+                            if model.selectionMode {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(
+                                        Color.white.opacity(canSelect ? 1 : 0.48),
+                                        Color.black.opacity(isSelected ? 1 : 0.55)
+                                    )
+                            }
                         }
-                        Spacer(minLength: 0)
-                        assetStatusBadge(
-                            state: state,
-                            isSelected: isSelected,
-                            canSelect: canSelect
-                        )
+                        .padding(6)
                     }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(formattedGridDate(asset.createdAt))
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1)
-                        Text(state.title)
-                            .font(.caption.bold())
-                            .lineLimit(1)
-                        if case .downloading(let progress) = state {
-                            ProgressView(value: progress)
-                                .tint(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(RetroPalette.ink, lineWidth: 2)
                         }
                     }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(formattedGridDate(asset.createdAt))
+                    .font(.caption)
+                    .foregroundStyle(RetroPalette.secondaryInk)
+
+                if state != .available {
+                    Text(state.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(RetroPalette.ink)
+
+                    if case .downloading(let progress) = state {
+                        ProgressView(value: progress)
+                    }
                 }
-                .padding(8)
             }
-            .aspectRatio(1, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(
-                        isSelected ? Color.accentColor : Color.white.opacity(0.16),
-                        lineWidth: isSelected ? 3 : 1
-                    )
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .opacity(isEnabled ? 1 : 0.62)
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -698,36 +695,26 @@ struct ContentView: View {
     }
 
     private func openPreview(_ asset: CameraAssetSummary, state: ImporterAssetState) {
-        guard state == .imported else {
-            previewAsset = asset
-            return
-        }
+        if state == .imported, !libraryModel.items.contains(where: { $0.assetId == asset.assetId }) {
+            Task {
+                if libraryModel.access == .notDetermined {
+                    await libraryModel.requestAccess()
+                } else {
+                    await libraryModel.refresh()
+                }
 
-        Task {
-            if let item = libraryModel.items.first(where: { $0.assetId == asset.assetId }) {
-                importedPreviewItem = item
-                return
-            }
-
-            if libraryModel.access == .notDetermined {
-                await libraryModel.requestAccess()
-            } else {
-                await libraryModel.refresh()
-            }
-
-            if let item = libraryModel.items.first(where: { $0.assetId == asset.assetId }) {
-                importedPreviewItem = item
-            } else {
-                await model.refreshImportStatuses()
+                if !libraryModel.items.contains(where: { $0.assetId == asset.assetId }) {
+                    await model.refreshImportStatuses()
+                }
                 previewAsset = asset
             }
+        } else {
+            previewAsset = asset
         }
     }
 
     private func assetThumbnail(_ asset: CameraAssetSummary) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(uiColor: .tertiarySystemFill))
             if let image = model.thumbnailImages[asset.assetId] {
                 Image(uiImage: image)
                     .resizable()
@@ -742,56 +729,12 @@ struct ContentView: View {
         .clipped()
     }
 
-    @ViewBuilder
-    private func assetStatusBadge(
-        state: ImporterAssetState,
-        isSelected: Bool,
-        canSelect: Bool
-    ) -> some View {
-        if model.selectionMode {
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.title3)
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(
-                    isSelected ? Color.white : Color.white.opacity(canSelect ? 0.92 : 0.48),
-                    isSelected ? Color.accentColor : Color.black.opacity(0.42)
-                )
-        } else if let icon = assetStateIcon(state) {
-            Image(systemName: icon)
-                .font(.caption.bold())
-                .foregroundStyle(.white)
-                .padding(6)
-                .background(assetStateColor(state), in: Circle())
-        }
-    }
-
-    private func assetStateIcon(_ state: ImporterAssetState) -> String? {
-        switch state {
-        case .available: nil
-        case .imported: "checkmark"
-        case .failed: "exclamationmark"
-        case .needsConfirmation: "questionmark"
-        case .paused: "pause.fill"
-        case .cancelled: "xmark"
-        default: "arrow.triangle.2.circlepath"
-        }
-    }
-
-    private func assetStateColor(_ state: ImporterAssetState) -> Color {
-        switch state {
-        case .imported: RetroPalette.success
-        case .failed, .cancelled: RetroPalette.destructive
-        case .needsConfirmation, .paused: RetroPalette.mustard
-        default: Color.accentColor
-        }
-    }
-
     private func queueStatusColor(_ status: ImportQueueItemStatus) -> Color {
         switch status {
         case .imported: RetroPalette.success
         case .failed, .cancelled: RetroPalette.destructive
         case .needsConfirmation, .paused: RetroPalette.mustard
-        default: Color.accentColor
+        default: RetroPalette.ink
         }
     }
 

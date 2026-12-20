@@ -28,6 +28,45 @@ private final class MockURLProtocol: URLProtocol {
 }
 
 final class TransferAndImportTests: XCTestCase {
+    func testRememberedDevicesRetainExpiredPairingsAndCanRemoveIndividualRecords() throws {
+        let store = KeychainRememberedDeviceStore(service: "com.retrolive.tests.remembered-device.\(UUID())")
+        defer { try? store.removeAll() }
+
+        let now = Date()
+        let valid = RememberedDeviceRecord(
+            serviceName: "camera-one",
+            deviceId: "one",
+            deviceName: "iPhone 4S",
+            session: PairingSession(token: "valid", expiresAt: now.addingTimeInterval(3600)),
+            lastConnectedAt: now
+        )
+        let expired = RememberedDeviceRecord(
+            serviceName: "camera-two",
+            deviceId: "two",
+            deviceName: "iPhone 5",
+            session: PairingSession(token: "expired", expiresAt: now.addingTimeInterval(-60)),
+            lastConnectedAt: now.addingTimeInterval(-3600)
+        )
+
+        try store.save(valid)
+        try store.save(expired)
+
+        XCTAssertEqual(Set(try store.records().map(\.serviceName)), ["camera-one", "camera-two"])
+        XCTAssertEqual(store.record(for: valid.serviceName), valid)
+        XCTAssertNil(store.record(for: expired.serviceName))
+
+        let retained = try XCTUnwrap(store.records().first { $0.serviceName == expired.serviceName })
+        XCTAssertEqual(retained.deviceName, expired.deviceName)
+        XCTAssertEqual(retained.lastConnectedAt, expired.lastConnectedAt)
+        XCTAssertNil(retained.session)
+
+        try store.remove(serviceName: valid.serviceName)
+        XCTAssertEqual(try store.records().map(\.serviceName), [expired.serviceName])
+
+        try store.removeAll()
+        XCTAssertTrue(try store.records().isEmpty)
+    }
+
     func testImportQueueRecoveryRestartsSafeStagesAndQuarantinesImporting() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("RetroLiveTests-\(UUID().uuidString)/queue", isDirectory: true)
