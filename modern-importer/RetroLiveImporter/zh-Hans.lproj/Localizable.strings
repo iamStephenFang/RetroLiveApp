@@ -8,6 +8,7 @@
 "device.nearby" = "附近的设备";
 "device.none.title" = "连接你的 RetroLive 相机";
 "device.none.description" = "请确保两部 iPhone 连接到同一个 Wi-Fi 网络。";
+"device.none.quick_start" = "在旧 iPhone 的 RetroLive 相机中开始共享，并确保两部 iPhone 连接同一 Wi-Fi。";
 "device.camera" = "相机";
 "device.connected" = "已连接";
 "device.asset_count" = "%d 项";
@@ -185,7 +186,7 @@
 "product.about" = "关于 RetroLive";
 "product.version" = "版本 %@";
 "product.help" = "使用指南";
-"product.get_camera" = "如何获取 RetroLive 相机";
+"product.get_camera" = "获取 RetroLive 相机";
 "product.usage_guide" = "查看完整使用指南";
 "connection.title" = "如何连接与导入";
 "connection.step.camera" = "在旧 iPhone 打开 RetroLive Camera 或 RetroLive Classic。";

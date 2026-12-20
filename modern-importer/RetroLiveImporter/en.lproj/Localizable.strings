@@ -8,6 +8,7 @@
 "device.nearby" = "Nearby cameras";
 "device.none.title" = "Connect your RetroLive camera";
 "device.none.description" = "Make sure both iPhones are connected to the same Wi-Fi network.";
+"device.none.quick_start" = "Start sharing in the RetroLive camera app on your old iPhone. Connect both iPhones to the same Wi-Fi.";
 "device.camera" = "Camera";
 "device.connected" = "Connected";
 "device.asset_count" = "%d items";
@@ -185,7 +186,7 @@
 "product.about" = "About RetroLive";
 "product.version" = "Version %@";
 "product.help" = "Help & Guides";
-"product.get_camera" = "How to get a RetroLive camera";
+"product.get_camera" = "Get a RetroLive camera";
 "product.usage_guide" = "Read the full user guide";
 "connection.title" = "How to connect and import";
 "connection.step.camera" = "Open RetroLive Camera or RetroLive Classic on your old iPhone.";

@@ -66,6 +66,7 @@ struct ContentView: View {
     @FocusState private var pairingFieldFocused: Bool
     @State private var selectedTab: ImporterTab = .devices
     @State private var previewAsset: CameraAssetSummary?
+    @State private var showsDeviceConnectionGuide = false
 
     private let assetGridColumns = [
         GridItem(.adaptive(minimum: 104), spacing: 8)
@@ -288,22 +289,16 @@ struct ContentView: View {
     }
 
     private var deviceList: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                if model.cameras.isEmpty {
-                    ImporterEmptyState(
-                        title: L10n.text("device.none.title"),
-                        description: L10n.text("device.none.description"),
-                        systemImage: "dot.radiowaves.left.and.right"
-                    ) {
-                        RetroLiveConnectionSteps()
-                        Link(destination: RetroLiveHelpLinks.cameraInstallation) {
-                            Label(L10n.text("product.get_camera"), systemImage: "arrow.up.right")
-                                .font(.subheadline.weight(.medium))
-                        }
+        Group {
+            if model.cameras.isEmpty {
+                GeometryReader { geometry in
+                    ScrollView {
+                        deviceEmptyState
+                            .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                     }
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                } else {
+                }
+            } else {
+                ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.text("device.nearby"))
                             .font(.subheadline.weight(.semibold))
@@ -325,6 +320,74 @@ struct ContentView: View {
         }
         .background(RetroPalette.canvas)
         .navigationTitle(L10n.text("tab.devices"))
+        .sheet(isPresented: $showsDeviceConnectionGuide) {
+            deviceConnectionGuide
+        }
+    }
+
+    private var deviceEmptyState: some View {
+        ContentUnavailableView {
+            Label(L10n.text("device.none.title"), systemImage: "dot.radiowaves.left.and.right")
+        } description: {
+            Text(L10n.text("device.none.quick_start"))
+        } actions: {
+            VStack(spacing: 4) {
+                Button {
+                    showsDeviceConnectionGuide = true
+                } label: {
+                    Text(L10n.text("connection.title"))
+                }
+                .buttonStyle(ImporterPrimaryButtonStyle())
+                .frame(maxWidth: 260)
+
+                cameraInstallationLink
+            }
+        }
+        .frame(maxWidth: 380)
+    }
+
+    private var deviceConnectionGuide: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(L10n.text("device.none.description"))
+                        .font(.subheadline)
+                        .foregroundStyle(RetroPalette.secondaryInk)
+
+                    RetroLiveConnectionSteps()
+                }
+                .multilineTextAlignment(.leading)
+                .padding(24)
+                .frame(maxWidth: 480, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .navigationTitle(L10n.text("connection.title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("common.done")) {
+                        showsDeviceConnectionGuide = false
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var cameraInstallationLink: some View {
+        Link(destination: RetroLiveHelpLinks.cameraInstallation) {
+            HStack(spacing: 5) {
+                Text(L10n.text("product.get_camera"))
+                Image(systemName: "arrow.up.right")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(RetroPalette.ink)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
     }
 
     private func deviceRow(_ camera: DiscoveredCamera) -> some View {
