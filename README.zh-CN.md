@@ -23,7 +23,7 @@ RetroLive 仍在积极开发中。协议、存储、传输和导入路径已实�
 - 实时照片元数据组装和 PhotoKit 导入
 - 保存到照片库时保留拍摄日期和源元数据
 - 运动拍摄不可用时的仅照片回退方案
-- 英文、简体中文和繁体中文本地化
+- 英语、简体中文、繁体中文（台湾、香港，保留通用繁体以兼容旧版 iOS）、日语、法语、西班牙语和阿拉伯语本地化
 
 ## 应用和兼容性
 
@@ -160,10 +160,16 @@ CameraAPIClient -> DownloadStore -> LivePhotoAssembler -> PhotoLibraryImporter
 - 将 iOS 6 目标保持在 ARC 下，使用其预期 SDK 可用的 API。
 - 让 `RLVCaptureController` 具备 AVFoundation 拍摄能力，`RLVAssetStore` 具备资源路径和提交能力，传输路由器仅服务已提交的资源。
 - 永远不要就地修改相机原始文件或已验证的下载。组装应该在单独的工作目录中进行。
-- 为每个受影响的目标将用户可见的文本添加到英文、简体中文和繁体中文资源。
+- 为每个受影响的目标将用户可见的文本添加到所有支持的本地化资源，包括通用繁体中文回退资源。
 - 不要将当前 SDK 构建、模拟器测试或主机运行器视为旧设备相机、Wi-Fi、PhotoKit 或实时照片行为的证据。
 
 ### 运行检查
+
+检查所有本地化字符串、格式占位符及 Xcode 工程资源注册：
+
+```sh
+python3 tools/test-localizations/run.py
+```
 
 通过 Python 和 Objective-C 解析器运行共享清单目录：
 

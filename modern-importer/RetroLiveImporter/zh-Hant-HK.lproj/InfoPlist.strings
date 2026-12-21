@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "RetroLive 匯入器";
+"NSLocalNetworkUsageDescription" = "RetroLive 透過本地網絡尋找已配對的相機並下載素材。";
+"NSPhotoLibraryAddUsageDescription" = "RetroLive 會將驗證後的相片及原況相片加入你的相片圖庫。";
+"NSPhotoLibraryUsageDescription" = "RetroLive 用於顯示之前透過此 App 匯入的相片和原況相片。";

@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "RetroLive Importer";
+"NSLocalNetworkUsageDescription" = "RetroLive detecta tu cámara enlazada y descarga sus elementos a través de la red local.";
+"NSPhotoLibraryAddUsageDescription" = "RetroLive añade las fotos y Live Photos verificadas a tu fototeca.";
+"NSPhotoLibraryUsageDescription" = "RetroLive muestra las fotos y Live Photos importadas anteriormente por esta app.";

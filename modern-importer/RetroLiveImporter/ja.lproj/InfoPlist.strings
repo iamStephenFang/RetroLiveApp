@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "RetroLive Importer";
+"NSLocalNetworkUsageDescription" = "RetroLiveはローカルネットワーク上のペアリング済みカメラを検出し、写真や動画をダウンロードします。";
+"NSPhotoLibraryAddUsageDescription" = "RetroLiveは検証済みの写真とLive Photosを写真ライブラリに追加します。";
+"NSPhotoLibraryUsageDescription" = "RetroLiveはこのアプリで以前読み込んだ写真とLive Photosを表示します。";

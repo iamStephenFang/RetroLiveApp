@@ -172,7 +172,7 @@ struct ImporterOnboardingView: View {
                 Button {
                     move(to: .introduction)
                 } label: {
-                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.backward")
                         .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
                         .background(RetroPalette.surface, in: Circle())
@@ -232,7 +232,7 @@ private struct RetroLiveOnboardingDiagram: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 18) {
                 cameraApps
-                directionArrow("arrow.right")
+                directionArrow("arrow.forward")
                 importerApp
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -324,8 +324,57 @@ enum RetroLiveHelpLinks {
         Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
     }
 
-    static let cameraInstallation = URL(string: "https://retrolive.pages.dev/")!
-    static let privacyPolicy = URL(string: "https://retrolive.pages.dev/privacy")!
+    static var website: URL { localizedWebsiteURL(path: "/") }
+    static var cameraInstallation: URL { website }
+    static var privacyPolicy: URL { localizedWebsiteURL(path: "/privacy.html") }
+
+    private static func localizedWebsiteURL(path: String) -> URL {
+        websiteURL(path: path, language: websiteLanguage(
+            localization: Bundle.main.preferredLocalizations.first,
+            preferredLanguages: Locale.preferredLanguages,
+            region: Locale.current.region?.identifier
+        ))
+    }
+
+    static func websiteURL(path: String, language: String) -> URL {
+        var components = URLComponents(string: "https://retrolive.pages.dev")!
+        components.path = path
+        components.queryItems = [URLQueryItem(name: "lang", value: language)]
+        return components.url!
+    }
+
+    static func websiteLanguage(localization: String?, preferredLanguages: [String], region: String?) -> String {
+        // Use the app's effective localization, not the device language alone.
+        // Unsupported device languages therefore follow the app's English fallback.
+        func subtags(_ identifier: String?) -> [String] {
+            (identifier ?? "").lowercased().replacingOccurrences(of: "_", with: "-")
+                .components(separatedBy: "-")
+        }
+
+        let language = subtags(localization)
+        switch language.first {
+        case "zh":
+            if language.contains("hans") { return "zh-Hans" }
+            let isTraditional = language.contains("hant") ||
+                language.contains("tw") || language.contains("hk") || language.contains("mo")
+            guard isTraditional else { return "zh-Hans" }
+            if language.contains("hk") || language.contains("mo") { return "zh-Hant-HK" }
+            if language.contains("tw") { return "zh-Hant-TW" }
+
+            // The app has one Traditional Chinese localization; the website has two.
+            for preferred in preferredLanguages.map(subtags) where preferred.first == "zh" && !preferred.contains("hans") {
+                if preferred.contains("hk") || preferred.contains("mo") { return "zh-Hant-HK" }
+                if preferred.contains("tw") { return "zh-Hant-TW" }
+            }
+            let country = region?.uppercased()
+            return country == "HK" || country == "MO" ? "zh-Hant-HK" : "zh-Hant-TW"
+        case "fr": return "fr"
+        case "es": return "es"
+        case "ar": return "ar"
+        case "ja": return "ja"
+        default: return "en"
+        }
+    }
 
     static var usageGuide: URL {
         guideURL(englishAnchor: "usage", chineseAnchor: "使用方法")

@@ -17,6 +17,52 @@ BOOL RLVLibraryAutomaticallyPlaysLivePhotos(void)
         boolForKey:RLVLibraryAutomaticallyPlaysLivePhotosDefaultsKey];
 }
 
+static NSArray *RLVLanguageSubtags(NSString *identifier)
+{
+    return [[[(identifier ?: @"") lowercaseString]
+        stringByReplacingOccurrencesOfString:@"_" withString:@"-"]
+        componentsSeparatedByString:@"-"];
+}
+
+static NSString *RLVWebsiteLanguage(NSString *localization, NSArray *preferredLanguages, NSString *region)
+{
+    NSArray *language = RLVLanguageSubtags(localization);
+    NSString *primary = [language count] ? [language objectAtIndex:0] : nil;
+    if ([primary isEqualToString:@"zh"]) {
+        if ([language containsObject:@"hans"]) return @"zh-Hans";
+        BOOL traditional = [language containsObject:@"hant"] || [language containsObject:@"tw"] ||
+            [language containsObject:@"hk"] || [language containsObject:@"mo"];
+        if (!traditional) return @"zh-Hans";
+        if ([language containsObject:@"hk"] || [language containsObject:@"mo"]) return @"zh-Hant-HK";
+        if ([language containsObject:@"tw"]) return @"zh-Hant-TW";
+
+        // Both camera targets share one Traditional Chinese localization.
+        for (NSString *identifier in preferredLanguages) {
+            NSArray *preferred = RLVLanguageSubtags(identifier);
+            if (![[preferred objectAtIndex:0] isEqualToString:@"zh"] || [preferred containsObject:@"hans"]) continue;
+            if ([preferred containsObject:@"hk"] || [preferred containsObject:@"mo"]) return @"zh-Hant-HK";
+            if ([preferred containsObject:@"tw"]) return @"zh-Hant-TW";
+        }
+        NSString *country = [region uppercaseString];
+        return ([country isEqualToString:@"HK"] || [country isEqualToString:@"MO"])
+            ? @"zh-Hant-HK" : @"zh-Hant-TW";
+    }
+    if ([primary isEqualToString:@"fr"] || [primary isEqualToString:@"es"] ||
+        [primary isEqualToString:@"ar"] || [primary isEqualToString:@"ja"]) return primary;
+    return @"en";
+}
+
+static NSURL *RLVLocalizedWebsiteURL(NSString *path)
+{
+    // Keep this compatible with iOS 6: no NSURLQueryItem or newer locale APIs.
+    NSArray *localizations = [[NSBundle mainBundle] preferredLocalizations];
+    NSArray *preferredLanguages = [NSLocale preferredLanguages];
+    NSString *localization = [localizations count] ? [localizations objectAtIndex:0] : nil;
+    NSString *region = [[NSLocale currentLocale] objectForKey:NSLocaleCountryCode];
+    NSString *language = RLVWebsiteLanguage(localization, preferredLanguages, region);
+    return [NSURL URLWithString:[NSString stringWithFormat:@"https://retrolive.pages.dev%@?lang=%@", path, language]];
+}
+
 typedef NS_ENUM(NSInteger, RLVSettingsSection) {
     RLVSettingsSectionLibrary = 0,
     RLVSettingsSectionLivePhotos,
@@ -127,9 +173,9 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
         return [NSURL URLWithString:@"https://github.com/iamStephenFang/RetroLive/releases"];
     }
     if (row == RLVAboutRowPrivacy) {
-        return [NSURL URLWithString:@"https://retrolive.pages.dev/privacy"];
+        return RLVLocalizedWebsiteURL(@"/privacy.html");
     }
-    return [NSURL URLWithString:@"https://retrolive.pages.dev"];
+    return RLVLocalizedWebsiteURL(@"/");
 }
 
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title enabled:(BOOL)enabled
@@ -145,6 +191,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     }
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.textLabel.text = title;
+    cell.textLabel.numberOfLines = 2;
     UISwitch *toggle = (UISwitch *)cell.accessoryView;
     toggle.on = enabled;
     toggle.accessibilityLabel = title;

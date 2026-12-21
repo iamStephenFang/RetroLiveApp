@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "RetroLive";
+"NSCameraUsageDescription" = "RetroLive 使用相機拍攝並儲存本機相片素材。";
+"NSLocalNetworkUsageDescription" = "RetroLive 透過本地網絡與已配對的裝置分享拍攝素材。";
+"NSMicrophoneUsageDescription" = "RetroLive 使用麥克風為動態相片錄製聲音。";

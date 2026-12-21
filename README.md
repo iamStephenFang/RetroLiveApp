@@ -23,7 +23,7 @@ RetroLive is under active development. The protocol, storage, transfer, and impo
 - Live Photo metadata assembly and PhotoKit import
 - Capture-date and source-metadata preservation when saving to Photos
 - Photo-only fallback when motion capture is unavailable
-- English, Simplified Chinese, and Traditional Chinese localization
+- English, Simplified Chinese, Traditional Chinese (Taiwan and Hong Kong, with a generic fallback for older iOS), Japanese, French, Spanish, and Arabic localization
 - No package-manager or third-party runtime dependencies
 
 ## Apps and compatibility
@@ -159,10 +159,16 @@ Changes should preserve these project boundaries:
 - Keep the iOS 6 target under ARC and use APIs available to its intended SDK.
 - Let `RLVCaptureController` own AVFoundation capture, `RLVAssetStore` own asset paths and commits, and the transfer router serve only committed assets.
 - Never modify camera originals or verified downloads in place. Assembly belongs in a separate working directory.
-- Add user-visible text to English, Simplified Chinese, and Traditional Chinese resources for every affected target.
+- Add user-visible text to all supported localization resources for every affected target, including the generic Traditional Chinese fallback.
 - Do not treat a current-SDK build, simulator test, or host runner as evidence of old-device camera, Wi-Fi, PhotoKit, or Live Photo behavior.
 
 ### Run the checks
+
+Validate localized string tables, format placeholders, and project resource registration:
+
+```sh
+python3 tools/test-localizations/run.py
+```
 
 Run the shared Manifest catalog through both the Python and Objective-C parsers:
 

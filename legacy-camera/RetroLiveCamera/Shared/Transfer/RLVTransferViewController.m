@@ -24,6 +24,10 @@
     self.view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
     self.statusLabel = [self labelWithFontSize:18.0];
     self.deviceLabel = [self labelWithFontSize:15.0];
+    self.statusLabel.adjustsFontSizeToFitWidth = YES;
+    self.statusLabel.minimumScaleFactor = 0.75;
+    self.deviceLabel.adjustsFontSizeToFitWidth = YES;
+    self.deviceLabel.minimumScaleFactor = 0.75;
     self.codeLabel = [self labelWithFontSize:42.0];
     self.codeLabel.font = [UIFont boldSystemFontOfSize:42.0];
     self.noteLabel = [self labelWithFontSize:14.0];
@@ -60,10 +64,16 @@
           @"note": self.noteLabel, @"action": self.actionButton},
         @[@"H:|[status]|", @"H:|[device]|", @"H:|[code]|", @"H:|-8-[note]-8-|",
           @"H:|-24-[action]-24-|",
-          @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-20-[note(82)]-18-[action(48)]|"]);
+          @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-20-[note(>=82)]-18-[action(48)]|"]);
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateContent)
         name:RLVTransferServiceDidChangeNotification object:nil];
     [self updateContent];
+}
+
+- (void)viewWillLayoutSubviews
+{
+    [super viewWillLayoutSubviews];
+    self.noteLabel.preferredMaxLayoutWidth = MAX(1.0, CGRectGetWidth(self.view.bounds) - 48.0);
 }
 
 - (void)viewDidLayoutSubviews

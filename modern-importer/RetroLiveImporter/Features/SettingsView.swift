@@ -42,9 +42,9 @@ struct ImporterSettingsView: View {
                 } label: {
                     settingLabel("product.about", icon: "info.circle")
                 }
-                linkRow("settings.whats_new", icon: "clock.arrow.circlepath", url: "https://github.com/iamStephenFang/RetroLive/releases")
-                linkRow("settings.privacy", icon: "hand.raised", url: "https://retrolive.pages.dev/privacy")
-                linkRow("settings.website", icon: "globe", url: "https://retrolive.pages.dev")
+                linkRow("settings.whats_new", icon: "clock.arrow.circlepath", url: URL(string: "https://github.com/iamStephenFang/RetroLive/releases")!)
+                linkRow("settings.privacy", icon: "hand.raised", url: RetroLiveHelpLinks.privacyPolicy)
+                linkRow("settings.website", icon: "globe", url: RetroLiveHelpLinks.website)
             }
         }
         .listStyle(.insetGrouped)
@@ -60,8 +60,8 @@ struct ImporterSettingsView: View {
         }
     }
 
-    private func linkRow(_ key: String, icon: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
+    private func linkRow(_ key: String, icon: String, url: URL) -> some View {
+        Link(destination: url) {
             settingExternalRow(key, icon: icon)
         }
     }
