@@ -79,6 +79,8 @@ The importer can be built in the simulator, but Bonjour, local-network transfer,
 5. Configure a signing identity and, if necessary, a unique bundle identifier.
 6. Build and run on a physical iPhone. Grant camera, microphone, and local-network access when the OS requests them.
 
+For jailbroken devices, the [experimental Apple Silicon build guide](docs/guides/modern-legacy-build.md) describes native builds and Wi-Fi or USB IPA installation.
+
 Do not raise the deployment target or replace legacy APIs merely to make the iOS 6 scheme build in current Xcode. That would stop the build from representing the device it is intended to support.
 
 ## Usage

@@ -83,6 +83,8 @@ cd RetroLive
 5. 配置签名身份和唯一的包标识符（如有必要）。
 6. 在真实 iPhone 上构建并运行。当操作系统请求时，授予相机、麦克风和本地网络访问权限。
 
+对于已越狱的设备，可以参考[实验性 Apple Silicon 构建指南](docs/guides/modern-legacy-build.md)，直接在现代 Mac 上构建并通过 Wi-Fi 或 USB 安装 IPA。
+
 不要仅为了让 iOS 6 方案在 Xcode 中构建而提高部署目标或替换传统 API，因为会阻止构建代表它旨在支持的设备。
 
 ## 使用方法
