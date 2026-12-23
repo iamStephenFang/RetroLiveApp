@@ -32,6 +32,8 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @property (nonatomic, assign, readonly) RLVCaptureState state;
 /// Layer attached to the current session; it may be replaced during foreground recovery.
 @property (atomic, strong, readonly) AVCaptureVideoPreviewLayer *previewLayer;
+/// For video-data capture, true after the first frame from the current run.
+@property (nonatomic, assign, readonly, getter=isPreviewFrameReady) BOOL previewFrameReady;
 @property (nonatomic, assign, readonly) AVCaptureDevicePosition cameraPosition;
 @property (nonatomic, assign, readonly, getter=isSwitchingCamera) BOOL switchingCamera;
 @property (nonatomic, assign, readonly) AVCaptureFlashMode flashMode;
@@ -86,6 +88,7 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @optional
 /// Reports lifecycle changes on the main thread.
 - (void)captureController:(RLVCaptureController *)controller didChangeState:(RLVCaptureState)state;
+- (void)captureController:(RLVCaptureController *)controller didChangePreviewFrameReady:(BOOL)ready;
 - (void)captureController:(RLVCaptureController *)controller didChangeCameraPosition:(AVCaptureDevicePosition)position;
 - (void)captureController:(RLVCaptureController *)controller
        didChangeZoomFactor:(CGFloat)zoomFactor

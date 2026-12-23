@@ -16,6 +16,10 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     dispatch_queue_t _sessionQueue;
 }
 @property (nonatomic, assign, readwrite) RLVCaptureState state;
+@property (nonatomic, assign, readwrite, getter=isPreviewFrameReady) BOOL previewFrameReady;
+@property (nonatomic, assign) BOOL sessionReceivedVideoFrame;
+@property (nonatomic, assign) NSUInteger sessionRetrySequence;
+@property (nonatomic, assign) NSUInteger previewFrameRecoveryGeneration;
 @property (nonatomic, strong) AVCaptureSession *session;
 @property (nonatomic, strong) AVCaptureDeviceInput *videoInput;
 @property (nonatomic, strong) AVCaptureStillImageOutput *stillImageOutput;
@@ -48,6 +52,7 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 @property (nonatomic, assign) NSUInteger sessionStartGeneration;
 @property (nonatomic, assign) BOOL sessionStartPending;
 @property (nonatomic, assign) BOOL sessionReady;
+// Main-thread owned so a superseded start cannot consume the refresh request.
 @property (nonatomic, assign) BOOL previewNeedsRefresh;
 @property (nonatomic, assign) BOOL cameraSwitchPending;
 @property (nonatomic, assign) CGFloat pendingZoomFactor;
@@ -233,6 +238,8 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 {
     NSUInteger generation = self.sessionRequestGeneration + 1;
     self.sessionRequestGeneration = generation;
+    [self updatePreviewFrameReady:NO];
+
     dispatch_async(_sessionQueue, ^{
         self.wantsSessionRunning = YES;
         self.sessionStartGeneration = generation;
@@ -249,12 +256,13 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
     self.sessionStartPending = YES;
     self.sessionReady = NO;
+    self.sessionReceivedVideoFrame = NO;
     [self startSessionOnSessionQueueForGeneration:generation remainingRetries:3];
 }
 
 - (void)startSessionOnSessionQueueForGeneration:(NSUInteger)generation remainingRetries:(NSUInteger)remainingRetries
 {
-    if (generation != self.sessionRequestGeneration) return;
+    if (generation != self.sessionRequestGeneration || !self.sessionStartPending) return;
     BOOL wasRunning = [self.session isRunning];
     if (![self.session isInterrupted] && !wasRunning) [self.session startRunning];
     if (generation != self.sessionRequestGeneration) return;
@@ -266,30 +274,49 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     } else if ([self.session isRunning]) {
         self.sessionStartPending = NO;
         self.sessionReady = YES;
-        BOOL refreshPreview = self.previewNeedsRefresh;
-        self.previewNeedsRefresh = NO;
         if (!wasRunning) [self resetFocusAndExposureForDevice:self.videoInput.device];
         [self startRollingRecording];
         RLVCaptureState runningState = self.pendingEvent ? RLVCaptureStateCapturing : RLVCaptureStateRunning;
+        BOOL waitsForVideoFrame = self.videoDataOutput != nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (generation != self.sessionRequestGeneration) return;
-            if (refreshPreview) [self refreshPreviewLayer];
+
             AVCaptureConnection *previewConnection = self.previewLayer.connection;
             if (previewConnection && ![previewConnection isEnabled]) previewConnection.enabled = YES;
+            if (self.previewNeedsRefresh) {
+                // A healthy preview connection resumes with its session. On
+                // older devices, disconnecting and recreating it while the
+                // session is running can block the main thread for seconds.
+                if (!previewConnection || ![previewConnection isActive] || ![previewConnection isEnabled]) {
+                    [self refreshPreviewLayer];
+                    previewConnection = self.previewLayer.connection;
+                    if (previewConnection && ![previewConnection isEnabled]) previewConnection.enabled = YES;
+                }
+                self.previewNeedsRefresh = NO;
+            }
+
+            [self updatePreviewFrameReady:!waitsForVideoFrame];
             [self updateState:runningState];
+            if (waitsForVideoFrame) [self waitForPreviewFrameForGeneration:generation];
         });
         return;
     }
 
-    if (remainingRetries > 0) {
+    if (interrupted || remainingRetries > 0) {
+        // A resumed session can stay interrupted until the previous owner's
+        // media resources are released. Keep checking even if no end
+        // notification arrives; a newer lifecycle request cancels this retry.
+        NSUInteger nextRetries = interrupted ? remainingRetries : remainingRetries - 1;
+        NSUInteger retry = ++self.sessionRetrySequence;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), _sessionQueue, ^{
-            [self startSessionOnSessionQueueForGeneration:generation remainingRetries:remainingRetries - 1];
+            if (self.sessionRetrySequence == retry) {
+                [self startSessionOnSessionQueueForGeneration:generation remainingRetries:nextRetries];
+            }
         });
         return;
     }
 
     self.sessionStartPending = NO;
-    if (interrupted) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (generation != self.sessionRequestGeneration) return;
         [self updateState:RLVCaptureStateFailed];
@@ -309,14 +336,18 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
 - (void)stopSessionWithState:(RLVCaptureState)state
 {
-    self.sessionRequestGeneration += 1;
+    NSUInteger generation = self.sessionRequestGeneration + 1;
+    self.sessionRequestGeneration = generation;
+    [self updatePreviewFrameReady:NO];
+
+    self.previewNeedsRefresh = YES;
     BOOL resetZoom = state == RLVCaptureStateIdle;
     NSUInteger zoomGeneration = resetZoom ? [self recordZoomTargetOnMainThread:1.0] : 0;
     dispatch_async(_sessionQueue, ^{
         self.wantsSessionRunning = NO;
         self.sessionStartPending = NO;
         self.sessionReady = NO;
-        self.previewNeedsRefresh = YES;
+        self.sessionReceivedVideoFrame = NO;
         [self resetFocusAndExposureForDevice:self.videoInput.device];
         if (resetZoom) [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:zoomGeneration];
         [self stopRollingRecording];
@@ -332,10 +363,17 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     AVCaptureSession *session = self.session;
     if (!session) return;
     AVCaptureVideoPreviewLayer *previousLayer = self.previewLayer;
+
+    // Release the old preview connection before forming a new one. Keeping
+    // two preview connections around during recovery can leave the new layer
+    // without live video on older devices.
+    [previousLayer removeFromSuperlayer];
+    previousLayer.session = nil;
+
     AVCaptureVideoPreviewLayer *replacementLayer = [AVCaptureVideoPreviewLayer layerWithSession:session];
     replacementLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     self.previewLayer = replacementLayer;
-    [previousLayer removeFromSuperlayer];
+
     [self requestZoomFactor:self.requestedZoomFactor];
 }
 
@@ -576,6 +614,16 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
        fromConnection:(AVCaptureConnection *)connection
 {
     (void)connection;
+    if (captureOutput == self.videoDataOutput && self.sessionReady && !self.sessionReceivedVideoFrame &&
+        CMSampleBufferDataIsReady(sample)) {
+        self.sessionReceivedVideoFrame = YES;
+        NSUInteger generation = self.sessionStartGeneration;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation == self.sessionRequestGeneration) {
+                [self updatePreviewFrameReady:YES];
+            }
+        });
+    }
     if (!self.frameRecorder) return;
     if (captureOutput == self.videoDataOutput) {
         BOOL wasRecording = self.frameRecorder.isRecording;
@@ -1127,6 +1175,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     dispatch_async(_sessionQueue, ^{
         if ([notification object] != self.session || ![self.session isInterrupted]) return;
         [self markSessionInterruptedOnSessionQueue];
+        [self beginSessionStartOnSessionQueue];
     });
 }
 
@@ -1134,17 +1183,28 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 {
     dispatch_async(_sessionQueue, ^{
         if ([notification object] != self.session || [self.session isInterrupted] || self.sessionReady) return;
-        [self beginSessionStartOnSessionQueue];
+        if (self.sessionStartPending && self.wantsSessionRunning &&
+            self.sessionStartGeneration == self.sessionRequestGeneration) {
+            // The end notification can arrive well before the backoff timer.
+            self.sessionRetrySequence += 1;
+            [self startSessionOnSessionQueueForGeneration:self.sessionStartGeneration remainingRetries:3];
+        } else {
+            [self beginSessionStartOnSessionQueue];
+        }
     });
 }
 
 - (void)markSessionInterruptedOnSessionQueue
 {
     self.sessionReady = NO;
-    self.previewNeedsRefresh = YES;
+    self.sessionReceivedVideoFrame = NO;
     NSUInteger generation = self.sessionStartGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (generation == self.sessionRequestGeneration) [self updateState:RLVCaptureStateInterrupted];
+        if (generation == self.sessionRequestGeneration) {
+            self.previewNeedsRefresh = YES;
+            [self updatePreviewFrameReady:NO];
+            if (self.state != RLVCaptureStateInterrupted) [self updateState:RLVCaptureStateInterrupted];
+        }
     });
 }
 
@@ -1169,6 +1229,49 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     if ([self.delegate respondsToSelector:@selector(captureController:didChangeState:)]) {
         [self.delegate captureController:self didChangeState:state];
     }
+}
+
+- (void)updatePreviewFrameReady:(BOOL)ready
+{
+    if (self.isPreviewFrameReady == ready) return;
+    self.previewFrameReady = ready;
+
+    if ([self.delegate respondsToSelector:@selector(captureController:didChangePreviewFrameReady:)]) {
+        [self.delegate captureController:self didChangePreviewFrameReady:ready];
+    }
+}
+
+- (void)waitForPreviewFrameForGeneration:(NSUInteger)generation
+{
+    __weak RLVCaptureController *controller = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        RLVCaptureController *camera = controller;
+        if (!camera || generation != camera.sessionRequestGeneration || camera.isPreviewFrameReady ||
+            camera.state != RLVCaptureStateRunning) return;
+
+        if (camera.previewFrameRecoveryGeneration == generation) {
+            [camera stopSessionWithState:RLVCaptureStateFailed];
+            [camera notifyError:[camera errorWithCode:5 description:NSLocalizedString(@"capture.error.session_failed", nil)]];
+            return;
+        }
+        camera.previewFrameRecoveryGeneration = generation;
+        camera.previewNeedsRefresh = YES;
+        [camera updateState:RLVCaptureStateInterrupted];
+        dispatch_async(camera->_sessionQueue, ^{
+            if (generation != camera.sessionRequestGeneration) return;
+            // A frame may arrive while this recovery is waiting on the queue.
+            // Restart the session only if it is still unable to deliver one.
+            if (camera.sessionReceivedVideoFrame) {
+                [camera beginSessionStartOnSessionQueue];
+                return;
+            }
+            camera.sessionReady = NO;
+            [camera stopRollingRecording];
+            [camera.session stopRunning];
+            camera.sessionStartPending = NO;
+            [camera beginSessionStartOnSessionQueue];
+        });
+    });
 }
 
 - (void)notifyError:(NSError *)error

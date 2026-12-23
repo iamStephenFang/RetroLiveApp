@@ -35,5 +35,18 @@
 @property (nonatomic, strong) NSArray *rotatingControls;
 /// Hardware capability snapshot used to enable or degrade optional camera features.
 @property (nonatomic, strong, readonly) RLVDeviceCapabilities *capabilities;
+/// Blocks camera controls while a subclass reveals the preview.
+@property (nonatomic, assign) BOOL previewOpeningInProgress;
+/// The library request owns the camera-to-library transition until presentation.
+@property (nonatomic, assign, readonly, getter=isLibraryOpening) BOOL libraryOpening;
+
+/// Lifecycle hook for subclasses that animate before the capture session stops.
+- (void)applicationWillResignActive:(NSNotification *)notification;
+/// Resumes capture when the camera is visible and the app is active.
+- (void)applicationDidBecomeActive:(NSNotification *)notification;
+/// Subclasses may prepare their visual transition before the library is presented.
+- (void)prepareForLibraryPresentation:(void (^)(void))completion;
+/// Returns whether the visible camera has attached its running preview layer.
+- (BOOL)isCameraPreviewReady;
 
 @end

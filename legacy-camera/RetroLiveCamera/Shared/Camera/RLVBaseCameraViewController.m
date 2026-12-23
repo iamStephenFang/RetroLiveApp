@@ -25,6 +25,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 @interface RLVBaseCameraViewController () <UIAlertViewDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, strong) RLVCaptureController *captureController;
+@property (nonatomic, assign, readwrite, getter=isLibraryOpening) BOOL libraryOpening;
+@property (nonatomic, assign) NSUInteger libraryRequestGeneration;
 @property (nonatomic, strong) RLVCameraOrientationCoordinator *orientationCoordinator;
 @property (nonatomic, strong, readwrite) RLVDeviceCapabilities *capabilities;
 @property (nonatomic, strong) UIView *shutterOverlay;
@@ -109,23 +111,35 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)viewWillAppear:(BOOL)animated
 {
     [super viewWillAppear:animated];
-    self.viewVisible = YES;
+
     [self.orientationCoordinator start];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillResignActive:)
                                                  name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationDidBecomeActive:)
                                                  name:UIApplicationDidBecomeActiveNotification object:nil];
     [self attachPreviewLayerIfNeeded];
-    if ([[UIApplication sharedApplication] applicationState] == UIApplicationStateActive) {
+    [self updateThumbnail];
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    self.viewVisible = YES;
+    [self updateCameraControls];
+
+    // The library may still be releasing its media resources during dismissal.
+    // Start once the camera is fully visible.
+    if (self.captureController.state != RLVCaptureStatePreparing &&
+        [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive) {
         [self.captureController startRunning];
     }
-    [self updateThumbnail];
 }
 
 - (void)viewWillDisappear:(BOOL)animated
 {
     [super viewWillDisappear:animated];
     self.viewVisible = NO;
+    [self cancelLibraryOpening];
     [self.orientationCoordinator stop];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -138,6 +152,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)applicationWillResignActive:(NSNotification *)notification
 {
     (void)notification;
+
+    [self cancelLibraryOpening];
     self.focusRequestGeneration += 1;
     [self hideFocusReticle];
     [self.captureController interrupt];
@@ -146,7 +162,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)applicationDidBecomeActive:(NSNotification *)notification
 {
     (void)notification;
-    if (!self.isViewVisible) return;
+
+    [self updateCameraControls];
+    if (!self.isViewVisible || self.captureController.state == RLVCaptureStatePreparing) return;
     [self.captureController startRunning];
 }
 
@@ -243,28 +261,59 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     }
 }
 
+- (void)setPreviewOpeningInProgress:(BOOL)previewOpeningInProgress
+{
+    if (_previewOpeningInProgress == previewOpeningInProgress) return;
+    _previewOpeningInProgress = previewOpeningInProgress;
+
+    [self updateCameraControls];
+}
+
 - (BOOL)isCameraInteractionAvailable
 {
     return self.isViewVisible &&
         [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive &&
         self.captureController.state == RLVCaptureStateRunning &&
-        !self.captureController.isSwitchingCamera && !self.isSavingAsset;
+        self.captureController.isPreviewFrameReady &&
+        !self.previewOpeningInProgress &&
+        !self.isLibraryOpening && !self.captureController.isSwitchingCamera && !self.isSavingAsset;
+}
+
+- (BOOL)isLibraryPresentationAllowed
+{
+    return self.isViewVisible && [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive &&
+        self.captureController.state != RLVCaptureStateCapturing && !self.captureController.isSwitchingCamera &&
+        !self.isSavingAsset && !self.presentedViewController && self.view.window != nil;
+}
+
+- (BOOL)isLibraryInteractionAvailable
+{
+    return [self isLibraryPresentationAllowed] && !self.isLibraryOpening;
+}
+
+- (BOOL)isCameraPreviewReady
+{
+    RLVCaptureState state = self.captureController.state;
+    AVCaptureVideoPreviewLayer *layer = self.captureController.previewLayer;
+    return self.isViewVisible && [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive &&
+        (state == RLVCaptureStateRunning || state == RLVCaptureStateCapturing) &&
+        self.captureController.isPreviewFrameReady && !self.presentedViewController &&
+        layer && layer.superlayer == self.previewView.layer;
 }
 
 - (void)updateCameraControls
 {
     BOOL available = [self isCameraInteractionAvailable];
-    BOOL thumbnailBusy = self.isSavingAsset || self.isLoadingThumbnail;
+    BOOL thumbnailBusy = self.isSavingAsset || self.isLoadingThumbnail || self.isLibraryOpening;
     self.shutterButton.enabled = available;
-    self.thumbnailButton.enabled = available && !thumbnailBusy &&
-        [self.thumbnailButton imageForState:UIControlStateNormal] != nil;
+    self.thumbnailButton.enabled = [self isLibraryInteractionAvailable];
     self.thumbnailBusyOverlay.hidden = !thumbnailBusy;
     [self.thumbnailButton bringSubviewToFront:self.thumbnailBusyOverlay];
     if (thumbnailBusy) [self.thumbnailActivityIndicator startAnimating];
     else [self.thumbnailActivityIndicator stopAnimating];
     self.thumbnailButton.accessibilityValue = self.isSavingAsset
         ? NSLocalizedString(@"camera.saving", nil)
-        : (self.isLoadingThumbnail ? NSLocalizedString(@"camera.thumbnail.loading", nil) : nil);
+        : ((self.isLoadingThumbnail || self.isLibraryOpening) ? NSLocalizedString(@"camera.thumbnail.loading", nil) : nil);
     self.livePhotoButton.enabled = available;
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
@@ -452,20 +501,47 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)thumbnailPressed:(id)sender
 {
     (void)sender;
-    if (![self isCameraInteractionAvailable] || self.isLoadingThumbnail) return;
-    self.thumbnailButton.enabled = NO;
+    if (![self isLibraryInteractionAvailable]) return;
+
+    NSUInteger generation = ++self.libraryRequestGeneration;
+    self.libraryOpening = YES;
+    [self updateCameraControls];
     __weak RLVBaseCameraViewController *controller = self;
     [[RLVAssetStore sharedStore] loadAssetsWithCompletion:^(NSArray *assets, NSError *error) {
-        (void)error;
-        if (!controller) return;
-        [controller updateCameraControls];
-        if ([assets count] == 0 || ![controller isCameraInteractionAvailable] ||
-            controller.presentedViewController || !controller.view.window) return;
+        if (!controller || generation != controller.libraryRequestGeneration) return;
+
+        if (error || ![controller isLibraryPresentationAllowed]) {
+            [controller cancelLibraryOpening];
+            if (error) [controller showError:error];
+            return;
+        }
         RLVLibraryTabBarController *library = [[RLVLibraryTabBarController alloc]
-            initWithAssets:assets selectedIndex:0];
+            initWithAssets:assets selectedIndex:[assets count] ? 0 : NSNotFound];
         library.modalPresentationStyle = UIModalPresentationFullScreen;
-        [controller presentViewController:library animated:YES completion:nil];
+        [controller prepareForLibraryPresentation:^{
+            if (!controller || generation != controller.libraryRequestGeneration) return;
+            if (![controller isLibraryPresentationAllowed]) {
+                [controller cancelLibraryOpening];
+                return;
+            }
+            controller.libraryOpening = NO;
+
+            [controller presentViewController:library animated:YES completion:nil];
+        }];
     }];
+}
+
+- (void)prepareForLibraryPresentation:(void (^)(void))completion
+{
+    if (completion) completion();
+}
+
+- (void)cancelLibraryOpening
+{
+    if (!self.isLibraryOpening) return;
+    self.libraryRequestGeneration += 1;
+    self.libraryOpening = NO;
+    [self updateCameraControls];
 }
 
 - (void)livePhotoTogglePressed:(id)sender
@@ -737,6 +813,13 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     } else {
         [self hideLiveCaptureIndicator];
     }
+}
+
+- (void)captureController:(RLVCaptureController *)controller didChangePreviewFrameReady:(BOOL)ready
+{
+    (void)controller;
+    (void)ready;
+    [self updateCameraControls];
 }
 
 - (void)captureController:(RLVCaptureController *)controller
