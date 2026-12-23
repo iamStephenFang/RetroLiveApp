@@ -140,7 +140,7 @@ struct ContentView: View {
             }
             Tab(
                 L10n.text("tab.devices"),
-                systemImage: "iphone.gen2",
+                systemImage: "iphone.gen1",
                 value: ImporterTab.devices,
                 role: deviceTabRole
             ) {
@@ -162,7 +162,7 @@ struct ContentView: View {
     private var standardTabs: some View {
         TabView(selection: $selectedTab) {
             deviceNavigation
-                .tabItem { Label(L10n.text("tab.devices"), systemImage: "iphone.gen2") }
+                .tabItem { Label(L10n.text("tab.devices"), systemImage: "iphone.gen1") }
                 .tag(ImporterTab.devices)
             libraryNavigation
                 .tabItem { Label(L10n.text("tab.library"), systemImage: "photo.stack") }
@@ -397,7 +397,7 @@ struct ContentView: View {
             model.select(camera)
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: "iphone.gen2")
+                Image(systemName: "iphone.gen1")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(RetroPalette.ink)
                     .frame(width: 44, height: 44)

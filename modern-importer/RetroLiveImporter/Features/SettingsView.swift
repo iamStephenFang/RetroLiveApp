@@ -22,7 +22,7 @@ struct ImporterSettingsView: View {
                         Text(model.rememberedDevices.count.formatted())
                             .foregroundStyle(.secondary)
                     } label: {
-                        settingLabel("tab.devices", icon: "iphone.gen2")
+                        settingLabel("tab.devices", icon: "iphone.gen1")
                     }
                 }
             }
@@ -179,7 +179,7 @@ private struct ImporterDeviceSettingsView: View {
 
     private func deviceRow(_ device: RememberedDeviceSummary) -> some View {
         HStack(spacing: 12) {
-            settingsIcon("iphone.gen2")
+            settingsIcon("iphone.gen1")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(device.deviceName)
