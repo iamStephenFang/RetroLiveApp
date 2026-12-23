@@ -34,38 +34,29 @@ struct ManifestParser: Sendable {
     }
 
     func parse(_ data: Data) throws -> ManifestV1 {
-        let object: Any
-        do {
-            object = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw ManifestParserError.invalidJSON(error.localizedDescription)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let value = try container.decode(String.self)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            guard let date = formatter.date(from: value), formatter.string(from: date) == value else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Expected UTC timestamp with milliseconds")
+            }
+            return date
         }
-        guard let root = object as? [String: Any] else {
-            throw ManifestParserError.invalidJSON(L10n.text("manifest.root_not_object"))
-        }
-        let schemaVersion: Int
-        do {
-            schemaVersion = try JSONDecoder().decode(VersionEnvelope.self, from: data).schemaVersion
-        } catch {
-            throw ManifestParserError.invalidField("$.schemaVersion")
-        }
-        guard Self.supportedSchemaVersions.contains(schemaVersion) else {
-            throw ManifestParserError.unsupportedSchemaVersion(
-                found: schemaVersion,
-                supported: Self.supportedSchemaVersions
-            )
-        }
-        guard root.keys.contains("motion") else {
-            throw ManifestParserError.invalidField("$.motion")
-        }
-
         let manifest: ManifestV1
         do {
-            manifest = try JSONDecoder().decode(ManifestV1.self, from: data)
+            let version = try decoder.decode(VersionEnvelope.self, from: data).schemaVersion
+            guard Self.supportedSchemaVersions.contains(version) else {
+                throw ManifestParserError.unsupportedSchemaVersion(found: version, supported: Self.supportedSchemaVersions)
+            }
+            manifest = try decoder.decode(ManifestV1.self, from: data)
         } catch let error as DecodingError {
+            if case .dataCorrupted(let context) = error, context.codingPath.isEmpty {
+                throw ManifestParserError.invalidJSON(context.debugDescription)
+            }
             throw ManifestParserError.invalidField(Self.path(from: error))
-        } catch {
-            throw ManifestParserError.invalidJSON(error.localizedDescription)
         }
         try validate(manifest)
         return manifest
@@ -75,96 +66,43 @@ struct ManifestParser: Sendable {
         guard UUID(uuidString: manifest.assetId) != nil else {
             throw ManifestParserError.invalidField("$.assetId")
         }
-        guard let createdAt = RetroLiveISO8601.date(from: manifest.createdAt) else {
-            throw ManifestParserError.invalidField("$.createdAt")
+        guard (1...8).contains(manifest.orientation) else {
+            throw ManifestParserError.invalidField("$.orientation")
         }
-        guard manifest.createdAtUnixMilliseconds >= 0 else {
-            throw ManifestParserError.invalidField("$.createdAtUnixMilliseconds")
+        guard !manifest.deviceModelIdentifier.isEmpty else {
+            throw ManifestParserError.invalidField("$.deviceModelIdentifier")
         }
-        guard abs(createdAt.timeIntervalSince1970 * 1_000 - Double(manifest.createdAtUnixMilliseconds)) <= 1 else {
-            throw ManifestParserError.invalidField("$.createdAtUnixMilliseconds")
-        }
-        guard (1...8).contains(manifest.capture.orientation) else {
-            throw ManifestParserError.invalidField("$.capture.orientation")
-        }
-        guard manifest.capture.stillImageTimeSeconds >= 0,
-              manifest.capture.preRollSeconds >= 0,
-              manifest.capture.postRollSeconds >= 0 else {
-            throw ManifestParserError.invalidField("$.capture")
-        }
-        try validateImage(manifest.photo, path: "$.photo")
+        try validateResource(byteLength: manifest.photo.byteLength, sha256: manifest.photo.sha256, path: "$.photo")
+        try validateDimensions(width: manifest.photo.width, height: manifest.photo.height, path: "$.photo")
         if let thumbnail = manifest.thumbnail {
-            try validateImage(thumbnail, path: "$.thumbnail")
+            try validateResource(byteLength: thumbnail.byteLength, sha256: thumbnail.sha256, path: "$.thumbnail")
         }
         if let motion = manifest.motion {
-            try validateMotion(motion)
-            guard manifest.capture.stillImageTimeSeconds < motion.durationSeconds else {
-                throw ManifestParserError.invalidField("$.capture.stillImageTimeSeconds")
+            try validateResource(byteLength: motion.byteLength, sha256: motion.sha256, path: "$.motion")
+            try validateDimensions(width: motion.width, height: motion.height, path: "$.motion")
+            guard motion.durationSeconds.isFinite, motion.durationSeconds > 0 else {
+                throw ManifestParserError.invalidField("$.motion.durationSeconds")
             }
-        } else if manifest.capture.stillImageTimeSeconds != 0 ||
-                    manifest.capture.preRollSeconds != 0 ||
-                    manifest.capture.postRollSeconds != 0 {
-            throw ManifestParserError.invalidField("$.capture")
-        }
-        guard !manifest.device.modelIdentifier.isEmpty,
-              !manifest.device.systemVersion.isEmpty,
-              !manifest.device.appVersion.isEmpty else {
-            throw ManifestParserError.invalidField("$.device")
+            guard motion.stillImageTimeSeconds.isFinite,
+                  motion.stillImageTimeSeconds >= 0,
+                  motion.stillImageTimeSeconds < motion.durationSeconds else {
+                throw ManifestParserError.invalidField("$.motion.stillImageTimeSeconds")
+            }
         }
     }
 
-    private func validateImage(_ resource: ManifestV1.ImageResource, path: String) throws {
-        try validateResource(
-            filename: resource.filename,
-            mimeType: resource.mimeType,
-            byteLength: resource.byteLength,
-            sha256: resource.sha256,
-            path: path
-        )
-        guard resource.width > 0, resource.height > 0 else {
+    private func validateDimensions(width: Int, height: Int, path: String) throws {
+        guard (1...Int(Int32.max)).contains(width), (1...Int(Int32.max)).contains(height) else {
             throw ManifestParserError.invalidField("\(path).dimensions")
         }
     }
 
-    private func validateMotion(_ resource: ManifestV1.MotionResource) throws {
-        try validateResource(
-            filename: resource.filename,
-            mimeType: resource.mimeType,
-            byteLength: resource.byteLength,
-            sha256: resource.sha256,
-            path: "$.motion"
-        )
-        guard resource.durationSeconds > 0,
-              resource.width > 0,
-              resource.height > 0,
-              resource.frameRate > 0 else {
-            throw ManifestParserError.invalidField("$.motion")
-        }
-    }
-
-    private func validateResource(
-        filename: String,
-        mimeType: String,
-        byteLength: Int64,
-        sha256: String,
-        path: String
-    ) throws {
-        guard !filename.isEmpty,
-              filename != ".",
-              filename != "..",
-              !filename.contains("/"),
-              !filename.contains("\\") else {
-            throw ManifestParserError.invalidField("\(path).filename")
-        }
-        guard !mimeType.isEmpty else {
-            throw ManifestParserError.invalidField("\(path).mimeType")
-        }
+    private func validateResource(byteLength: Int64, sha256: String, path: String) throws {
         guard byteLength > 0 else {
             throw ManifestParserError.invalidField("\(path).byteLength")
         }
         let lowercaseHex = CharacterSet(charactersIn: "0123456789abcdef")
-        guard sha256.count == 64,
-              sha256.unicodeScalars.allSatisfy(lowercaseHex.contains) else {
+        guard sha256.utf8.count == 64, sha256.unicodeScalars.allSatisfy(lowercaseHex.contains) else {
             throw ManifestParserError.invalidField("\(path).sha256")
         }
     }
@@ -172,11 +110,10 @@ struct ManifestParser: Sendable {
     private static func path(from error: DecodingError) -> String {
         let codingPath: [CodingKey]
         switch error {
-        case .typeMismatch(_, let context),
-             .valueNotFound(_, let context),
-             .keyNotFound(_, let context),
-             .dataCorrupted(let context):
+        case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context):
             codingPath = context.codingPath
+        case .keyNotFound(let key, let context):
+            codingPath = context.codingPath + [key]
         @unknown default:
             return "$"
         }

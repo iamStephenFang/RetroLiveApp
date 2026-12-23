@@ -71,7 +71,7 @@ paths:
         - $ref: '#/components/parameters/AssetId'
       responses:
         '200':
-          description: Manifest V1 JSON
+          description: Manifest V1 JSON with fixed media filenames and optional motion and thumbnail metadata
           content:
             application/json:
               schema:

@@ -794,7 +794,7 @@ final class ImporterViewModel: ObservableObject {
             }
             submissionStarted = true
             try await setQueueStatus(id, .importing, progress: 1)
-            let captureDate = validated.manifest.captureDate
+            let captureDate = validated.manifest.createdAt
             let localIdentifier: String
             do {
                 if let pairedVideoURL {
@@ -886,7 +886,7 @@ final class ImporterViewModel: ObservableObject {
     private func preparedAssembly(for cached: CachedAsset) async throws -> AssembledAsset {
         if let committed = await assembler.committedAssembly(
             assetId: cached.manifest.assetId,
-            deviceModelIdentifier: cached.manifest.device.modelIdentifier
+            deviceModelIdentifier: cached.manifest.deviceModelIdentifier
         ) {
             return committed
         }

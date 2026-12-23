@@ -168,7 +168,7 @@ actor LivePhotoAssembler {
         let assetId = cached.manifest.assetId
         if let committed = committedAssembly(
             assetId: assetId,
-            deviceModelIdentifier: cached.manifest.device.modelIdentifier
+            deviceModelIdentifier: cached.manifest.deviceModelIdentifier
         ) {
             return committed
         }
@@ -195,7 +195,7 @@ actor LivePhotoAssembler {
             }
         }
 
-        let aspectRatio = cached.manifest.capture.aspectRatio
+        let aspectRatio = cached.manifest.aspectRatio
         let motionSize = cached.manifest.motion.map {
             CGSize(width: $0.width, height: $0.height)
         }
@@ -204,51 +204,44 @@ actor LivePhotoAssembler {
             sourceURL: cached.photoURL,
             destinationURL: pairedPhoto,
             assetId: assetId,
-            deviceModelIdentifier: cached.manifest.device.modelIdentifier,
+            deviceModelIdentifier: cached.manifest.deviceModelIdentifier,
             aspectRatio: aspectRatio,
             motionSize: motionSize
         )
-        var pairedVideo: URL?
-        var croppedVideo: URL?
-        if let sourceVideo = cached.motionURL {
-            let assemblySource: URL
-            if let aspectRatio {
-                let cropped = staging.appendingPathComponent("cropped-video.mov")
-                assemblySource = try await writeCroppedVideo(
-                    sourceURL: sourceVideo,
-                    destinationURL: cropped,
-                    aspectRatio: aspectRatio
-                )
-                if assemblySource == cropped { croppedVideo = cropped }
-            } else {
-                assemblySource = sourceVideo
-            }
-            let destination = staging.appendingPathComponent("paired-video.mov")
-            try await writePairedVideo(
-                sourceURL: assemblySource,
-                destinationURL: destination,
-                assetId: assetId,
-                stillTimeSeconds: cached.manifest.capture.stillImageTimeSeconds
-            )
-            pairedVideo = destination
-        }
         try validatePhoto(
             pairedPhoto,
             sourceURL: cached.photoURL,
             assetId: assetId,
             expectedWidth: Int(pairedPhotoSize.width),
-            expectedHeight: Int(pairedPhotoSize.height),
-            geometryWasNormalized: aspectRatio != nil
+            expectedHeight: Int(pairedPhotoSize.height)
         )
-        if let pairedVideo {
-            try await validateVideo(
-                pairedVideo,
-                sourceURL: croppedVideo ?? cached.motionURL!,
-                assetId: assetId,
-                stillTimeSeconds: cached.manifest.capture.stillImageTimeSeconds
+        var pairedVideo: URL?
+        if let motion = cached.manifest.motion {
+            guard let sourceVideo = cached.motionURL else {
+                throw LivePhotoAssemblyError.missingVideoTrack
+            }
+            let cropped = staging.appendingPathComponent("cropped-video.mov")
+            let assemblySource = try await writeCroppedVideo(
+                sourceURL: sourceVideo,
+                destinationURL: cropped,
+                aspectRatio: aspectRatio
             )
+            let destination = staging.appendingPathComponent("paired-video.mov")
+            try await writePairedVideo(
+                sourceURL: assemblySource,
+                destinationURL: destination,
+                assetId: assetId,
+                stillTimeSeconds: motion.stillImageTimeSeconds
+            )
+            try await validateVideo(
+                destination,
+                sourceURL: assemblySource,
+                assetId: assetId,
+                stillTimeSeconds: motion.stillImageTimeSeconds
+            )
+            if assemblySource == cropped { try fileManager.removeItem(at: cropped) }
+            pairedVideo = destination
         }
-        if let croppedVideo { try fileManager.removeItem(at: croppedVideo) }
 
         let finalURL = assetsRoot.appendingPathComponent(assetId, isDirectory: true)
         if fileManager.fileExists(atPath: finalURL.path) {
@@ -356,7 +349,7 @@ actor LivePhotoAssembler {
         destinationURL: URL,
         assetId: String,
         deviceModelIdentifier: String,
-        aspectRatio: ManifestV1.AspectRatio?,
+        aspectRatio: ManifestV1.AspectRatio,
         motionSize: CGSize?
     ) throws -> CGSize {
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
@@ -382,44 +375,35 @@ actor LivePhotoAssembler {
             as? [String: Any] ?? [:]
         makerApple["17"] = assetId
         properties[kCGImagePropertyMakerAppleDictionary] = makerApple
-        let outputSize: CGSize
-        if let aspectRatio {
-            guard let image = CIImage(
-                contentsOf: sourceURL,
-                options: [.applyOrientationProperty: true]
-            ) else {
-                throw LivePhotoAssemblyError.imageSource
-            }
-            let translated = image.transformed(by: CGAffineTransform(
-                translationX: -image.extent.minX,
-                y: -image.extent.minY
-            ))
-            let crop = FramingGeometry.photoCrop(
-                in: translated.extent,
-                motionSize: motionSize,
-                aspectRatio: aspectRatio
-            ).integral
-            let cropped = translated.cropped(to: crop).transformed(by: CGAffineTransform(
-                translationX: -crop.minX,
-                y: -crop.minY
-            ))
-            let context = CIContext(options: [.cacheIntermediates: false])
-            guard let image = context.createCGImage(cropped, from: cropped.extent) else {
-                throw LivePhotoAssemblyError.crop
-            }
-            outputSize = CGSize(width: image.width, height: image.height)
-            properties[kCGImagePropertyOrientation] = 1
-            properties[kCGImagePropertyPixelWidth] = image.width
-            properties[kCGImagePropertyPixelHeight] = image.height
-            properties[kCGImageDestinationLossyCompressionQuality] = 1.0
-            CGImageDestinationAddImage(destination, image, properties as CFDictionary)
-        } else {
-            outputSize = CGSize(
-                width: (sourceProperties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0,
-                height: (sourceProperties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
-            )
-            CGImageDestinationAddImageFromSource(destination, source, 0, properties as CFDictionary)
+        guard let image = CIImage(
+            contentsOf: sourceURL,
+            options: [.applyOrientationProperty: true]
+        ) else {
+            throw LivePhotoAssemblyError.imageSource
         }
+        let translated = image.transformed(by: CGAffineTransform(
+            translationX: -image.extent.minX,
+            y: -image.extent.minY
+        ))
+        let crop = FramingGeometry.photoCrop(
+            in: translated.extent,
+            motionSize: motionSize,
+            aspectRatio: aspectRatio
+        ).integral
+        let cropped = translated.cropped(to: crop).transformed(by: CGAffineTransform(
+            translationX: -crop.minX,
+            y: -crop.minY
+        ))
+        let context = CIContext(options: [.cacheIntermediates: false])
+        guard let image = context.createCGImage(cropped, from: cropped.extent) else {
+            throw LivePhotoAssemblyError.crop
+        }
+        let outputSize = CGSize(width: image.width, height: image.height)
+        properties[kCGImagePropertyOrientation] = 1
+        properties[kCGImagePropertyPixelWidth] = image.width
+        properties[kCGImagePropertyPixelHeight] = image.height
+        properties[kCGImageDestinationLossyCompressionQuality] = 1.0
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
             throw LivePhotoAssemblyError.imageDestination
         }
@@ -719,8 +703,7 @@ actor LivePhotoAssembler {
         sourceURL: URL,
         assetId: String,
         expectedWidth: Int,
-        expectedHeight: Int,
-        geometryWasNormalized: Bool
+        expectedHeight: Int
     ) throws {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
@@ -746,10 +729,6 @@ actor LivePhotoAssembler {
             kCGImagePropertyColorModel
         ]
         for key in preservedTopLevelKeys where !metadataValue(original[key], equals: properties[key]) {
-            throw LivePhotoAssemblyError.imageMetadata
-        }
-        if !geometryWasNormalized,
-           !metadataValue(original[kCGImagePropertyOrientation], equals: properties[kCGImagePropertyOrientation]) {
             throw LivePhotoAssemblyError.imageMetadata
         }
         guard metadataFieldsArePreserved(

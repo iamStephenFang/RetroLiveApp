@@ -1,68 +1,37 @@
 import Foundation
 
-struct ManifestV1: Codable, Equatable, Sendable {
+struct ManifestV1: Decodable, Sendable {
     let schemaVersion: Int
     let assetId: String
-    let createdAt: String
-    let createdAtUnixMilliseconds: Int64
-    let capture: Capture
+    let createdAt: Date
+    let orientation: Int
+    let aspectRatio: AspectRatio
+    let deviceModelIdentifier: String
     let photo: ImageResource
     let motion: MotionResource?
-    let thumbnail: ImageResource?
-    let device: Device
+    let thumbnail: MediaResource?
 
-    var captureDate: Date {
-        Date(timeIntervalSince1970: Double(createdAtUnixMilliseconds) / 1_000)
-    }
-
-    struct Capture: Codable, Equatable, Sendable {
-        let cameraPosition: CameraPosition
-        let orientation: Int
-        let mirrored: Bool
-        let flashMode: FlashMode
-        let aspectRatio: AspectRatio?
-        let stillImageTimeSeconds: Double
-        let stillImageTimeAccuracy: StillImageTimeAccuracy
-        let preRollSeconds: Double
-        let postRollSeconds: Double
-    }
-
-    struct MediaResource: Codable, Equatable, Sendable {
-        let filename: String
-        let mimeType: String
+    struct MediaResource: Decodable, Sendable {
         let byteLength: Int64
         let sha256: String
     }
 
-    struct ImageResource: Codable, Equatable, Sendable {
-        let filename: String
-        let mimeType: String
+    struct ImageResource: Decodable, Sendable {
         let width: Int
         let height: Int
         let byteLength: Int64
         let sha256: String
     }
 
-    struct MotionResource: Codable, Equatable, Sendable {
-        let filename: String
-        let mimeType: String
+    struct MotionResource: Decodable, Sendable {
+        let width: Int
+        let height: Int
         let durationSeconds: Double
-        let width: Int
-        let height: Int
-        let frameRate: Double
-        let hasAudio: Bool
+        let stillImageTimeSeconds: Double
         let byteLength: Int64
         let sha256: String
     }
 
-    struct Device: Codable, Equatable, Sendable {
-        let modelIdentifier: String
-        let systemVersion: String
-        let appVersion: String
-    }
-
-    enum CameraPosition: String, Codable, Sendable { case front, back }
-    enum FlashMode: String, Codable, Sendable { case off, on, auto }
     enum AspectRatio: String, Codable, Sendable {
         case fourThree = "4:3"
         case square = "1:1"
@@ -76,5 +45,4 @@ struct ManifestV1: Codable, Equatable, Sendable {
             }
         }
     }
-    enum StillImageTimeAccuracy: String, Codable, Sendable { case measured, estimated }
 }

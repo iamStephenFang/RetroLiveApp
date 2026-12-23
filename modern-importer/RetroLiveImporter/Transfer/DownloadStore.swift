@@ -106,39 +106,44 @@ actor DownloadStore {
         try prepareStaging(staging, manifestData: manifestData)
         progress(0.05)
 
-        let totalBytes = manifest.photo.byteLength + (manifest.motion?.byteLength ?? 0)
+        let totalBytes = Double(manifest.photo.byteLength) + Double(manifest.motion?.byteLength ?? 0)
         try await downloadResource(
             assetId: manifest.assetId,
             endpoint: "photo",
-            destination: staging.appendingPathComponent(manifest.photo.filename),
+            destination: staging.appendingPathComponent("photo.jpg"),
             expectedLength: manifest.photo.byteLength,
             expectedHash: manifest.photo.sha256,
             api: api
         ) { downloaded in
-            progress(0.05 + 0.9 * Double(downloaded) / Double(max(totalBytes, 1)))
+            progress(0.05 + 0.9 * Double(downloaded) / totalBytes)
         }
 
         if let motion = manifest.motion {
-            let photoLength = manifest.photo.byteLength
+            let photoLength = Double(manifest.photo.byteLength)
             try await downloadResource(
                 assetId: manifest.assetId,
                 endpoint: "motion",
-                destination: staging.appendingPathComponent(motion.filename),
+                destination: staging.appendingPathComponent("motion.mov"),
                 expectedLength: motion.byteLength,
                 expectedHash: motion.sha256,
                 api: api
             ) { downloaded in
-                progress(0.05 + 0.9 * Double(photoLength + downloaded) / Double(max(totalBytes, 1)))
+                progress(0.05 + 0.9 * (photoLength + Double(downloaded)) / totalBytes)
             }
         }
 
-        _ = try validateAsset(at: staging)
+        // The resource downloads have already verified length and hash.
         let finalURL = assetsURL.appendingPathComponent(manifest.assetId, isDirectory: true)
         if fileManager.fileExists(atPath: finalURL.path) {
             try fileManager.removeItem(at: finalURL)
         }
         try fileManager.moveItem(at: staging, to: finalURL)
-        let committed = try validateAsset(at: finalURL)
+        let committed = CachedAsset(
+            manifest: manifest,
+            directoryURL: finalURL,
+            photoURL: finalURL.appendingPathComponent("photo.jpg"),
+            motionURL: manifest.motion.map { _ in finalURL.appendingPathComponent("motion.mov") }
+        )
         validatedAssets[manifest.assetId] = committed
         progress(1)
         return committed
@@ -325,17 +330,17 @@ actor DownloadStore {
         guard directory.lastPathComponent == manifest.assetId else {
             throw DownloadStoreError.assetIdentifierMismatch
         }
-        let photoURL = directory.appendingPathComponent(manifest.photo.filename)
+        let photoURL = directory.appendingPathComponent("photo.jpg")
         try validate(
             photoURL,
-            name: manifest.photo.filename,
+            name: "photo.jpg",
             length: manifest.photo.byteLength,
             hash: manifest.photo.sha256
         )
         var motionURL: URL?
         if let motion = manifest.motion {
-            let url = directory.appendingPathComponent(motion.filename)
-            try validate(url, name: motion.filename, length: motion.byteLength, hash: motion.sha256)
+            let url = directory.appendingPathComponent("motion.mov")
+            try validate(url, name: "motion.mov", length: motion.byteLength, hash: motion.sha256)
             motionURL = url
         }
         return CachedAsset(

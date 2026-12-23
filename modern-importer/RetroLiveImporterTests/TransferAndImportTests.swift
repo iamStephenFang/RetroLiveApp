@@ -124,11 +124,11 @@ final class TransferAndImportTests: XCTestCase {
         XCTAssertEqual(ImportStoragePreflight.clampedAdd(20, -10), 20)
     }
 
-    func testManifestCaptureDateUsesCanonicalUnixMilliseconds() throws {
-        let manifest = try ManifestParser().parse(try fixtureData("valid-v1"))
+    func testManifestCaptureDateUsesCanonicalTimestamp() throws {
+        let manifest = try ManifestParser().parse(try fixtureData("manifest-v1"))
         XCTAssertEqual(
-            manifest.captureDate.timeIntervalSince1970,
-            Double(manifest.createdAtUnixMilliseconds) / 1_000,
+            manifest.createdAt.timeIntervalSince1970,
+            1_785_950_414.125,
             accuracy: 0.000_001
         )
     }
@@ -444,23 +444,18 @@ final class TransferAndImportTests: XCTestCase {
             "schemaVersion": 1,
             "assetId": assetId,
             "createdAt": "2026-08-10T00:00:00.000Z",
-            "createdAtUnixMilliseconds": 1_786_320_000_000,
-            "capture": [
-                "cameraPosition": "back", "orientation": 1, "mirrored": false,
-                "flashMode": "off", "aspectRatio": "4:3", "stillImageTimeSeconds": 0.5,
-                "stillImageTimeAccuracy": "measured", "preRollSeconds": 0.5,
-                "postRollSeconds": 0.5
-            ],
+            "orientation": 1,
+            "aspectRatio": "4:3",
             "photo": [
-                "filename": "photo.jpg", "mimeType": "image/jpeg", "width": 640,
+                "width": 640,
                 "height": 480, "byteLength": 1, "sha256": String(repeating: "0", count: 64)
             ],
             "motion": [
-                "filename": "motion.mov", "mimeType": "video/quicktime", "durationSeconds": 1.0,
-                "width": 640, "height": 360, "frameRate": 30, "hasAudio": false,
+                "durationSeconds": 1.0, "stillImageTimeSeconds": 0.5,
+                "width": 640, "height": 360,
                 "byteLength": 1, "sha256": String(repeating: "0", count: 64)
             ],
-            "device": ["modelIdentifier": "test", "systemVersion": "test", "appVersion": "1"]
+            "deviceModelIdentifier": "test"
         ]))
         let assembler = LivePhotoAssembler(
             rootURL: temporary.appendingPathComponent("assembly", isDirectory: true)
@@ -525,25 +520,18 @@ final class TransferAndImportTests: XCTestCase {
             "schemaVersion": 1,
             "assetId": assetId,
             "createdAt": "2026-08-16T00:00:00.000Z",
-            "createdAtUnixMilliseconds": 1_786_838_400_000,
-            "capture": [
-                "cameraPosition": "back", "orientation": 1, "mirrored": false,
-                "flashMode": "off", "stillImageTimeSeconds": 0.5,
-                "stillImageTimeAccuracy": "measured", "preRollSeconds": 0.5,
-                "postRollSeconds": 0.5
-            ],
+            "orientation": 1,
+            "aspectRatio": "4:3",
             "photo": [
-                "filename": "photo.jpg", "mimeType": "image/jpeg", "width": 640,
+                "width": 640,
                 "height": 480, "byteLength": 1, "sha256": String(repeating: "0", count: 64)
             ],
             "motion": [
-                "filename": "motion.mov", "mimeType": "video/quicktime", "durationSeconds": 1.0,
-                "width": 640, "height": 480, "frameRate": 30, "hasAudio": false,
+                "durationSeconds": 1.0, "stillImageTimeSeconds": 0.5,
+                "width": 640, "height": 480,
                 "byteLength": 1, "sha256": String(repeating: "0", count: 64)
             ],
-            "device": [
-                "modelIdentifier": "iPhone5,3", "systemVersion": "7.1.2", "appVersion": "1"
-            ]
+            "deviceModelIdentifier": "iPhone5,3"
         ]))
         let assembler = LivePhotoAssembler(
             rootURL: temporary.appendingPathComponent("assembly", isDirectory: true)
@@ -684,9 +672,9 @@ final class TransferAndImportTests: XCTestCase {
         let bundle = Bundle(for: Self.self)
         let url = try XCTUnwrap(
             bundle.url(
-                forResource: "manifest",
+                forResource: name,
                 withExtension: "json",
-                subdirectory: "fixtures/\(name)"
+                subdirectory: "examples"
             )
         )
         return try Data(contentsOf: url)

@@ -1,111 +1,100 @@
 #!/usr/bin/env python3
-"""Run the shared Manifest fixture catalog through every host-side parser."""
+"""Check shared Manifest examples and boundary cases with both production parsers."""
 
+import copy
 import json
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "protocol" / "fixtures"
-CATALOG = FIXTURES / "cases.json"
-VALIDATOR = ROOT / "tools" / "validate-manifest" / "validate.py"
-LEGACY_TOOL = ROOT / "tools" / "test-legacy-parser" / "main.m"
-LEGACY_SOURCES = ROOT / "legacy-camera" / "RetroLiveCamera" / "Assets"
-SUPPORTED_EXPECTATIONS = {"valid", "invalid", "unsupported"}
+EXAMPLES = ROOT / "protocol" / "examples"
+LEGACY = ROOT / "legacy-camera" / "RetroLiveCamera" / "Shared"
+MODERN = ROOT / "modern-importer" / "RetroLiveImporter" / "API"
+TOOLS = Path(__file__).resolve().parent
 
 
-def load_cases():
-    with CATALOG.open(encoding="utf-8") as source:
-        document = json.load(source)
-    cases = document.get("cases")
-    if not isinstance(cases, list) or not cases:
-        raise ValueError("fixtures/cases.json must contain a non-empty cases array")
-
-    names = []
-    for case in cases:
-        if not isinstance(case, dict):
-            raise ValueError("every fixture case must be an object")
-        name = case.get("name")
-        expectation = case.get("expectation")
-        if not isinstance(name, str) or not name:
-            raise ValueError("every fixture case must have a non-empty name")
-        if expectation not in SUPPORTED_EXPECTATIONS:
-            raise ValueError(f"{name}: unsupported expectation {expectation!r}")
-        if name in names:
-            raise ValueError(f"duplicate fixture case: {name}")
-        names.append(name)
-        if not (FIXTURES / name / "manifest.json").is_file():
-            raise ValueError(f"{name}: manifest.json is missing")
-
-    discovered = {path.parent.name for path in FIXTURES.glob("*/manifest.json")}
-    unlisted = discovered - set(names)
-    missing = set(names) - discovered
-    if unlisted or missing:
-        raise ValueError(
-            f"fixture catalog mismatch; unlisted={sorted(unlisted)}, missing={sorted(missing)}"
-        )
-    return cases
-
-
-def expectation_flag(expectation):
-    if expectation == "invalid":
-        return "--expect-invalid"
-    if expectation == "unsupported":
-        return "--expect-unsupported"
-    return None
-
-
-def run_case(command_prefix, case):
-    command = [str(component) for component in command_prefix]
-    flag = expectation_flag(case["expectation"])
-    if flag:
-        command.append(flag)
-    command.append(str(FIXTURES / case["name"] / "manifest.json"))
-    subprocess.run(command, check=True)
-
-
-def compile_legacy_parser(output):
-    subprocess.run(
-        [
-            "clang",
-            "-fobjc-arc",
-            "-framework",
-            "Foundation",
-            "-I",
-            str(LEGACY_SOURCES),
-            str(LEGACY_TOOL),
-            str(LEGACY_SOURCES / "RLVAssetManifest.m"),
-            str(LEGACY_SOURCES / "RLVManifestParser.m"),
-            "-o",
-            str(output),
-        ],
-        check=True,
-    )
+def cases():
+    live = json.loads((EXAMPLES / "manifest-v1.json").read_text())
+    photo = json.loads((EXAMPLES / "photo-only-v1.json").read_text())
+    yield "live", live, True
+    yield "photo only", photo, True
+    yield "optional null", {**photo, "motion": None, "thumbnail": None}, True
+    yield "unknown field", {**live, "futureField": {"ignored": True}}, True
+    for path, value, valid in [
+        ("schemaVersion", 99, False),
+        ("schemaVersion", True, False),
+        ("schemaVersion", 1.5, False),
+        ("schemaVersion", 1.0, True),
+        ("assetId", "../asset", False),
+        ("createdAt", "not a date", False),
+        ("createdAt", "2026-02-30T17:20:14.000Z", False),
+        ("createdAt", "2026-08-05T17:20:14.125Z", True),
+        ("createdAt", "2026-08-05T17:20:14Z", False),
+        ("orientation", 9, False),
+        ("orientation", 1.5, False),
+        ("aspectRatio", "1:1", True),
+        ("aspectRatio", "16:9", True),
+        ("aspectRatio", "3:2", False),
+        ("aspectRatio", 123, False),
+        ("deviceModelIdentifier", "", False),
+        ("photo.width", -1, False),
+        ("photo.width", 2147483648, False),
+        ("photo.byteLength", 0, False),
+        ("photo.byteLength", 1.5, False),
+        ("photo.byteLength", 9223372036854775808, False),
+        ("photo.sha256", "invalid", False),
+        ("photo.filename", "../outside", True),
+        ("motion.durationSeconds", 0, False),
+        ("motion.stillImageTimeSeconds", -0.1, False),
+        ("motion.stillImageTimeSeconds", 3.0, False),
+        ("motion", 123, False),
+        ("thumbnail", [], False),
+    ]:
+        document = copy.deepcopy(live)
+        keys = path.split(".")
+        parent = document
+        for key in keys[:-1]:
+            parent = parent[key]
+        parent[keys[-1]] = value
+        yield f"{path}={value}", document, valid
+    for key in ("assetId", "createdAt", "aspectRatio", "photo"):
+        document = dict(live)
+        del document[key]
+        yield f"missing {key}", document, False
+    document = copy.deepcopy(live)
+    del document["motion"]["stillImageTimeSeconds"]
+    yield "missing still image time", document, False
 
 
 def main():
-    try:
-        cases = load_cases()
-        print(f"Running {len(cases)} shared Manifest fixtures with Python", flush=True)
-        for case in cases:
-            run_case([sys.executable, VALIDATOR], case)
-
-        with tempfile.TemporaryDirectory(prefix="retrolive-manifest-fixtures-") as directory:
-            legacy_parser = Path(directory) / "retrolive-legacy-parser"
-            compile_legacy_parser(legacy_parser)
-            print(f"Running {len(cases)} shared Manifest fixtures with Objective-C", flush=True)
-            for case in cases:
-                run_case([legacy_parser], case)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"FAIL shared Manifest fixtures: {error}", file=sys.stderr)
-        return 1
-
-    print(f"PASS shared Manifest fixtures: {len(cases)} cases x 2 parsers")
-    return 0
+    with tempfile.TemporaryDirectory(prefix="retrolive-manifest-") as directory:
+        work = Path(directory)
+        camera = work / "camera"
+        importer = work / "importer"
+        subprocess.run([
+            "clang", "-fobjc-arc", "-framework", "Foundation", "-framework", "AVFoundation",
+            "-I", LEGACY / "Asset", "-I", LEGACY / "Capture", "-I", LEGACY / "Device",
+            TOOLS / "main.m", LEGACY / "Asset/RLVManifest.m", "-o", camera,
+        ], check=True)
+        subprocess.run([
+            "swiftc", MODERN / "ManifestV1.swift", MODERN / "ManifestParser.swift",
+            TOOLS / "main.swift", "-module-cache-path", work / "module-cache", "-o", importer,
+        ], check=True)
+        path = work / "manifest.json"
+        count = 0
+        for name, document, valid in cases():
+            path.write_text(json.dumps(document))
+            for binary in (camera, importer):
+                expected = 0 if valid else 1
+                if binary == importer and document.get("schemaVersion") == 99:
+                    expected = 2
+                result = subprocess.run([binary, path]).returncode
+                if result != expected:
+                    raise SystemExit(f"FAIL {binary.name}: {name} (exit {result}, expected {expected})")
+            count += 1
+        print(f"PASS {count} Manifest cases with camera and Importer production parsers")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

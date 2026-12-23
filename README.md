@@ -125,7 +125,7 @@ If discovery fails, confirm that both devices are on the same Wi-Fi network, Loc
 ```text
 legacy-camera/       Objective-C camera targets and their shared core
 modern-importer/     SwiftUI importer and XCTest target
-protocol/            JSON Schema, OpenAPI contract, examples, and fixtures
+protocol/            JSON Schema, OpenAPI contract, and shared examples
 tools/               Dependency-free host-side validation and test runners
 scripts/             Repository workflow and build automation
 docs/                Architecture, formats, build notes, delivery notes, and test plans
@@ -156,7 +156,7 @@ acceptance criteria, build notes, and historical phase records.
 
 Changes should preserve these project boundaries:
 
-- Treat `protocol/manifest.schema.json` as the source of truth. Update the schema, examples, fixture catalog, Objective-C parser, Swift parser, and tests together when the contract changes.
+- Treat `protocol/manifest.schema.json` as the source of truth. Update the schema, shared examples, production Objective-C and Swift validators, and tests together when the contract changes.
 - Keep the `RLV` prefix for shared and legacy Objective-C symbols.
 - Keep the iOS 6 target under ARC and use APIs available to its intended SDK.
 - Let `RLVCaptureController` own AVFoundation capture, `RLVAssetStore` own asset paths and commits, and the transfer router serve only committed assets.
@@ -172,7 +172,7 @@ Validate localized string tables, format placeholders, and project resource regi
 python3 tools/test-localizations/run.py
 ```
 
-Run the shared Manifest catalog through both the Python and Objective-C parsers:
+Run the shared examples and generated boundary cases through the production Objective-C and Swift Manifest validators:
 
 ```sh
 python3 tools/test-manifest-fixtures/run.py

@@ -113,7 +113,7 @@ The following preconditions are enforced before PhotoKit is called:
    as the Live Photo content identifier.
 2. The cached JPEG exists and remains readable. For a motion asset, the cached
    MOV also exists, contains at least one video track, and has a positive duration.
-3. `capture.stillImageTimeSeconds` is finite, non-negative, and strictly less
+3. `motion.stillImageTimeSeconds` is finite, non-negative, and strictly less
    than the actual MOV duration. The actual media duration is authoritative when
    it differs slightly from the Manifest duration.
 4. A photo-only Manifest has no motion input or generated paired-video output.
@@ -196,7 +196,7 @@ independent verification gate:
 - Write `com.apple.quicktime.content.identifier` with the same identifier used
   in the JPEG.
 - Add a timed `mdta/com.apple.quicktime.still-image-time` metadata sample at
-  `capture.stillImageTimeSeconds`. Use a stable timescale and ensure the sample
+  `motion.stillImageTimeSeconds`. Use a stable timescale and ensure the sample
   range remains inside the movie duration.
 - Treat reader failure, writer failure, cancelled transfer, missing video,
   invalid timing, or failure to append any sample as a failed assembly. Cancel
@@ -216,7 +216,7 @@ independent verification gate:
   `PHAssetCreationRequest`. For a photo-only asset, submit only `.photo`.
 - Set `shouldMoveFile = false`; PhotoKit must not consume the assembly cache.
 - Set the PhotoKit creation date from the Manifest's validated
-  `createdAtUnixMilliseconds` value for both photo-only and paired imports.
+  `createdAt` timestamp for both photo-only and paired imports.
 - Treat `performChanges` completion plus a non-empty placeholder local identifier
   as the success boundary. Do not report success when only assembly completed.
 - Wrap PhotoKit behind an injectable protocol so unit tests can cover permission,
@@ -362,7 +362,7 @@ asset IDs, screenshots or screen recordings, and pass/fail notes.
 2. Long-press playback has the correct still frame, direction, orientation, and
    audio. Compare the displayed still point with the Manifest; error is no more
    than 200 ms.
-3. Import at least three `motion: null` assets. Each appears as a normal photo,
+3. Import at least three photo-only assets. Each appears as a normal photo,
    has no Live Photo badge, and no paired video is generated or submitted.
 4. Deny Photos access, retry, grant access in Settings, and finish the import.
    Verified downloads and committed assemblies remain reusable throughout.

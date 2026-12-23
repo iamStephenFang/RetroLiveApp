@@ -12,9 +12,9 @@
                      thumbnailData:(NSData *)thumbnailData
                               width:(NSUInteger)width
                              height:(NSUInteger)height
-                    thumbnailWidth:(NSUInteger)thumbnailWidth
-                   thumbnailHeight:(NSUInteger)thumbnailHeight
                        capabilities:(RLVDeviceCapabilities *)capabilities;
+/// Validates protocol metadata and optionally returns its parsed creation date.
++ (BOOL)validateManifest:(id)manifest creationDate:(NSDate **)creationDate;
 /// Serializes a manifest using JSON types accepted by the protocol contract.
 + (NSData *)JSONDataForManifest:(NSDictionary *)manifest error:(NSError **)error;
 /// Returns the lowercase hexadecimal SHA-256 digest for data.

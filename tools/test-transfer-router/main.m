@@ -17,26 +17,19 @@ static NSDictionary *RLVJSONObject(RLVHTTPResponse *response)
     return response.body ? [NSJSONSerialization JSONObjectWithData:response.body options:0 error:NULL] : nil;
 }
 
-static void RLVCreateAsset(RLVAssetStore *store, NSString *assetId, NSString *createdAt, long long milliseconds, NSData *photo)
+static void RLVCreateAsset(RLVAssetStore *store, NSString *assetId, NSString *createdAt, NSData *photo)
 {
     NSURL *directory = [store.assetsURL URLByAppendingPathComponent:assetId isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:NULL];
     [photo writeToURL:[directory URLByAppendingPathComponent:@"photo.jpg"] atomically:YES];
-    NSDictionary *manifest = [NSDictionary dictionaryWithObjectsAndKeys:
-        [NSNumber numberWithInteger:1], @"schemaVersion", assetId, @"assetId", createdAt, @"createdAt",
-        [NSNumber numberWithLongLong:milliseconds], @"createdAtUnixMilliseconds",
-        [NSDictionary dictionaryWithObjectsAndKeys:@"photo.jpg", @"filename", @"image/jpeg", @"mimeType",
-            [NSNumber numberWithInteger:2], @"width", [NSNumber numberWithInteger:2], @"height",
-            [NSNumber numberWithUnsignedLongLong:[photo length]], @"byteLength",
-            [RLVManifest SHA256ForData:photo], @"sha256", nil], @"photo",
-        [NSNull null], @"motion",
-        [NSDictionary dictionaryWithObjectsAndKeys:@"back", @"cameraPosition",
-            [NSNumber numberWithInteger:1], @"orientation", [NSNumber numberWithBool:NO], @"mirrored",
-            @"off", @"flashMode", [NSNumber numberWithDouble:0.0], @"stillImageTimeSeconds",
-            @"estimated", @"stillImageTimeAccuracy", [NSNumber numberWithDouble:0.0], @"preRollSeconds",
-            [NSNumber numberWithDouble:0.0], @"postRollSeconds", nil], @"capture",
-        [NSDictionary dictionaryWithObjectsAndKeys:@"TestDevice1,1", @"modelIdentifier",
-            @"6.1.6", @"systemVersion", @"1.0", @"appVersion", nil], @"device", nil];
+    NSDictionary *manifest = @{
+        @"schemaVersion": @1, @"assetId": assetId, @"createdAt": createdAt,
+        @"orientation": @1, @"aspectRatio": @"4:3", @"deviceModelIdentifier": @"TestDevice1,1",
+        @"photo": @{
+            @"width": @2, @"height": @2, @"byteLength": @([photo length]),
+            @"sha256": [RLVManifest SHA256ForData:photo]
+        }
+    };
     NSData *manifestData = [NSJSONSerialization dataWithJSONObject:manifest options:0 error:NULL];
     [manifestData writeToURL:[directory URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
 }
@@ -50,8 +43,8 @@ int main(void)
         NSString *newerId = @"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
         NSString *olderId = @"BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB";
         NSData *photo = [@"0123456789" dataUsingEncoding:NSUTF8StringEncoding];
-        RLVCreateAsset(store, olderId, @"2026-08-08T10:00:00.000Z", 1786183200000, photo);
-        RLVCreateAsset(store, newerId, @"2026-08-08T11:00:00.000Z", 1786186800000, photo);
+        RLVCreateAsset(store, olderId, @"2026-08-08T10:00:00.000Z", photo);
+        RLVCreateAsset(store, newerId, @"2026-08-08T11:00:00.000Z", photo);
 
         NSDictionary *capabilities = [NSDictionary dictionaryWithObjectsAndKeys:
             [NSNumber numberWithBool:YES], @"rangeDownload", [NSNumber numberWithBool:NO], @"batchExport",

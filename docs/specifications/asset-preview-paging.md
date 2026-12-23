@@ -120,9 +120,8 @@ tears it down before preparing the newly settled asset.
 - Show the stored thumbnail as an immediate placeholder when available.
 - Resolve one final Live presentation aperture before showing an asset. For a
   motion asset, the motion track's transformed display aspect ratio is the
-  canonical base aperture: crop the oriented still into it first. If capture
-  selected `4:3`, `1:1`, or `16:9`, present both media through that same further
-  crop; `native` retains the canonical Live aperture. The placeholder, decoded
+  canonical base aperture: crop the oriented still into it first. Present both
+  media through the selected `4:3`, `1:1`, or `16:9` frame. The placeholder, decoded
   still, and `AVPlayerLayer` must use this one aperture from their first visible
   frame. Photo and motion are never allowed to derive independent geometry.
 - Replacing a placeholder with its decoded still must be an in-place contents

@@ -7,8 +7,8 @@ acceptance evidence can be agreed.
 ## Project boundaries
 
 - Treat `protocol/manifest.schema.json` as the normative Manifest contract.
-  Protocol changes must update the schema, OpenAPI description, examples,
-  fixture catalog, Objective-C and Swift parsers, and relevant tests together.
+  Protocol changes must update the schema, OpenAPI description, shared examples,
+  Objective-C and Swift production validators, and relevant tests together.
 - Preserve the iOS 6 Legacy and iOS 7/8 Classic deployment targets. Shared
   camera changes must account for both targets and use APIs available to their
   intended SDKs.

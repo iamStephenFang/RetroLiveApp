@@ -3,84 +3,57 @@
   "$id": "https://retrolive.local/schema/manifest-v1.json",
   "title": "RetroLive Asset Manifest V1",
   "type": "object",
-  "required": ["schemaVersion", "assetId", "createdAt", "createdAtUnixMilliseconds", "capture", "photo", "motion", "device"],
+  "required": ["schemaVersion", "assetId", "createdAt", "orientation", "aspectRatio", "deviceModelIdentifier", "photo"],
   "properties": {
     "schemaVersion": { "type": "integer", "const": 1 },
     "assetId": { "type": "string", "format": "uuid" },
-    "createdAt": { "type": "string", "format": "date-time" },
-    "createdAtUnixMilliseconds": { "type": "integer", "minimum": 0 },
-    "capture": {
-      "type": "object",
-      "required": ["cameraPosition", "orientation", "mirrored", "flashMode", "stillImageTimeSeconds", "stillImageTimeAccuracy", "preRollSeconds", "postRollSeconds"],
-      "properties": {
-        "cameraPosition": { "enum": ["front", "back"] },
-        "orientation": { "type": "integer", "minimum": 1, "maximum": 8 },
-        "mirrored": { "type": "boolean" },
-        "flashMode": { "enum": ["off", "on", "auto"] },
-        "aspectRatio": { "enum": ["4:3", "1:1", "16:9"] },
-        "stillImageTimeSeconds": { "type": "number", "minimum": 0 },
-        "stillImageTimeAccuracy": { "enum": ["measured", "estimated"] },
-        "preRollSeconds": { "type": "number", "minimum": 0 },
-        "postRollSeconds": { "type": "number", "minimum": 0 }
-      },
-      "additionalProperties": true
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
     },
+    "orientation": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "aspectRatio": { "enum": ["4:3", "1:1", "16:9"] },
+    "deviceModelIdentifier": { "type": "string", "minLength": 1 },
     "photo": { "$ref": "#/definitions/imageResource" },
     "motion": {
       "anyOf": [
         { "type": "null" },
         {
           "allOf": [
-            { "$ref": "#/definitions/mediaResource" },
+            { "$ref": "#/definitions/imageResource" },
             {
-              "type": "object",
-              "required": ["durationSeconds", "width", "height", "frameRate", "hasAudio"],
+              "required": ["durationSeconds", "stillImageTimeSeconds"],
               "properties": {
                 "durationSeconds": { "type": "number", "exclusiveMinimum": 0 },
-                "width": { "type": "integer", "minimum": 1 },
-                "height": { "type": "integer", "minimum": 1 },
-                "frameRate": { "type": "number", "exclusiveMinimum": 0 },
-                "hasAudio": { "type": "boolean" }
+                "stillImageTimeSeconds": { "type": "number", "minimum": 0 }
               }
             }
           ]
         }
       ]
     },
-    "thumbnail": { "$ref": "#/definitions/imageResource" },
-    "device": {
-      "type": "object",
-      "required": ["modelIdentifier", "systemVersion", "appVersion"],
-      "properties": {
-        "modelIdentifier": { "type": "string", "minLength": 1 },
-        "systemVersion": { "type": "string", "minLength": 1 },
-        "appVersion": { "type": "string", "minLength": 1 }
-      },
-      "additionalProperties": true
+    "thumbnail": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/mediaResource" }]
     }
   },
-  "additionalProperties": true,
   "definitions": {
     "mediaResource": {
       "type": "object",
-      "required": ["filename", "mimeType", "byteLength", "sha256"],
+      "required": ["byteLength", "sha256"],
       "properties": {
-        "filename": { "type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[^/\\\\]+$" },
-        "mimeType": { "type": "string", "minLength": 1 },
-        "byteLength": { "type": "integer", "minimum": 1 },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
-      },
-      "additionalProperties": true
+        "byteLength": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" }
+      }
     },
     "imageResource": {
       "allOf": [
         { "$ref": "#/definitions/mediaResource" },
         {
-          "type": "object",
           "required": ["width", "height"],
           "properties": {
-            "width": { "type": "integer", "minimum": 1 },
-            "height": { "type": "integer", "minimum": 1 }
+            "width": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "height": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
           }
         }
       ]

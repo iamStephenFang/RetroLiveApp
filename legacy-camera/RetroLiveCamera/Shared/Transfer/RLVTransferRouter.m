@@ -157,11 +157,9 @@ static NSString *RLVPercentDecodedString(NSString *value)
     NSMutableArray *items = [NSMutableArray array];
     for (NSUInteger index = start; index < end; index++) {
         RLVAsset *asset = [assets objectAtIndex:index];
-        NSData *manifestData = [NSData dataWithContentsOfURL:asset.manifestURL];
-        NSDictionary *manifest = manifestData ? [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:NULL] : nil;
         NSString *base = [NSString stringWithFormat:@"/api/v1/assets/%@", asset.assetId];
         NSMutableDictionary *item = [NSMutableDictionary dictionaryWithObjectsAndKeys:asset.assetId, @"assetId",
-            [manifest objectForKey:@"createdAt"] ?: [self ISO8601StringForDate:asset.createdAt], @"createdAt",
+            [self ISO8601StringForDate:asset.createdAt], @"createdAt",
             [base stringByAppendingString:@"/manifest"], @"manifestURL",
             [NSNumber numberWithBool:[asset hasMotion]], @"hasMotion", nil];
         if (asset.thumbnailURL) {

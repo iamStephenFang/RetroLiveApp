@@ -9,8 +9,6 @@
 /* Begin PBXBuildFile section */
 		A00000000000000000000001 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001 /* main.m */; };
 		A00000000000000000000002 /* RLVAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* RLVAppDelegate.m */; };
-		A00000000000000000000003 /* RLVAssetManifest.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000003 /* RLVAssetManifest.m */; };
-		A00000000000000000000004 /* RLVManifestParser.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004 /* RLVManifestParser.m */; };
 		A00000000000000000000005 /* RLVCaptureEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000005 /* RLVCaptureEvent.m */; };
 		A00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */; };
 		A00000000000000000000007 /* RLVCaptureController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000007 /* RLVCaptureController.m */; };
@@ -46,8 +44,6 @@
 		A30000000000000000000006 /* RetroLiveLegacyIcon-Spotlight@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000006 /* RetroLiveLegacyIcon-Spotlight@2x.png */; };
 		B00000000000000000000001 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001 /* main.m */; };
 		B00000000000000000000002 /* RLVAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* RLVAppDelegate.m */; };
-		B00000000000000000000003 /* RLVAssetManifest.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000003 /* RLVAssetManifest.m */; };
-		B00000000000000000000004 /* RLVManifestParser.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004 /* RLVManifestParser.m */; };
 		B00000000000000000000005 /* RLVCaptureEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000005 /* RLVCaptureEvent.m */; };
 		B00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */; };
 		B00000000000000000000007 /* RLVCaptureController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000007 /* RLVCaptureController.m */; };
@@ -99,8 +95,6 @@
 /* Begin PBXFileReference section */
 		F00000000000000000000001 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		F00000000000000000000002 /* RLVAppDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVAppDelegate.m; sourceTree = "<group>"; };
-		F00000000000000000000003 /* RLVAssetManifest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVAssetManifest.m; sourceTree = "<group>"; };
-		F00000000000000000000004 /* RLVManifestParser.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVManifestParser.m; sourceTree = "<group>"; };
 		F00000000000000000000005 /* RLVCaptureEvent.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCaptureEvent.m; sourceTree = "<group>"; };
 		F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCameraOrientationCoordinator.m; sourceTree = "<group>"; };
 		F00000000000000000000007 /* RLVCaptureController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCaptureController.m; sourceTree = "<group>"; };
@@ -135,8 +129,6 @@
 		F10000000000000000000007 /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
 		F80000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F20000000000000000000001 /* RLVAppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAppDelegate.h; sourceTree = "<group>"; };
-		F20000000000000000000002 /* RLVAssetManifest.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAssetManifest.h; sourceTree = "<group>"; };
-		F20000000000000000000003 /* RLVManifestParser.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVManifestParser.h; sourceTree = "<group>"; };
 		F20000000000000000000004 /* RLVCaptureEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureEvent.h; sourceTree = "<group>"; };
 		F20000000000000000000005 /* RLVCameraOrientationCoordinator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCameraOrientationCoordinator.h; sourceTree = "<group>"; };
 		F20000000000000000000006 /* RLVCaptureController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureController.h; sourceTree = "<group>"; };
@@ -251,7 +243,6 @@
 			children = (
 				F00000000000000000000001 /* main.m */,
 				400000000000000000000005 /* Application */,
-				400000000000000000000006 /* Protocol */,
 				400000000000000000000007 /* Shared */,
 				40000000000000000000000C /* Legacy */,
 				40000000000000000000000F /* Classic */,
@@ -294,18 +285,6 @@
 				F00000000000000000000002 /* RLVAppDelegate.m */,
 			);
 			path = Application;
-			sourceTree = "<group>";
-		};
-		400000000000000000000006 /* Protocol */ = {
-			isa = PBXGroup;
-			children = (
-				F20000000000000000000002 /* RLVAssetManifest.h */,
-				F00000000000000000000003 /* RLVAssetManifest.m */,
-				F20000000000000000000003 /* RLVManifestParser.h */,
-				F00000000000000000000004 /* RLVManifestParser.m */,
-			);
-			name = Protocol;
-			path = Assets;
 			sourceTree = "<group>";
 		};
 		400000000000000000000007 /* Shared */ = {
@@ -633,8 +612,6 @@
 			files = (
 				A00000000000000000000001 /* main.m in Sources */,
 				A00000000000000000000002 /* RLVAppDelegate.m in Sources */,
-				A00000000000000000000003 /* RLVAssetManifest.m in Sources */,
-				A00000000000000000000004 /* RLVManifestParser.m in Sources */,
 				A00000000000000000000005 /* RLVCaptureEvent.m in Sources */,
 				A00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */,
 				A00000000000000000000007 /* RLVCaptureController.m in Sources */,
@@ -664,8 +641,6 @@
 			files = (
 				B00000000000000000000001 /* main.m in Sources */,
 				B00000000000000000000002 /* RLVAppDelegate.m in Sources */,
-				B00000000000000000000003 /* RLVAssetManifest.m in Sources */,
-				B00000000000000000000004 /* RLVManifestParser.m in Sources */,
 				B00000000000000000000005 /* RLVCaptureEvent.m in Sources */,
 				B00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */,
 				B00000000000000000000007 /* RLVCaptureController.m in Sources */,

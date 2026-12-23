@@ -12,7 +12,7 @@
 		A10000000000000000000003 /* ManifestV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ManifestV1.swift */; };
 		A10000000000000000000004 /* ManifestParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* ManifestParser.swift */; };
 		A10000000000000000000005 /* ManifestParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* ManifestParserTests.swift */; };
-		A10000000000000000000007 /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* fixtures */; };
+		A10000000000000000000007 /* examples in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* examples */; };
 		A10000000000000000000008 /* CameraAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* CameraAPI.swift */; };
 		A10000000000000000000009 /* DeviceDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* DeviceDiscovery.swift */; };
 		A1000000000000000000000A /* DownloadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* DownloadStore.swift */; };
@@ -52,7 +52,7 @@
 		A20000000000000000000005 /* ManifestParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManifestParserTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000006 /* RetroLiveImporter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RetroLiveImporter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000007 /* RetroLiveImporterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RetroLiveImporterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		A20000000000000000000009 /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../protocol/fixtures; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000009 /* examples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = examples; path = ../protocol/examples; sourceTree = SOURCE_ROOT; };
 		A2000000000000000000000A /* CameraAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraAPI.swift; sourceTree = "<group>"; };
 		A2000000000000000000000B /* DeviceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceDiscovery.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* DownloadStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadStore.swift; sourceTree = "<group>"; };
@@ -171,7 +171,7 @@
 				A20000000000000000000005 /* ManifestParserTests.swift */,
 				A20000000000000000000011 /* TransferAndImportTests.swift */,
 				A20000000000000000000037 /* WebsiteLanguageTests.swift */,
-				A20000000000000000000009 /* fixtures */,
+				A20000000000000000000009 /* examples */,
 			);
 			path = RetroLiveImporterTests;
 			sourceTree = "<group>";
@@ -313,7 +313,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000007 /* fixtures in Resources */,
+				A10000000000000000000007 /* examples in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

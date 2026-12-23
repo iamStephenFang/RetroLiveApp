@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "assetId": "C86142AF-28F4-4F77-911A-82B574AE6823",
+  "createdAt": "2026-08-08T12:00:00.000Z",
+  "orientation": 6,
+  "aspectRatio": "4:3",
+  "deviceModelIdentifier": "iPhone5,2",
+  "photo": {
+    "width": 3264,
+    "height": 2448,
+    "byteLength": 2456789,
+    "sha256": "8e3d684a31f6c5db8f89df8f0ebd4d9089976749c99daab74642003efad338d7"
+  }
+}

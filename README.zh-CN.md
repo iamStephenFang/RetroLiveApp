@@ -157,7 +157,7 @@ CameraAPIClient -> DownloadStore -> LivePhotoAssembler -> PhotoLibraryImporter
 
 更改应保持这些项目边界：
 
-- 将 `protocol/manifest.schema.json` 视为真实来源。当协议更改时，同时更新架构、示例、测试数据目录、Objective-C 解析器、Swift 解析器和测试。
+- 将 `protocol/manifest.schema.json` 视为真实来源。当协议更改时，同时更新 Schema、共享示例、Objective-C 和 Swift 生产校验器以及测试。
 - 为共享和传统 Objective-C 符号保持 `RLV` 前缀，即 RetroLive。
 - 将 iOS 6 目标保持在 ARC 下，使用其预期 SDK 可用的 API。
 - 让 `RLVCaptureController` 具备 AVFoundation 拍摄能力，`RLVAssetStore` 具备资源路径和提交能力，传输路由器仅服务已提交的资源。
@@ -173,7 +173,7 @@ CameraAPIClient -> DownloadStore -> LivePhotoAssembler -> PhotoLibraryImporter
 python3 tools/test-localizations/run.py
 ```
 
-通过 Python 和 Objective-C 解析器运行共享清单目录：
+使用相机和 Importer 的生产校验器运行共享清单示例及生成的边界用例：
 
 ```sh
 python3 tools/test-manifest-fixtures/run.py

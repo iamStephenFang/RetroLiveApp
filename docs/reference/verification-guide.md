@@ -41,7 +41,7 @@ parallel, use separate `-derivedDataPath` values to avoid build-database locking
 
 | Area | Automated or host entry point | Detailed acceptance owner |
 | --- | --- | --- |
-| Manifest V1 and parser agreement | `python3 tools/test-manifest-fixtures/run.py` | [Protocol V1](protocol-v1.md) and shared fixture catalog |
+| Manifest V1 and parser agreement | `python3 tools/test-manifest-fixtures/run.py` | [Protocol V1](protocol-v1.md) and shared examples plus generated boundary cases |
 | Camera asset transactions and capture | `tools/test-asset-store/main.m`; both camera source builds | [Capture and Storage](../specifications/capture-and-storage.md) |
 | Tap to focus and exposure | Both camera source builds and focused seams | [Tap to Focus](../specifications/tap-to-focus.md) |
 | Camera pinch zoom | Both camera source builds and focused seams | [Camera Zoom](../specifications/camera-zoom.md) |

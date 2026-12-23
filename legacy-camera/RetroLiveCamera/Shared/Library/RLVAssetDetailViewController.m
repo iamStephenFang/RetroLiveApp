@@ -664,7 +664,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         displayHeight = self.asset.width;
     }
     self.metadataLabel.text = [NSString stringWithFormat:@"%@\n%lu × %lu\n%@",
-        [formatter stringFromDate:self.asset.captureTimestamp], (unsigned long)displayWidth,
+        [formatter stringFromDate:self.asset.createdAt], (unsigned long)displayWidth,
         (unsigned long)displayHeight, self.asset.captureDevice ?: NSLocalizedString(@"asset.unknown_device", nil)];
     self.metadataLabel.accessibilityLabel = self.metadataLabel.text;
 }
@@ -857,9 +857,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if ([asset.aspectRatio isEqualToString:@"1:1"]) landscapeRatio = 1.0;
     else if ([asset.aspectRatio isEqualToString:@"16:9"]) landscapeRatio = 16.0 / 9.0;
     CGRect aperture = CGRectMake(0.0, 0.0, image.size.width, image.size.height);
-    BOOL usesNativeAspectRatio = [asset.aspectRatio isEqualToString:@"native"];
     // Motion metadata already applies the track's preferred transform. Its
-    // display ratio is the canonical Live aperture, including for "native".
+    // display ratio is the canonical Live aperture.
     if (asset.motionWidth > 0 && asset.motionHeight > 0) {
         CGFloat motionRatio = (CGFloat)asset.motionWidth / (CGFloat)asset.motionHeight;
         CGFloat currentRatio = CGRectGetWidth(aperture) / CGRectGetHeight(aperture);
@@ -873,19 +872,17 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
             aperture.size.height = height;
         }
     }
-    if (!usesNativeAspectRatio) {
-        CGFloat targetRatio = CGRectGetWidth(aperture) >= CGRectGetHeight(aperture)
-            ? landscapeRatio : 1.0 / landscapeRatio;
-        CGFloat apertureRatio = CGRectGetWidth(aperture) / CGRectGetHeight(aperture);
-        if (apertureRatio > targetRatio) {
-            CGFloat centerX = CGRectGetMidX(aperture);
-            aperture.size.width = CGRectGetHeight(aperture) * targetRatio;
-            aperture.origin.x = centerX - aperture.size.width * 0.5;
-        } else {
-            CGFloat centerY = CGRectGetMidY(aperture);
-            aperture.size.height = CGRectGetWidth(aperture) / targetRatio;
-            aperture.origin.y = centerY - aperture.size.height * 0.5;
-        }
+    CGFloat targetRatio = CGRectGetWidth(aperture) >= CGRectGetHeight(aperture)
+        ? landscapeRatio : 1.0 / landscapeRatio;
+    CGFloat apertureRatio = CGRectGetWidth(aperture) / CGRectGetHeight(aperture);
+    if (apertureRatio > targetRatio) {
+        CGFloat centerX = CGRectGetMidX(aperture);
+        aperture.size.width = CGRectGetHeight(aperture) * targetRatio;
+        aperture.origin.x = centerX - aperture.size.width * 0.5;
+    } else {
+        CGFloat centerY = CGRectGetMidY(aperture);
+        aperture.size.height = CGRectGetWidth(aperture) / targetRatio;
+        aperture.origin.y = centerY - aperture.size.height * 0.5;
     }
     CGFloat outputScale = MIN(1.0, maximumPixelSize / MAX(CGRectGetWidth(aperture), CGRectGetHeight(aperture)));
     CGSize outputSize = CGSizeMake(MAX(1.0, floor(CGRectGetWidth(aperture) * outputScale)),

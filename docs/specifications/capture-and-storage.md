@@ -27,14 +27,13 @@ does not copy captures into the system Camera Roll.
    configured post-roll window.
 4. When the platform exposes a compatible capture-session clock, derive the
    JPEG's source-movie position from its sample-buffer presentation timestamp.
-   Trim around that measured position and write `stillImageTimeAccuracy` as
-   `measured`. If the clock or timestamp is unavailable or invalid, retain the
-   requested shutter timestamp and write `estimated`.
-5. Record actual motion duration, dimensions, frame rate, audio presence,
-   pre-roll, post-roll, and still time. Do not begin motion export until the
-   asynchronous JPEG result has resolved its timing path.
-6. If recording, trimming, or motion validation fails, commit `motion: null`,
-   zero motion timings, and no MOV while retaining the captured JPEG.
+   Trim around that measured position. If the clock or timestamp is unavailable
+   or invalid, use the estimated position. Persist the final movie duration,
+   dimensions, and still time in `motion`.
+5. Do not begin motion export until the asynchronous JPEG result has resolved
+   its timing path.
+6. If recording, trimming, or motion validation fails, commit the captured JPEG
+   without a `motion` object or MOV.
 7. Camera switching, orientation changes, interruptions, backgrounding, and
    session restart must not expose partial assets or reuse an asset identifier.
    After locking or returning from the Home screen, recover the preview when
@@ -47,9 +46,9 @@ Each capture is written under `Temporary/{assetId}`, validated, and atomically
 moved into `Assets/{assetId}`. Only committed directories are visible to the
 library and transfer service.
 
-Before commit or exposure, validate the canonical UUID, Manifest semantics,
-filenames, media presence, dimensions, timing ranges, byte lengths, and exact
-lowercase SHA-256 values. Startup recovery removes abandoned temporary asset
+Before commit, validate the canonical UUID, Manifest semantics, media presence,
+dimensions, timing ranges, byte lengths, and exact lowercase SHA-256 values.
+Catalog loading validates the same metadata and checks media lengths. Startup recovery removes abandoned temporary asset
 directories without modifying committed assets.
 
 The filesystem representation is defined by [Asset Storage](../reference/asset-storage.md),
@@ -66,7 +65,7 @@ recoverable source area. Preview hit-testing and saved composition must agree.
 
 ## Repository acceptance
 
-- The Manifest fixture catalog passes in every parser implementation.
+- The shared Manifest examples and generated boundary cases pass in both production parsers.
 - The asset-store integration runner covers motion and photo-only commits,
   reload, corrupt or missing resources, hash/media validation, and temporary
   recovery using an injected Documents root.
@@ -94,7 +93,7 @@ state, and app build.
 5. Repeat near startup and a rolling-segment boundary; shortened motion must be
    reported accurately rather than padded or fabricated.
 6. Force a motion failure and confirm that the JPEG remains available as
-   `motion: null` with zero motion timings and no `motion.mov`.
+   a Manifest with no `motion` object or `motion.mov`.
 7. For `4:3`, `1:1`, and `16:9`, verify persistence across relaunch, control
    rotation, preview/focus alignment, and saved still/motion composition.
 8. Confirm no capture is written to the system Camera Roll.

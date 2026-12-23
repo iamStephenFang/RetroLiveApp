@@ -87,19 +87,25 @@ int main(void)
             fprintf(stderr, "FAIL committed validation: %s\n", [[commitError description] UTF8String]);
             return 1;
         }
+        NSData *originalPhoto = [NSData dataWithContentsOfURL:committedAsset.photoURL];
+        NSMutableData *corruptPhotoBytes = [originalPhoto mutableCopy];
+        ((unsigned char *)[corruptPhotoBytes mutableBytes])[0] ^= 1;
+        NSURL *committedDirectory = [committedAsset.photoURL URLByDeletingLastPathComponent];
+        if (![corruptPhotoBytes writeToURL:committedAsset.photoURL atomically:YES] ||
+            [store validateAssetAtURL:committedDirectory error:NULL] ||
+            ![originalPhoto writeToURL:committedAsset.photoURL atomically:YES]) {
+            fprintf(stderr, "FAIL same-length corruption validation\n");
+            return 1;
+        }
         NSData *manifestData = [NSData dataWithContentsOfURL:committedAsset.manifestURL];
         NSDictionary *manifest = [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:&commitError];
         NSDictionary *motion = [manifest objectForKey:@"motion"];
-        NSDictionary *capture = [manifest objectForKey:@"capture"];
         NSDictionary *thumbnail = [manifest objectForKey:@"thumbnail"];
-        if (![[motion objectForKey:@"filename"] isEqualToString:@"motion.mov"] ||
-            [[motion objectForKey:@"durationSeconds"] doubleValue] != 3.0 ||
-            [[motion objectForKey:@"frameRate"] doubleValue] != 30.0 ||
-            [[capture objectForKey:@"stillImageTimeSeconds"] doubleValue] != 1.5 ||
-            ![[capture objectForKey:@"stillImageTimeAccuracy"] isEqualToString:@"measured"] ||
-            ![[thumbnail objectForKey:@"filename"] isEqualToString:@"thumbnail.jpg"] ||
-            [[thumbnail objectForKey:@"width"] unsignedIntegerValue] == 0 ||
-            [[thumbnail objectForKey:@"height"] unsignedIntegerValue] == 0) {
+        if ([[motion objectForKey:@"durationSeconds"] doubleValue] != 3.0 ||
+            [[motion objectForKey:@"stillImageTimeSeconds"] doubleValue] != 1.5 ||
+            ![[manifest objectForKey:@"aspectRatio"] isEqualToString:@"4:3"] ||
+            ![[manifest objectForKey:@"createdAt"] isEqualToString:@"2026-08-08T12:00:00.125Z"] ||
+            [[thumbnail objectForKey:@"byteLength"] unsignedLongLongValue] == 0) {
             fprintf(stderr, "FAIL motion manifest metadata\n");
             return 1;
         }
@@ -128,12 +134,7 @@ int main(void)
         }
         NSData *photoManifestData = [NSData dataWithContentsOfURL:committedAsset.manifestURL];
         NSDictionary *photoManifest = [NSJSONSerialization JSONObjectWithData:photoManifestData options:0 error:&commitError];
-        NSDictionary *photoCapture = [photoManifest objectForKey:@"capture"];
-        if ([photoManifest objectForKey:@"motion"] != [NSNull null] ||
-            [[photoCapture objectForKey:@"stillImageTimeSeconds"] doubleValue] != 0.0 ||
-            ![[photoCapture objectForKey:@"stillImageTimeAccuracy"] isEqualToString:@"estimated"] ||
-            [[photoCapture objectForKey:@"preRollSeconds"] doubleValue] != 0.0 ||
-            [[photoCapture objectForKey:@"postRollSeconds"] doubleValue] != 0.0) {
+        if ([photoManifest objectForKey:@"motion"] != nil || [photoManifest objectForKey:@"capture"] != nil) {
             fprintf(stderr, "FAIL photo-only manifest semantics\n");
             return 1;
         }

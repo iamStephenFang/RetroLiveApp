@@ -49,13 +49,11 @@ verified download cache.
 
 ## Framing contract
 
-When `capture.aspectRatio` is present, the display-oriented motion aperture is
-the common field of view. The still is first center-cropped into that aperture;
+The display-oriented motion aperture is the common field of view for motion assets. The still is first center-cropped into that aperture;
 the chosen `4:3`, `1:1`, or `16:9` frame is then applied consistently to both
 generated resources. Photo orientation is flattened in the generated JPEG.
 
-Assets without `capture.aspectRatio` retain the earlier pass-through behavior.
-The original downloaded JPEG and MOV remain unchanged in both cases.
+The required `aspectRatio` also defines the frame for photo-only assets. Original downloaded media remains immutable.
 
 ## Non-goals
 
