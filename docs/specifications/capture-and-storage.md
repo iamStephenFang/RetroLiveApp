@@ -24,11 +24,15 @@ does not copy captures into the system Camera Roll.
 2. Capture `photo.jpg` independently at the shutter event; never substitute a
    frame extracted from `motion.mov`.
 3. Keep a bounded compressed rolling movie on disk and close it after the
-   configured post-roll window.
-4. When the platform exposes a compatible capture-session clock, derive the
-   JPEG's source-movie position from its sample-buffer presentation timestamp.
-   Trim around that measured position. If the clock or timestamp is unavailable
-   or invalid, use the estimated position. Persist the final movie duration,
+   configured post-roll window. Prefer the Photo preset with video and audio
+   sample outputs, encoded by `RLVFrameMovieRecorder`, to preserve the native
+   still resolution and framing. If that configuration is unsupported, use
+   the system movie output with a video-compatible preset.
+4. Derive the JPEG's source-movie position from its sample-buffer presentation
+   timestamp relative to the first recorded video frame or, with the system
+   movie output, from a compatible capture-session clock.
+   Trim around that measured position. If measurement is unavailable or
+   invalid, use the estimated position. Persist the final movie duration,
    dimensions, and still time in `motion`.
 5. Do not begin motion export until the asynchronous JPEG result has resolved
    its timing path.
