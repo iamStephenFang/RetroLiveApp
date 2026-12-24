@@ -1,9 +1,12 @@
 #import "RLVBaseCameraViewController.h"
 #import "RLVAssetStore.h"
 #import "RLVDeviceCapabilities.h"
+#import "RLVFocusReticleView.h"
 #import "RLVLibraryTabBarController.h"
+#import "RLVLiveCaptureIndicatorView.h"
 #import "RLVLayout.h"
 #import "RLVShutterButton.h"
+#import "RLVZoomIndicatorView.h"
 #import "RLVZoomMath.h"
 #import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
@@ -30,10 +33,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) RLVCameraOrientationCoordinator *orientationCoordinator;
 @property (nonatomic, strong, readwrite) RLVDeviceCapabilities *capabilities;
 @property (nonatomic, strong) UIView *shutterOverlay;
-@property (nonatomic, strong) UIView *liveCaptureIndicator;
-@property (nonatomic, strong) UIView *focusOverlayView;
-@property (nonatomic, strong) UIView *focusReticleView;
-@property (nonatomic, strong) UIButton *zoomIndicatorButton;
+@property (nonatomic, strong) RLVLiveCaptureIndicatorView *liveCaptureIndicator;
+@property (nonatomic, strong) RLVFocusReticleView *focusReticleView;
+@property (nonatomic, strong) RLVZoomIndicatorView *zoomIndicatorView;
 @property (nonatomic, assign, getter=isViewVisible) BOOL viewVisible;
 @property (nonatomic, assign) NSUInteger focusRequestGeneration;
 @property (nonatomic, copy) NSString *thumbnailRequestAssetId;
@@ -58,11 +60,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (BOOL)isCameraInteractionAvailable;
 - (void)updateCameraControls;
 - (void)configureThumbnailBusyIndicator;
-- (void)configureFocusReticle;
+- (void)configurePreviewIndicators;
+- (void)addRotatingControl:(UIView *)control;
 - (void)requestFocusAtPreviewPoint:(CGPoint)point;
-- (void)showFocusReticleAtPreviewPoint:(CGPoint)point;
-- (void)hideFocusReticle;
-- (void)configureZoomIndicator;
 - (void)zoomIndicatorPressed:(id)sender;
 - (void)showZoomIndicator;
 - (void)hideZoomIndicator;
@@ -93,9 +93,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.shutterOverlay.userInteractionEnabled = NO;
     [self.previewView addSubview:self.shutterOverlay];
     RLVPinViewToEdges(self.shutterOverlay, self.previewView);
-    [self configureFocusReticle];
-    [self configureLiveCaptureIndicator];
-    [self configureZoomIndicator];
+    [self configurePreviewIndicators];
 
     __weak RLVBaseCameraViewController *controller = self;
     [self.captureController prepareWithCompletion:^(NSError *error) {
@@ -144,7 +142,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self hideZoomIndicator];
     [self.captureController stopRunning];
 }
@@ -155,7 +153,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
     [self cancelLibraryOpening];
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self.captureController interrupt];
 }
 
@@ -193,7 +191,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     CGRect previewFrame = CGRectIntegral(CGRectMake(
         CGRectGetMidX(bounds) - width * 0.5, CGRectGetMidY(bounds) - height * 0.5, width, height));
     self.captureController.previewLayer.frame = previewFrame;
-    self.focusOverlayView.frame = previewFrame;
+    self.focusReticleView.frame = previewFrame;
 }
 
 - (void)attachPreviewLayerIfNeeded
@@ -321,7 +319,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.focusTapGestureRecognizer.enabled = available;
     self.zoomDoubleTapGestureRecognizer.enabled = available && self.captureController.maximumZoomFactor > 1.0;
     self.zoomPinchGestureRecognizer.enabled = available && self.captureController.maximumZoomFactor > 1.0;
-    self.zoomIndicatorButton.enabled = available;
+    self.zoomIndicatorView.enabled = available;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton |
         (available ? 0 : UIAccessibilityTraitNotEnabled);
 }
@@ -347,88 +345,40 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         self.thumbnailBusyOverlay, NSLayoutAttributeCenterY);
 }
 
-- (void)configureFocusReticle
+- (void)configurePreviewIndicators
 {
-    self.focusOverlayView = [[UIView alloc] initWithFrame:self.captureController.previewLayer.frame];
-    self.focusOverlayView.backgroundColor = [UIColor clearColor];
-    self.focusOverlayView.clipsToBounds = YES;
-    self.focusOverlayView.userInteractionEnabled = NO;
-    self.focusOverlayView.isAccessibilityElement = NO;
+    self.focusReticleView = [[RLVFocusReticleView alloc]
+        initWithFrame:self.captureController.previewLayer.frame];
+    [self.previewView insertSubview:self.focusReticleView belowSubview:self.shutterOverlay];
 
-    self.focusReticleView = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 72.0, 72.0)];
-    self.focusReticleView.backgroundColor = [UIColor clearColor];
-    self.focusReticleView.layer.borderColor = [UIColor colorWithRed:1.0 green:0.80 blue:0.0 alpha:1.0].CGColor;
-    self.focusReticleView.layer.borderWidth = 1.0;
-    self.focusReticleView.layer.cornerRadius = 1.0;
-    self.focusReticleView.userInteractionEnabled = NO;
-    self.focusReticleView.hidden = YES;
-    [self.focusOverlayView addSubview:self.focusReticleView];
-    [self.previewView insertSubview:self.focusOverlayView belowSubview:self.shutterOverlay];
-}
-
-- (void)configureLiveCaptureIndicator
-{
-    self.liveCaptureIndicator = [[UIView alloc] initWithFrame:CGRectZero];
-    self.liveCaptureIndicator.backgroundColor = [UIColor colorWithRed:1.0 green:0.80 blue:0.0 alpha:0.96];
-    self.liveCaptureIndicator.layer.cornerRadius = 9.0;
-    self.liveCaptureIndicator.hidden = YES;
-    self.liveCaptureIndicator.isAccessibilityElement = YES;
-    self.liveCaptureIndicator.accessibilityLabel = NSLocalizedString(@"camera.live.capturing", nil);
-
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
-    label.backgroundColor = [UIColor clearColor];
-    label.text = NSLocalizedString(@"asset.live.badge.live", nil);
-    label.textColor = [UIColor colorWithWhite:0.10 alpha:1.0];
-    label.font = [UIFont boldSystemFontOfSize:13.0];
-    label.textAlignment = NSTextAlignmentCenter;
-    label.isAccessibilityElement = NO;
-    [self.liveCaptureIndicator addSubview:label];
+    self.liveCaptureIndicator = [[RLVLiveCaptureIndicatorView alloc] initWithFrame:CGRectZero];
     [self.previewView addSubview:self.liveCaptureIndicator];
-
-    RLVPrepareViewsForAutoLayout(@[label]);
-    RLVAddVisualConstraints(self.liveCaptureIndicator, @{@"label": label},
-        @[@"H:|-6-[label]-6-|", @"V:|[label]|"]);
-    CGFloat indicatorWidth = ceil(RLVTextSizeWithFont(label.text, label.font).width + 12.0);
-    self.liveCaptureIndicator.bounds = CGRectMake(0.0, 0.0, indicatorWidth, 28.0);
+    [self addRotatingControl:self.liveCaptureIndicator];
     [self updateLiveCaptureIndicatorLayout];
 
-    NSMutableArray *rotating = [NSMutableArray arrayWithArray:self.rotatingControls ?: [NSArray array]];
-    [rotating addObject:self.liveCaptureIndicator];
-    self.rotatingControls = rotating;
+    self.zoomIndicatorView = [[RLVZoomIndicatorView alloc]
+        initWithFrame:CGRectMake(0.0, 0.0, 40.0, 40.0)];
+    [self.zoomIndicatorView addTarget:self action:@selector(zoomIndicatorPressed:)
+                     forControlEvents:UIControlEventTouchUpInside];
+    [self.previewView addSubview:self.zoomIndicatorView];
+    [self addRotatingControl:self.zoomIndicatorView];
+    [self updateZoomIndicatorLayout];
 }
 
-- (void)configureZoomIndicator
+- (void)addRotatingControl:(UIView *)control
 {
-    self.zoomIndicatorButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.zoomIndicatorButton.frame = CGRectMake(0.0, 0.0, 40.0, 40.0);
-    self.zoomIndicatorButton.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.72];
-    [self.zoomIndicatorButton setTitleColor:[UIColor colorWithRed:1.0 green:0.80 blue:0.0 alpha:1.0]
-                                  forState:UIControlStateNormal];
-    self.zoomIndicatorButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
-    self.zoomIndicatorButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
-    self.zoomIndicatorButton.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
-    self.zoomIndicatorButton.titleEdgeInsets = UIEdgeInsetsMake(1.0, 0.0, -1.0, 0.0);
-    self.zoomIndicatorButton.layer.cornerRadius = 20.0;
-    self.zoomIndicatorButton.clipsToBounds = YES;
-    self.zoomIndicatorButton.hidden = YES;
-    self.zoomIndicatorButton.accessibilityLabel = NSLocalizedString(@"camera.zoom.reset", nil);
-    [self.zoomIndicatorButton addTarget:self action:@selector(zoomIndicatorPressed:)
-                       forControlEvents:UIControlEventTouchUpInside];
-    [self.previewView addSubview:self.zoomIndicatorButton];
-    [self updateZoomIndicatorLayout];
-
     NSMutableArray *rotating = [NSMutableArray arrayWithArray:self.rotatingControls ?: [NSArray array]];
-    [rotating addObject:self.zoomIndicatorButton];
+    [rotating addObject:control];
     self.rotatingControls = rotating;
 }
 
 - (void)updateZoomIndicatorLayout
 {
-    if (!self.zoomIndicatorButton) return;
+    if (!self.zoomIndicatorView) return;
     CGRect previewFrame = self.captureController.previewLayer.frame;
     if (CGRectIsEmpty(previewFrame)) previewFrame = self.previewView.bounds;
-    CGFloat edgeInset = 18.0 + CGRectGetHeight(self.zoomIndicatorButton.bounds) * 0.5;
-    self.zoomIndicatorButton.center = CGPointMake(
+    CGFloat edgeInset = 18.0 + CGRectGetHeight(self.zoomIndicatorView.bounds) * 0.5;
+    self.zoomIndicatorView.center = CGPointMake(
         CGRectGetMidX(previewFrame), CGRectGetMaxY(previewFrame) - edgeInset);
 }
 
@@ -439,31 +389,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     if (CGRectIsEmpty(previewFrame)) previewFrame = self.previewView.bounds;
     CGPoint topDirection = CGPointApplyAffineTransform(
         CGPointMake(0.0, -1.0), self.orientationCoordinator.controlTransform);
-    CGFloat edgeInset = 12.0 + CGRectGetHeight(self.liveCaptureIndicator.bounds) * 0.5;
-    self.liveCaptureIndicator.center = CGPointMake(
-        CGRectGetMidX(previewFrame) + topDirection.x * (CGRectGetWidth(previewFrame) * 0.5 - edgeInset),
-        CGRectGetMidY(previewFrame) + topDirection.y * (CGRectGetHeight(previewFrame) * 0.5 - edgeInset));
-}
-
-- (void)showLiveCaptureIndicator
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideLiveCaptureIndicator) object:nil];
-    self.liveCaptureIndicator.hidden = NO;
-    self.liveCaptureIndicator.alpha = 1.0;
-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
-        NSLocalizedString(@"camera.live.capturing", nil));
-    [self performSelector:@selector(hideLiveCaptureIndicator) withObject:nil afterDelay:1.7];
-}
-
-- (void)hideLiveCaptureIndicator
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideLiveCaptureIndicator) object:nil];
-    if (self.liveCaptureIndicator.hidden) return;
-    [UIView animateWithDuration:0.18 animations:^{
-        self.liveCaptureIndicator.alpha = 0.0;
-    } completion:^(BOOL finished) {
-        if (finished) self.liveCaptureIndicator.hidden = YES;
-    }];
+    [self.liveCaptureIndicator layoutInPreviewFrame:previewFrame topDirection:topDirection];
 }
 
 - (void)shutterPressed:(id)sender
@@ -486,7 +412,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [[NSUserDefaults standardUserDefaults] setObject:self.activeAspectRatio forKey:RLVAspectRatioDefaultsKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self updateAspectRatioButton];
     [self updatePreviewFrame];
 }
@@ -573,7 +499,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     (void)sender;
     if (![self isCameraInteractionAvailable]) return;
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self.captureController switchCamera];
     [self updateCameraControls];
 }
@@ -636,7 +562,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     CGFloat targetFactor = RLVZoomFactorForDoubleTap(self.captureController.requestedZoomFactor,
         self.captureController.maximumZoomFactor);
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
     self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:targetFactor];
 }
@@ -646,7 +572,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     (void)sender;
     if (![self isCameraInteractionAvailable]) return;
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
     self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:1.0];
 }
@@ -665,7 +591,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
         self.zoomGestureActive = YES;
         self.focusRequestGeneration += 1;
-        [self hideFocusReticle];
+        [self.focusReticleView hideAnimated];
         self.previousPinchScale = recognizer.scale;
     }
     if (recognizer.state == UIGestureRecognizerStateBegan ||
@@ -706,15 +632,13 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
 {
     (void)gestureRecognizer;
-    return ![touch.view isDescendantOfView:self.zoomIndicatorButton];
+    return ![touch.view isDescendantOfView:self.zoomIndicatorView];
 }
 
 - (void)showZoomIndicator
 {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    [self.zoomIndicatorButton.layer removeAllAnimations];
-    self.zoomIndicatorButton.hidden = NO;
-    self.zoomIndicatorButton.alpha = 1.0;
+    [self.zoomIndicatorView show];
 }
 
 - (void)hideZoomIndicator
@@ -722,11 +646,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
     self.zoomGestureActive = NO;
     self.zoomDiscreteFeedbackGeneration = 0;
-    if (self.zoomIndicatorButton.hidden) return;
-    [UIView animateWithDuration:0.18 animations:^{ self.zoomIndicatorButton.alpha = 0.0; }
-                     completion:^(BOOL finished) {
-        if (finished) self.zoomIndicatorButton.hidden = YES;
-    }];
+    [self.zoomIndicatorView hideAnimated];
 }
 
 - (BOOL)focusPreviewViewDidRequestCenterFocus:(RLVFocusPreviewView *)previewView
@@ -753,45 +673,13 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         devicePoint.y < 0.0 || devicePoint.y > 1.0) return;
 
     NSUInteger requestGeneration = ++self.focusRequestGeneration;
-    [self showFocusReticleAtPreviewPoint:point];
+    [self.focusReticleView showAtPreviewPoint:point];
     __weak RLVBaseCameraViewController *controller = self;
     [self.captureController focusAndExposeAtDevicePoint:devicePoint
                                              completion:^(RLVPointOfInterestResult result) {
         if (!controller || requestGeneration != controller.focusRequestGeneration ||
             !controller.isViewVisible) return;
-        if (result == RLVPointOfInterestResultNone) [controller hideFocusReticle];
-    }];
-}
-
-- (void)showFocusReticleAtPreviewPoint:(CGPoint)point
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideFocusReticle) object:nil];
-    [self.focusReticleView.layer removeAllAnimations];
-    CGPoint localPoint = CGPointMake(point.x - CGRectGetMinX(self.focusOverlayView.frame),
-                                     point.y - CGRectGetMinY(self.focusOverlayView.frame));
-    self.focusReticleView.center = localPoint;
-    self.focusReticleView.hidden = NO;
-    self.focusReticleView.alpha = 1.0;
-    self.focusReticleView.transform = CGAffineTransformMakeScale(1.35, 1.35);
-    [UIView animateWithDuration:0.16 delay:0.0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self.focusReticleView.transform = CGAffineTransformIdentity; }
-                     completion:nil];
-    [self performSelector:@selector(hideFocusReticle) withObject:nil afterDelay:0.85];
-}
-
-- (void)hideFocusReticle
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideFocusReticle) object:nil];
-    if (self.focusReticleView.hidden) return;
-    [UIView animateWithDuration:0.22 delay:0.0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self.focusReticleView.alpha = 0.0; }
-                     completion:^(BOOL finished) {
-        if (finished) {
-            self.focusReticleView.hidden = YES;
-            self.focusReticleView.transform = CGAffineTransformIdentity;
-        }
+        if (result == RLVPointOfInterestResultNone) [controller.focusReticleView hideAnimated];
     }];
 }
 
@@ -804,14 +692,16 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self updateCameraControls];
     if (state != RLVCaptureStateRunning) {
         self.focusRequestGeneration += 1;
-        [self hideFocusReticle];
+        [self.focusReticleView hideAnimated];
     }
     if (state == RLVCaptureStateCapturing) {
-        if (controller.isMotionCaptureEnabled && controller.isRecordingMotion) [self showLiveCaptureIndicator];
+        if (controller.isMotionCaptureEnabled && controller.isRecordingMotion) {
+            [self.liveCaptureIndicator flash];
+        }
         self.shutterOverlay.alpha = 0.72;
         [UIView animateWithDuration:0.16 animations:^{ self.shutterOverlay.alpha = 0.0; }];
     } else {
-        [self hideLiveCaptureIndicator];
+        [self.liveCaptureIndicator hideAnimated];
     }
 }
 
@@ -829,15 +719,12 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     (void)controller;
     (void)maximumZoomFactor;
-    [self.zoomIndicatorButton setTitle:[NSString stringWithFormat:@"%.1f\u00d7", zoomFactor]
-                              forState:UIControlStateNormal];
-    self.zoomIndicatorButton.accessibilityValue = [NSString stringWithFormat:
-        NSLocalizedString(@"camera.zoom.value", nil), zoomFactor];
+    [self.zoomIndicatorView setZoomFactor:zoomFactor];
     BOOL persistentFeedback = RLVZoomFactorRequiresPersistentFeedback(zoomFactor);
     if (self.isZoomGestureActive || persistentFeedback) {
         self.zoomDiscreteFeedbackGeneration = 0;
         [self showZoomIndicator];
-    } else if (!self.zoomIndicatorButton.hidden ||
+    } else if (!self.zoomIndicatorView.hidden ||
                (self.zoomDiscreteFeedbackGeneration == requestGeneration && requestGeneration > 0)) {
         self.zoomDiscreteFeedbackGeneration = 0;
         [self showZoomIndicator];
@@ -851,7 +738,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     (void)controller;
     self.savingAsset = YES;
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self updateCameraControls];
     __weak RLVBaseCameraViewController *cameraController = self;
     [[RLVAssetStore sharedStore] createAssetWithPhotoData:photoData motionURL:motionURL event:event capabilities:self.capabilities
@@ -875,7 +762,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)orientationCoordinator:(RLVCameraOrientationCoordinator *)coordinator didUpdateControlTransform:(CGAffineTransform)transform
 {
     self.focusRequestGeneration += 1;
-    [self hideFocusReticle];
+    [self.focusReticleView hideAnimated];
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
     [UIView animateWithDuration:0.22 animations:^{
         for (UIView *control in self.rotatingControls) control.transform = transform;
