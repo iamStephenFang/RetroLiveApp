@@ -74,6 +74,15 @@ private struct ImporterStorageSettingsView: View {
     var body: some View {
         List {
             Section {
+                SettingsPageHeader(
+                    title: L10n.text("storage.title"),
+                    description: L10n.text("storage.cache.note")
+                ) {
+                    settingsHeaderIcon("internaldrive.fill")
+                }
+            }
+
+            Section {
                 LabeledContent {
                     cacheUsageValue(model.storageOverview)
                 } label: {
@@ -85,12 +94,10 @@ private struct ImporterStorageSettingsView: View {
                 } label: {
                     settingLabel("storage.cleanup.action", icon: "trash")
                 }
-            } footer: {
-                Text(L10n.text("storage.cache.note"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.text("storage.title"))
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshStorageOverview() }
         .refreshable { await model.refreshStorageOverview() }
@@ -115,6 +122,15 @@ private struct ImporterDeviceSettingsView: View {
 
     var body: some View {
         List {
+            Section {
+                SettingsPageHeader(
+                    title: L10n.text("tab.devices"),
+                    description: L10n.text("devices.settings.description")
+                ) {
+                    settingsHeaderIcon("iphone.gen1")
+                }
+            }
+
             Section {
                 if model.rememberedDevices.isEmpty {
                     Text(L10n.text("devices.remembered.empty"))
@@ -145,7 +161,7 @@ private struct ImporterDeviceSettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.text("tab.devices"))
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { model.refreshRememberedDevices() }
         .refreshable { model.refreshRememberedDevices() }
@@ -223,9 +239,16 @@ struct RetroLiveAboutView: View {
     var body: some View {
         List {
             Section {
-                aboutHeader
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                SettingsPageHeader(
+                    title: L10n.text("app.title"),
+                    description: L10n.format("product.version", versionDescription)
+                ) {
+                    Image("RetroLiveImporterProductIcon")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
             }
 
             Section {
@@ -271,31 +294,8 @@ struct RetroLiveAboutView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        .navigationTitle(L10n.text("product.about"))
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var aboutHeader: some View {
-        VStack(spacing: 8) {
-            Image("RetroLiveImporterProductIcon")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityHidden(true)
-
-            VStack(spacing: 4) {
-                Text(L10n.text("app.title"))
-                    .font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(L10n.format("product.version", versionDescription))
-                    .font(.subheadline)
-                    .foregroundStyle(RetroPalette.secondaryInk)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
     }
 
     private var versionDescription: String {
@@ -331,6 +331,39 @@ struct RetroLiveAboutView: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
+}
+
+private struct SettingsPageHeader<Icon: View>: View {
+    let title: String
+    let description: String
+    @ViewBuilder var icon: Icon
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            icon
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(description)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20))
+    }
+}
+
+private func settingsHeaderIcon(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+        .font(.system(size: 54, weight: .regular))
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(Color(uiColor: .systemGray))
+        .frame(height: 64, alignment: .leading)
 }
 
 private func settingExternalRow(_ key: String, icon: String) -> some View {

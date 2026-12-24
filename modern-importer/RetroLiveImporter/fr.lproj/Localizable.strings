@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "Vider le cache RetroLive ?";
 "storage.cleanup.confirm.message" = "Les fichiers téléchargés, préparés et temporaires non utilisés seront supprimés. Les importations en cours, les originaux de la caméra et les éléments de Photos ne sont pas affectés.";
 "storage.cleanup.confirm.action" = "Vider le cache";
+"devices.settings.description" = "Gérez les appareils photo mémorisés lors du jumelage.";
 "devices.remembered.title" = "Appareils jumelés";
 "devices.remembered.empty" = "Aucun appareil jumelé";
 "devices.remembered.empty.note" = "Activez Mémoriser cet appareil lors du jumelage pour qu’il apparaisse ici.";

@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "清理 RetroLive 快取？";
 "storage.cleanup.confirm.message" = "將刪除目前未使用的下載、準備及暫存檔案。正在匯入的項目、相機原始檔和系統照片不受影響。";
 "storage.cleanup.confirm.action" = "清理快取";
+"devices.settings.description" = "管理已記住的相機與配對記錄。";
 "devices.remembered.title" = "已配對裝置";
 "devices.remembered.empty" = "暫無已配對裝置";
 "devices.remembered.empty.note" = "配對時開啟「記住此裝置」，裝置便會顯示於此。";

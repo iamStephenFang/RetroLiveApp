@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "清理 RetroLive 缓存？";
 "storage.cleanup.confirm.message" = "将删除当前未使用的下载、准备及临时文件。正在导入的项目、相机原件和系统照片不受影响。";
 "storage.cleanup.confirm.action" = "清理缓存";
+"devices.settings.description" = "管理已记住的相机和配对记录。";
 "devices.remembered.title" = "已配对设备";
 "devices.remembered.empty" = "暂无已配对设备";
 "devices.remembered.empty.note" = "配对时开启“记住这台设备”，设备就会显示在这里。";

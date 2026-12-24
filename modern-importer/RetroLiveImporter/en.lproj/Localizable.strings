@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "Clear RetroLive Cache?";
 "storage.cleanup.confirm.message" = "Downloaded, prepared, and temporary files that are not in use will be removed. Active imports, camera originals, and items in Photos are not affected.";
 "storage.cleanup.confirm.action" = "Clear Cache";
+"devices.settings.description" = "Manage cameras remembered during pairing.";
 "devices.remembered.title" = "Paired Devices";
 "devices.remembered.empty" = "No Paired Devices";
 "devices.remembered.empty.note" = "Turn on Remember This Device when pairing to see a device here.";

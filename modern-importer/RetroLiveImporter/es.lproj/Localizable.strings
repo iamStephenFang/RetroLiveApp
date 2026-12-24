@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "¿Borrar la caché de RetroLive?";
 "storage.cleanup.confirm.message" = "Se eliminarán los archivos descargados, preparados y temporales que no estén en uso. Las importaciones activas, los originales de la cámara y los elementos de Fotos no se verán afectados.";
 "storage.cleanup.confirm.action" = "Borrar caché";
+"devices.settings.description" = "Gestiona las cámaras recordadas al enlazarlas.";
 "devices.remembered.title" = "Dispositivos enlazados";
 "devices.remembered.empty" = "No hay dispositivos enlazados";
 "devices.remembered.empty.note" = "Activa Recordar este dispositivo al enlazarlo para que aparezca aquí.";

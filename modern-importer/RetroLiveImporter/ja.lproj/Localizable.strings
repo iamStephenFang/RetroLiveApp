@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "RetroLiveのキャッシュを消去しますか？";
 "storage.cleanup.confirm.message" = "使用していないダウンロード済みファイル、準備済みファイル、一時ファイルを削除します。進行中の読み込み、カメラの元データ、「写真」の項目には影響しません。";
 "storage.cleanup.confirm.action" = "キャッシュを消去";
+"devices.settings.description" = "ペアリング時に記憶したカメラを管理します。";
 "devices.remembered.title" = "ペアリング済みデバイス";
 "devices.remembered.empty" = "ペアリング済みデバイスなし";
 "devices.remembered.empty.note" = "ペアリング時に「このデバイスを記憶」をオンにすると、ここに表示されます。";

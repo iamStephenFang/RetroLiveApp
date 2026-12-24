@@ -70,6 +70,7 @@
 "storage.cleanup.confirm.title" = "هل تريد مسح ذاكرة RetroLive المؤقتة؟";
 "storage.cleanup.confirm.message" = "ستُحذف الملفات المنزّلة والمُعدّة والمؤقتة غير المستخدمة. لن تتأثر عمليات الاستيراد الجارية أو الملفات الأصلية في الكاميرا أو عناصر تطبيق الصور.";
 "storage.cleanup.confirm.action" = "مسح الذاكرة المؤقتة";
+"devices.settings.description" = "إدارة الكاميرات التي تم تذكّرها عند الاقتران.";
 "devices.remembered.title" = "الأجهزة المقترنة";
 "devices.remembered.empty" = "لا توجد أجهزة مقترنة";
 "devices.remembered.empty.note" = "فعّل «تذكّر هذا الجهاز» عند الاقتران ليظهر هنا.";
