@@ -261,24 +261,19 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 - (void)startLocationUpdates
 {
     self.wantsLocationUpdates = YES;
+    // Only onboarding may prompt. On iOS 6/7 even starting updates can ask.
+    CLAuthorizationStatus status = [CLLocationManager authorizationStatus];
+    if (status == kCLAuthorizationStatusNotDetermined || status == kCLAuthorizationStatusDenied ||
+        status == kCLAuthorizationStatusRestricted) {
+        [self.locationManager stopUpdatingLocation];
+        self.latestLocation = nil;
+        return;
+    }
     if (!self.locationManager) {
         self.locationManager = [[CLLocationManager alloc] init];
         self.locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters;
         self.locationManager.delegate = self;
     }
-    CLAuthorizationStatus status = [CLLocationManager authorizationStatus];
-    if (status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
-        self.latestLocation = nil;
-        return;
-    }
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 80000
-    if (status == kCLAuthorizationStatusNotDetermined &&
-        [self.locationManager respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
-        [self.locationManager requestWhenInUseAuthorization];
-        return;
-    }
-#endif
-    // On iOS 6/7, starting updates itself requests the user's permission.
     [self.locationManager startUpdatingLocation];
 }
 
@@ -291,10 +286,11 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 
 - (void)locationManager:(CLLocationManager *)manager didChangeAuthorizationStatus:(CLAuthorizationStatus)status
 {
-    if (status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
+    if (status == kCLAuthorizationStatusNotDetermined || status == kCLAuthorizationStatusDenied ||
+        status == kCLAuthorizationStatusRestricted) {
         [manager stopUpdatingLocation];
         self.latestLocation = nil;
-    } else if (self.wantsLocationUpdates && status != kCLAuthorizationStatusNotDetermined) {
+    } else if (self.wantsLocationUpdates) {
         [manager startUpdatingLocation];
     }
 }

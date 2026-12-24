@@ -1,4 +1,5 @@
 #import "RLVSettingsViewController.h"
+#import "RLVOnboardingViewController.h"
 
 NSString * const RLVLibraryPreservesThumbnailAspectRatioDefaultsKey =
     @"RLVLibraryPreservesThumbnailAspectRatio";
@@ -77,7 +78,8 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     RLVAboutRowCount
 };
 
-@interface RLVSettingsViewController ()
+@interface RLVSettingsViewController () <RLVOnboardingViewControllerDelegate>
+@property (nonatomic, assign) BOOL offersLocationAccess;
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title enabled:(BOOL)enabled
     action:(SEL)action reuseIdentifier:(NSString *)reuseIdentifier;
 - (NSString *)titleForAboutRow:(RLVAboutRow)row;
@@ -106,6 +108,13 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
 }
 
+- (void)viewWillAppear:(BOOL)animated
+{
+    [super viewWillAppear:animated];
+    self.offersLocationAccess = [RLVOnboardingViewController shouldOfferLocationAccess];
+    [self.tableView reloadData];
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
 {
     (void)tableView;
@@ -115,6 +124,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     (void)tableView;
+    if (section == RLVSettingsSectionLibrary && self.offersLocationAccess) return 2;
     return section == RLVSettingsSectionAbout ? RLVAboutRowCount : 1;
 }
 
@@ -143,6 +153,13 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
     if (indexPath.section == RLVSettingsSectionLibrary) {
+        if (indexPath.row == 1) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+            cell.textLabel.text = NSLocalizedString(@"onboarding.location.title", nil);
+            cell.textLabel.numberOfLines = 2;
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
         return [self switchCellWithTitle:NSLocalizedString(@"settings.library.original_ratio", nil)
             enabled:RLVLibraryPreservesThumbnailAspectRatio() action:@selector(originalRatioChanged:)
             reuseIdentifier:@"OriginalRatioCell"];
@@ -250,9 +267,20 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == RLVSettingsSectionLibrary && indexPath.row == 1) {
+        RLVOnboardingViewController *location = [[RLVOnboardingViewController alloc] initForLocation];
+        location.delegate = self;
+        [self presentViewController:location animated:YES completion:nil];
+        return;
+    }
     if (indexPath.section != RLVSettingsSectionAbout) return;
     NSURL *URL = [self URLForAboutRow:(RLVAboutRow)indexPath.row];
     if (URL) [[UIApplication sharedApplication] openURL:URL];
+}
+
+- (void)onboardingViewControllerDidFinish:(RLVOnboardingViewController *)viewController
+{
+    [viewController dismissViewControllerAnimated:YES completion:nil];
 }
 
 @end

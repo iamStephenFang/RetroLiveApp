@@ -8,7 +8,7 @@
 #endif
 
 static NSString * const RLVOnboardingCompletedVersionKey = @"RLVOnboardingCompletedVersion";
-static NSInteger const RLVCurrentOnboardingVersion = 1;
+static NSInteger const RLVCurrentOnboardingVersion = 2;
 
 @interface RLVAppDelegate () <RLVOnboardingViewControllerDelegate>
 - (UIViewController *)cameraViewController;
@@ -24,8 +24,14 @@ static NSInteger const RLVCurrentOnboardingVersion = 1;
 
     self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
     NSInteger completedVersion = [[NSUserDefaults standardUserDefaults] integerForKey:RLVOnboardingCompletedVersionKey];
+    if (completedVersion == 1 && ![RLVOnboardingViewController shouldOfferLocationAccess]) {
+        completedVersion = RLVCurrentOnboardingVersion;
+        [[NSUserDefaults standardUserDefaults] setInteger:completedVersion forKey:RLVOnboardingCompletedVersionKey];
+    }
     if (completedVersion < RLVCurrentOnboardingVersion) {
-        RLVOnboardingViewController *onboardingViewController = [[RLVOnboardingViewController alloc] init];
+        RLVOnboardingViewController *onboardingViewController = completedVersion == 1
+            ? [[RLVOnboardingViewController alloc] initForLocation]
+            : [[RLVOnboardingViewController alloc] init];
         onboardingViewController.delegate = self;
         self.window.rootViewController = onboardingViewController;
     } else {

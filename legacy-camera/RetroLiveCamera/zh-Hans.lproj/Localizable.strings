@@ -98,7 +98,11 @@
 "onboarding.permission.ios7" = "下一步，iOS 将询问相机和麦克风权限。";
 "onboarding.continue.ios6" = "开始使用";
 "onboarding.continue.ios7" = "开始使用";
-"onboarding.continue.hint" = "请求拍摄所需权限后打开相机。";
+"onboarding.continue.hint" = "继续设置并请求拍摄所需的权限。";
+"onboarding.location.title" = "记录拍摄地点";
+"onboarding.location.detail" = "你可以在地图上查看照片的拍摄地点。分享或导入照片时，位置信息也会随照片一起传送。";
+"onboarding.location.enable" = "启用定位";
+"onboarding.location.skip" = "暂时跳过";
 "onboarding.camera.denied.title" = "相机权限已关闭";
 "onboarding.camera.denied.message" = "RetroLive 需要使用相机拍照。请前往“设置”>“隐私”>“相机”开启权限，然后返回此页面。";
 "settings.title" = "设置";

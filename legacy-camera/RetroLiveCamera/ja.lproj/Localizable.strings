@@ -98,7 +98,11 @@
 "onboarding.permission.ios7" = "次に、iOSがカメラとマイクへのアクセスを求めます。";
 "onboarding.continue.ios6" = "はじめる";
 "onboarding.continue.ios7" = "はじめる";
-"onboarding.continue.hint" = "撮影に必要なアクセス許可を求めた後、カメラを開きます。";
+"onboarding.continue.hint" = "設定を続け、撮影に必要なアクセス許可を求めます。";
+"onboarding.location.title" = "撮影場所を記録";
+"onboarding.location.detail" = "写真を撮った場所を地図で確認できます。写真を共有したり読み込んだりすると、位置情報も一緒に送信されます。";
+"onboarding.location.enable" = "位置情報を有効にする";
+"onboarding.location.skip" = "今はスキップ";
 "onboarding.camera.denied.title" = "カメラへのアクセスがオフです";
 "onboarding.camera.denied.message" = "RetroLiveで写真を撮るにはカメラが必要です。「設定」＞「プライバシー」＞「カメラ」で許可してから、ここに戻ってください。";
 "settings.title" = "設定";

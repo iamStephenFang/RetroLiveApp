@@ -45,8 +45,17 @@ does not copy captures into the system Camera Roll.
 
 ## Capture location
 
-- Request location access while the camera is visible and active. Use the
-  system location permission on iOS 6/7 and When In Use authorization on iOS 8.
+- After camera and microphone onboarding, offer a separate location page when
+  services are enabled and authorization is undecided. Users who completed the
+  original onboarding see only this new step once. Skip the step for an existing
+  authorization decision or disabled services.
+- Explain that locations travel with photos. Only the primary action requests
+  permission. Start updates to request access on iOS 6/7 and request When In Use
+  authorization on iOS 8. Stop onboarding updates when the decision arrives.
+  Continue after either decision without waiting for a GPS fix.
+- Skipping completes onboarding. Users can revisit the page from Settings while
+  permission is undecided. Camera startup and foreground recovery start updates
+  only when already authorized.
 - At shutter time, use the most recent valid fix no more than 60 seconds old
   with horizontal accuracy of 100 meters or better. Capture without a location
   when permission or a suitable fix is unavailable.
@@ -119,7 +128,10 @@ state, and app build.
    motion capture on and off. Verify that the preview returns and each
    subsequent shutter press saves a photo. Repeat while a shot is in post-roll
    and while the library covers the camera.
-10. With location access allowed and a fresh fix, inspect the original JPEG
+10. Verify first launch, upgrade from onboarding version 1, skip, denial,
+    permission from Settings after skipping, and return from the background.
+    Check that opening the camera never triggers the location prompt.
+11. With location access allowed and a fresh fix, inspect the original JPEG
     and imported Photos location for a still and a Live Photo. Repeat with
     permission denied, location services disabled, and no fresh fix. Verify
     capture succeeds without coordinates and location updates stop off-camera.

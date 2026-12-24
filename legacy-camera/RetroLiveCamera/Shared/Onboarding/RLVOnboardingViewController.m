@@ -1,7 +1,18 @@
 #import "RLVOnboardingViewController.h"
 #import "RLVLayout.h"
 #import <AVFoundation/AVFoundation.h>
+#import <CoreLocation/CoreLocation.h>
 #import <QuartzCore/QuartzCore.h>
+
+static UIColor *RLVOnboardingAccentColor(void)
+{
+    return [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0];
+}
+
+static UIColor *RLVOnboardingInkColor(void)
+{
+    return [UIColor colorWithWhite:0.12 alpha:1.0];
+}
 
 @interface RLVOnboardingBackgroundView : UIView
 @end
@@ -29,7 +40,7 @@
 
 @end
 
-@interface RLVOnboardingViewController ()
+@interface RLVOnboardingViewController () <CLLocationManagerDelegate>
 @property (nonatomic, strong) UIScrollView *contentScrollView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
@@ -37,13 +48,33 @@
 @property (nonatomic, strong) UILabel *permissionLabel;
 @property (nonatomic, strong) UIButton *continueButton;
 @property (nonatomic, assign) BOOL requestingPermissions;
+@property (nonatomic, assign) BOOL showingLocationPage;
+@property (nonatomic, strong) CLLocationManager *locationManager;
+@property (nonatomic, strong) UIView *locationIcon;
+@property (nonatomic, strong) UIButton *skipButton;
 - (UIView *)featureViewWithNumber:(NSString *)number titleKey:(NSString *)titleKey detailKey:(NSString *)detailKey;
 - (void)continuePressed:(id)sender;
-- (void)requestMicrophoneAndFinish;
+- (void)requestMicrophone;
+- (void)advanceToLocation;
+- (void)configureLocationPage;
+- (void)requestLocation;
 - (void)finishOnboarding;
 @end
 
 @implementation RLVOnboardingViewController
+
++ (BOOL)shouldOfferLocationAccess
+{
+    return [CLLocationManager authorizationStatus] == kCLAuthorizationStatusNotDetermined &&
+        [CLLocationManager locationServicesEnabled];
+}
+
+- (id)initForLocation
+{
+    self = [super init];
+    if (self) _showingLocationPage = YES;
+    return self;
+}
 
 - (void)loadView
 {
@@ -63,33 +94,35 @@
     self.subtitleLabel.textAlignment = NSTextAlignmentCenter;
     self.subtitleLabel.numberOfLines = 0;
 
-    UIView *liveFeature = [self featureViewWithNumber:@"1" titleKey:@"onboarding.feature.live.title"
-        detailKey:@"onboarding.feature.live.detail"];
-    UIView *localFeature = [self featureViewWithNumber:@"2" titleKey:@"onboarding.feature.local.title"
-        detailKey:@"onboarding.feature.local.detail"];
-    UIView *transferFeature = [self featureViewWithNumber:@"3" titleKey:@"onboarding.feature.transfer.title"
-        detailKey:@"onboarding.feature.transfer.detail"];
-    self.featureViews = [NSArray arrayWithObjects:liveFeature, localFeature, transferFeature, nil];
+    if (!self.showingLocationPage) {
+        UIView *liveFeature = [self featureViewWithNumber:@"1" titleKey:@"onboarding.feature.live.title"
+            detailKey:@"onboarding.feature.live.detail"];
+        UIView *localFeature = [self featureViewWithNumber:@"2" titleKey:@"onboarding.feature.local.title"
+            detailKey:@"onboarding.feature.local.detail"];
+        UIView *transferFeature = [self featureViewWithNumber:@"3" titleKey:@"onboarding.feature.transfer.title"
+            detailKey:@"onboarding.feature.transfer.detail"];
+        self.featureViews = [NSArray arrayWithObjects:liveFeature, localFeature, transferFeature, nil];
 
-    if ([AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)]) {
-        self.permissionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        self.permissionLabel.backgroundColor = [UIColor clearColor];
-        self.permissionLabel.text = NSLocalizedString(@"onboarding.permission.ios7", nil);
-        self.permissionLabel.textAlignment = NSTextAlignmentCenter;
-        self.permissionLabel.numberOfLines = 0;
+        if ([AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)]) {
+            self.permissionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+            self.permissionLabel.backgroundColor = [UIColor clearColor];
+            self.permissionLabel.text = NSLocalizedString(@"onboarding.permission.ios7", nil);
+            self.permissionLabel.textAlignment = NSTextAlignmentCenter;
+            self.permissionLabel.numberOfLines = 0;
+        }
     }
 
 #if RLV_CLASSIC
     self.titleLabel.font = [UIFont fontWithName:@"HelveticaNeue-Light" size:36.0] ?: [UIFont systemFontOfSize:36.0];
-    self.titleLabel.textColor = [UIColor colorWithWhite:0.12 alpha:1.0];
+    self.titleLabel.textColor = RLVOnboardingInkColor();
     self.subtitleLabel.font = [UIFont systemFontOfSize:15.0];
     self.subtitleLabel.textColor = [UIColor colorWithWhite:0.38 alpha:1.0];
     self.permissionLabel.font = [UIFont systemFontOfSize:10.0];
     self.permissionLabel.textColor = [UIColor colorWithWhite:0.52 alpha:1.0];
     self.continueButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.continueButton.backgroundColor = [UIColor colorWithRed:0.05 green:0.51 blue:0.78 alpha:1.0];
+    self.continueButton.backgroundColor = RLVOnboardingAccentColor();
     self.continueButton.layer.cornerRadius = 5.0;
-    [self.continueButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [self.continueButton setTitleColor:RLVOnboardingInkColor() forState:UIControlStateNormal];
     [self.continueButton setTitle:NSLocalizedString(@"onboarding.continue.ios7", nil) forState:UIControlStateNormal];
 #else
     self.titleLabel.font = [UIFont boldSystemFontOfSize:34.0];
@@ -113,6 +146,60 @@
     for (UIView *featureView in self.featureViews) [self.contentScrollView addSubview:featureView];
     if (self.permissionLabel) [root addSubview:self.permissionLabel];
     [root addSubview:self.continueButton];
+    if (self.showingLocationPage) [self configureLocationPage];
+}
+
+- (void)configureLocationPage
+{
+    self.showingLocationPage = YES;
+    self.requestingPermissions = NO;
+    for (UIView *feature in self.featureViews) [feature removeFromSuperview];
+    self.featureViews = nil;
+    [self.permissionLabel removeFromSuperview];
+    self.permissionLabel = nil;
+    self.contentScrollView.contentOffset = CGPointZero;
+
+    self.titleLabel.text = NSLocalizedString(@"onboarding.location.title", nil);
+    self.titleLabel.numberOfLines = 0;
+    self.titleLabel.font = RLVUsesFlatInterfaceStyle() ? [UIFont systemFontOfSize:26.0] : [UIFont boldSystemFontOfSize:26.0];
+    self.subtitleLabel.text = NSLocalizedString(@"onboarding.location.detail", nil);
+    self.continueButton.enabled = YES;
+    self.continueButton.accessibilityHint = nil;
+    self.continueButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+    [self.continueButton setTitle:NSLocalizedString(@"onboarding.location.enable", nil) forState:UIControlStateNormal];
+
+    self.skipButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.skipButton.titleLabel.font = [UIFont systemFontOfSize:16.0];
+    [self.skipButton setTitleColor:RLVUsesFlatInterfaceStyle()
+        ? RLVOnboardingInkColor() : [UIColor whiteColor]
+        forState:UIControlStateNormal];
+    [self.skipButton setTitleColor:[UIColor grayColor] forState:UIControlStateHighlighted];
+    [self.skipButton setTitle:NSLocalizedString(@"onboarding.location.skip", nil) forState:UIControlStateNormal];
+    [self.skipButton addTarget:self action:@selector(finishOnboarding) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.skipButton];
+
+    self.locationIcon = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 80, 80)];
+    self.locationIcon.backgroundColor = RLVOnboardingAccentColor();
+    self.locationIcon.layer.cornerRadius = 40.0;
+    if (!RLVUsesFlatInterfaceStyle()) {
+        self.locationIcon.layer.borderWidth = 2.0;
+        self.locationIcon.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.45].CGColor;
+        self.locationIcon.layer.shadowOpacity = 0.45;
+        self.locationIcon.layer.shadowOffset = CGSizeMake(0, 2);
+    }
+    UIBezierPath *arrow = [UIBezierPath bezierPath];
+    [arrow moveToPoint:CGPointMake(60, 19)];
+    [arrow addLineToPoint:CGPointMake(43, 62)];
+    [arrow addLineToPoint:CGPointMake(37, 43)];
+    [arrow addLineToPoint:CGPointMake(18, 37)];
+    [arrow closePath];
+    CAShapeLayer *shape = [CAShapeLayer layer];
+    shape.path = arrow.CGPath;
+    shape.fillColor = RLVOnboardingInkColor().CGColor;
+    [self.locationIcon.layer addSublayer:shape];
+    [self.contentScrollView addSubview:self.locationIcon];
+    [self.view setNeedsLayout];
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, self.titleLabel);
 }
 
 - (UIView *)featureViewWithNumber:(NSString *)number titleKey:(NSString *)titleKey detailKey:(NSString *)detailKey
@@ -135,9 +222,9 @@
 
     UILabel *badge = [[UILabel alloc] initWithFrame:CGRectZero];
     badge.tag = 101;
-    badge.backgroundColor = [UIColor colorWithRed:0.05 green:0.51 blue:0.78 alpha:1.0];
+    badge.backgroundColor = RLVOnboardingAccentColor();
     badge.text = number;
-    badge.textColor = [UIColor whiteColor];
+    badge.textColor = RLVOnboardingInkColor();
     badge.font = [UIFont boldSystemFontOfSize:14.0];
     badge.textAlignment = NSTextAlignmentCenter;
     badge.layer.cornerRadius = 15.0;
@@ -184,6 +271,24 @@
     CGFloat height = CGRectGetHeight(bounds);
     BOOL compact = height <= 480.0;
     CGFloat horizontalMargin = 20.0;
+    if (self.showingLocationPage) {
+        CGFloat contentWidth = width - horizontalMargin * 2.0;
+        CGFloat skipY = height - 44.0 - (compact ? 8.0 : 16.0);
+        self.skipButton.frame = CGRectMake(horizontalMargin, skipY, contentWidth, 44.0);
+        self.continueButton.frame = CGRectMake(horizontalMargin, skipY - 50.0, contentWidth, 46.0);
+        CGFloat available = MAX(0.0, CGRectGetMinY(self.continueButton.frame) - 12.0);
+        self.contentScrollView.frame = CGRectMake(0, 0, width, available);
+        CGFloat titleHeight = ceil([self.titleLabel sizeThatFits:CGSizeMake(contentWidth, CGFLOAT_MAX)].height);
+        CGFloat detailHeight = ceil([self.subtitleLabel sizeThatFits:CGSizeMake(contentWidth, CGFLOAT_MAX)].height);
+        CGFloat top = MAX(20.0, floor((available - 80.0 - 24.0 - titleHeight - 14.0 - detailHeight) / 2.0));
+        self.locationIcon.frame = CGRectMake(floor((width - 80.0) / 2.0), top, 80.0, 80.0);
+        self.titleLabel.frame = CGRectMake(horizontalMargin, CGRectGetMaxY(self.locationIcon.frame) + 24.0,
+            contentWidth, titleHeight);
+        self.subtitleLabel.frame = CGRectMake(horizontalMargin, CGRectGetMaxY(self.titleLabel.frame) + 14.0,
+            contentWidth, detailHeight);
+        self.contentScrollView.contentSize = CGSizeMake(width, CGRectGetMaxY(self.subtitleLabel.frame) + 16.0);
+        return;
+    }
     CGFloat minimumFeatureHeight = compact ? 60.0 : 64.0;
     CGFloat featureGap = compact ? 7.0 : 10.0;
     CGFloat top = compact ? 20.0 : 38.0;
@@ -250,8 +355,12 @@
     self.requestingPermissions = YES;
     self.continueButton.enabled = NO;
 
+    if (self.showingLocationPage) {
+        [self requestLocation];
+        return;
+    }
     if (![AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)]) {
-        [self finishOnboarding];
+        [self advanceToLocation];
         return;
     }
 
@@ -267,7 +376,7 @@
     }
 
     if (cameraStatus == AVAuthorizationStatusAuthorized) {
-        [self requestMicrophoneAndFinish];
+        [self requestMicrophone];
         return;
     }
 
@@ -275,7 +384,7 @@
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (granted) {
-                [controller requestMicrophoneAndFinish];
+                [controller requestMicrophone];
             } else {
                 controller.requestingPermissions = NO;
                 controller.continueButton.enabled = YES;
@@ -288,25 +397,72 @@
     }];
 }
 
-- (void)requestMicrophoneAndFinish
+- (void)requestMicrophone
 {
     AVAuthorizationStatus microphoneStatus = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (microphoneStatus != AVAuthorizationStatusNotDetermined) {
-        [self finishOnboarding];
+        [self advanceToLocation];
         return;
     }
 
     __weak RLVOnboardingViewController *controller = self;
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
         (void)granted;
-        dispatch_async(dispatch_get_main_queue(), ^{ [controller finishOnboarding]; });
+        dispatch_async(dispatch_get_main_queue(), ^{ [controller advanceToLocation]; });
     }];
+}
+
+- (void)advanceToLocation
+{
+    if (![[self class] shouldOfferLocationAccess]) {
+        [self finishOnboarding];
+        return;
+    }
+    [UIView transitionWithView:self.view duration:0.25 options:UIViewAnimationOptionTransitionCrossDissolve
+        animations:^{
+            [self configureLocationPage];
+            [self.view layoutIfNeeded];
+        } completion:nil];
+}
+
+- (void)requestLocation
+{
+    if (![[self class] shouldOfferLocationAccess]) {
+        [self finishOnboarding];
+        return;
+    }
+    self.locationManager = [[CLLocationManager alloc] init];
+    self.locationManager.delegate = self;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 80000
+    if ([self.locationManager respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
+        [self.locationManager requestWhenInUseAuthorization];
+        return;
+    }
+#endif
+    // iOS 6 and 7 present the authorization dialog on the first update request.
+    [self.locationManager startUpdatingLocation];
+}
+
+- (void)locationManager:(CLLocationManager *)manager didChangeAuthorizationStatus:(CLAuthorizationStatus)status
+{
+    if (manager == self.locationManager && status != kCLAuthorizationStatusNotDetermined) {
+        [self finishOnboarding];
+    }
+}
+
+- (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error
+{
+    if (manager == self.locationManager && [error.domain isEqualToString:kCLErrorDomain] &&
+        error.code == kCLErrorDenied) [self finishOnboarding];
 }
 
 - (void)finishOnboarding
 {
-    self.requestingPermissions = NO;
-    self.continueButton.enabled = YES;
+    self.locationManager.delegate = nil;
+    [self.locationManager stopUpdatingLocation];
+    self.locationManager = nil;
+    self.continueButton.enabled = NO;
+    self.skipButton.enabled = NO;
     [self.delegate onboardingViewControllerDidFinish:self];
 }
 

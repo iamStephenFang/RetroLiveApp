@@ -98,7 +98,11 @@
 "onboarding.permission.ios7" = "سيطلب iOS الآن الوصول إلى الكاميرا والميكروفون.";
 "onboarding.continue.ios6" = "البدء";
 "onboarding.continue.ios7" = "البدء";
-"onboarding.continue.hint" = "يفتح الكاميرا بعد طلب الأذونات اللازمة للتصوير.";
+"onboarding.continue.hint" = "يتابع الإعداد ويطلب الأذونات اللازمة لالتقاط الصور.";
+"onboarding.location.title" = "تسجيل موقع التصوير";
+"onboarding.location.detail" = "يمكنك عرض مكان التقاط كل صورة على الخريطة. عند مشاركة الصورة أو استيرادها، ينتقل موقعها معها.";
+"onboarding.location.enable" = "تفعيل الموقع";
+"onboarding.location.skip" = "تخطي الآن";
 "onboarding.camera.denied.title" = "الوصول إلى الكاميرا متوقف";
 "onboarding.camera.denied.message" = "يحتاج RetroLive إلى الكاميرا لالتقاط الصور. فعّلها في الإعدادات > الخصوصية > الكاميرا، ثم عد إلى هنا.";
 "settings.title" = "الإعدادات";

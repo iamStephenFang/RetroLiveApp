@@ -98,7 +98,11 @@
 "onboarding.permission.ios7" = "iOS va maintenant demander l’accès à la caméra et au microphone.";
 "onboarding.continue.ios6" = "Commencer";
 "onboarding.continue.ios7" = "Commencer";
-"onboarding.continue.hint" = "Ouvre la caméra après avoir demandé les autorisations nécessaires à la prise de photos.";
+"onboarding.continue.hint" = "Poursuit la configuration et demande les autorisations nécessaires à la prise de photos.";
+"onboarding.location.title" = "Lieu de prise de vue";
+"onboarding.location.detail" = "Retrouvez sur la carte le lieu de chaque prise de vue. Le lieu accompagne la photo lorsque vous la partagez ou l’importez.";
+"onboarding.location.enable" = "Activer la localisation";
+"onboarding.location.skip" = "Ignorer pour le moment";
 "onboarding.camera.denied.title" = "Accès à la caméra désactivé";
 "onboarding.camera.denied.message" = "RetroLive a besoin de la caméra pour prendre des photos. Autorisez-la dans Réglages > Confidentialité > Appareil photo, puis revenez ici.";
 "settings.title" = "Réglages";
