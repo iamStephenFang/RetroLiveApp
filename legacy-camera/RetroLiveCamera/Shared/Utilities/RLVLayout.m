@@ -183,8 +183,8 @@ void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
           [NSString stringWithFormat:@"V:|[top(44)][preview][bottom(%.0f)]|", bottomHeight]]);
     RLVAddVisualConstraints(topChromeView,
         @{@"flash": flashButton, @"live": livePhotoButton, @"aspect": aspectRatioButton},
-        @[@"H:|-4-[flash(44)]", @"V:|[flash]|", @"H:[live(44)]", @"V:|[live]|",
-          @"H:[aspect(44)]-4-|", @"V:|[aspect]|"]);
+        @[@"H:[flash(44)]", @"V:|[flash]|", @"H:[live(44)]", @"V:|[live]|",
+          @"H:[aspect(44)]", @"V:|[aspect]|"]);
     RLVAlignViews(topChromeView, livePhotoButton, NSLayoutAttributeCenterX,
         topChromeView, NSLayoutAttributeCenterX);
     RLVAddVisualConstraints(bottomChromeView,
@@ -193,6 +193,12 @@ void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
           [NSString stringWithFormat:@"H:[switch(%.0f)]-14-|", sideControlSize],
           [NSString stringWithFormat:@"V:[thumbnail(%.0f)]", sideControlSize],
           [NSString stringWithFormat:@"V:[switch(%.0f)]", sideControlSize]]);
+    // Keep the opposite controls at the same distance from the screen edges
+    // when the portrait-locked camera is held in either landscape orientation.
+    RLVAlignViews(rootView, flashButton, NSLayoutAttributeCenterX,
+        thumbnailButton, NSLayoutAttributeCenterX);
+    RLVAlignViews(rootView, aspectRatioButton, NSLayoutAttributeCenterX,
+        cameraSwitchButton, NSLayoutAttributeCenterX);
     [bottomChromeView addConstraint:[NSLayoutConstraint constraintWithItem:shutterButton
         attribute:NSLayoutAttributeWidth relatedBy:NSLayoutRelationEqual toItem:nil
         attribute:NSLayoutAttributeNotAnAttribute multiplier:1.0 constant:shutterSize.width]];
