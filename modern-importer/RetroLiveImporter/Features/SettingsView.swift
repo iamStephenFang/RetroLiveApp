@@ -12,7 +12,7 @@ struct ImporterSettingsView: View {
                     LabeledContent {
                         cacheUsageValue(model.storageOverview)
                     } label: {
-                        settingLabel("storage.title", icon: "internaldrive")
+                        settingLabel("storage.title", icon: "internaldrive.fill")
                     }
                 }
                 NavigationLink {
@@ -32,7 +32,7 @@ struct ImporterSettingsView: View {
                     guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                     UIApplication.shared.open(url)
                 } label: {
-                    settingExternalRow("settings.open_system", icon: "gearshape")
+                    settingExternalRow("settings.open_system", icon: "gearshape.fill")
                 }
             }
 
@@ -40,10 +40,10 @@ struct ImporterSettingsView: View {
                 NavigationLink {
                     RetroLiveAboutView()
                 } label: {
-                    settingLabel("product.about", icon: "info.circle")
+                    settingLabel("product.about", icon: "info.circle.fill")
                 }
                 linkRow("settings.whats_new", icon: "clock.arrow.circlepath", url: URL(string: "https://github.com/iamStephenFang/RetroLive/releases")!)
-                linkRow("settings.privacy", icon: "hand.raised", url: RetroLiveHelpLinks.privacyPolicy)
+                linkRow("settings.privacy", icon: "hand.raised.fill", url: RetroLiveHelpLinks.privacyPolicy)
                 linkRow("settings.website", icon: "globe", url: RetroLiveHelpLinks.website)
             }
         }
@@ -86,13 +86,13 @@ private struct ImporterStorageSettingsView: View {
                 LabeledContent {
                     cacheUsageValue(model.storageOverview)
                 } label: {
-                    settingLabel("storage.cache", icon: "internaldrive")
+                    settingLabel("storage.cache", icon: "internaldrive.fill")
                 }
 
                 Button(role: .destructive) {
                     confirmsCacheCleanup = true
                 } label: {
-                    settingLabel("storage.cleanup.action", icon: "trash")
+                    settingLabel("storage.cleanup.action", icon: "trash.fill")
                 }
             }
         }
@@ -153,7 +153,7 @@ private struct ImporterDeviceSettingsView: View {
                     Button(role: .destructive) {
                         confirmsForgettingDevices = true
                     } label: {
-                        settingLabel("devices.forget_all.action", icon: "trash")
+                        settingLabel("devices.forget_all.action", icon: "trash.fill")
                     }
                 } footer: {
                     Text(L10n.text("devices.remembered.note"))
@@ -282,10 +282,10 @@ struct RetroLiveAboutView: View {
                 }
 
                 Link(destination: RetroLiveHelpLinks.cameraInstallation) {
-                    settingExternalRow("product.get_camera", icon: "arrow.down.circle")
+                    settingExternalRow("product.get_camera", icon: "arrow.down.circle.fill")
                 }
                 Link(destination: RetroLiveHelpLinks.usageGuide) {
-                    settingExternalRow("product.usage_guide", icon: "book")
+                    settingExternalRow("product.usage_guide", icon: "book.fill")
                 }
             } header: {
                 Text(L10n.text("product.help"))
@@ -362,7 +362,7 @@ private func settingsHeaderIcon(_ symbol: String) -> some View {
     Image(systemName: symbol)
         .font(.system(size: 54, weight: .regular))
         .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(Color(uiColor: .systemGray))
+        .foregroundStyle(RetroPalette.ink)
         .frame(height: 64, alignment: .leading)
 }
 
@@ -398,9 +398,8 @@ private func settingLabel(_ key: String, icon: String) -> some View {
 
 private func settingsIcon(_ symbol: String) -> some View {
     Image(systemName: symbol)
-        .font(.system(size: 14, weight: .medium))
+        .font(.system(size: 17, weight: .regular))
         .foregroundStyle(RetroPalette.ink)
         .frame(width: 24, height: 24)
-        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityHidden(true)
 }
