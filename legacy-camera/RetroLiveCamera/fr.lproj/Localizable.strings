@@ -64,6 +64,9 @@
 "transfer.note.off" = "Lancez le partage lorsque les deux appareils sont connectés au même réseau Wi-Fi. Arrêter le partage invalide la session actuelle.";
 "transfer.start" = "Démarrer le partage";
 "transfer.stop" = "Arrêter le partage";
+"transfer.qr.label" = "Code QR d’appairage";
+"transfer.qr.hint" = "Scannez ce code avec RetroLive Importer sur votre iPhone récent.";
+"transfer.qr.no_wifi" = "Connectez cet iPhone au Wi-Fi pour afficher le code QR d’appairage.";
 "capture.error.rear_camera" = "La caméra arrière est indisponible.";
 "capture.error.still_output" = "La sortie d’image fixe est indisponible.";
 "capture.error.still_connection" = "La connexion d’image fixe est indisponible.";

@@ -64,6 +64,9 @@
 "transfer.note.off" = "ابدأ المشاركة عندما يتصل الجهازان بشبكة Wi-Fi نفسها. يؤدي إيقاف المشاركة إلى إبطال الجلسة الحالية.";
 "transfer.start" = "بدء المشاركة";
 "transfer.stop" = "إيقاف المشاركة";
+"transfer.qr.label" = "رمز QR للاقتران";
+"transfer.qr.hint" = "امسح هذا الرمز باستخدام RetroLive Importer على الـ iPhone الحديث.";
+"transfer.qr.no_wifi" = "وصّل هذا الـ iPhone بشبكة Wi-Fi لإظهار رمز QR للاقتران.";
 "capture.error.rear_camera" = "الكاميرا الخلفية غير متاحة.";
 "capture.error.still_output" = "مخرج الصور الثابتة غير متاح.";
 "capture.error.still_connection" = "اتصال الصور الثابتة غير متاح.";

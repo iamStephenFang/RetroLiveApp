@@ -7,6 +7,10 @@ struct RememberedDeviceRecord: Codable, Equatable, Sendable {
     let deviceName: String
     var session: PairingSession?
     let lastConnectedAt: Date
+    /// Last known IPv4 endpoint, stored for scanned or remembered cameras so a later visit can
+    /// reconnect without waiting for Bonjour discovery. Nil for records saved before QR pairing.
+    var host: String? = nil
+    var port: Int? = nil
 }
 
 struct RememberedDeviceSummary: Identifiable, Equatable, Sendable {

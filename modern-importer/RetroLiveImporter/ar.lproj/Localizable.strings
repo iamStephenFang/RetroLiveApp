@@ -193,3 +193,17 @@
 "connection.step.camera" = "افتح RetroLive Camera أو RetroLive Classic على iPhone القديم.";
 "connection.step.share" = "افتح المكتبة واضغط على «نقل» ثم «بدء المشاركة»، وأبقِ الشاشة مفتوحة.";
 "connection.step.pair" = "حدد الكاميرا في علامة تبويب «الأجهزة» في Importer، وأدخل الرمز المكوّن من ستة أرقام، ثم عاين الصور واستوردها.";
+"pairing.scan.action" = "مسح رمز الاقتران";
+"pairing.scan.title" = "مسح رمز الاقتران";
+"pairing.scan.instruction" = "وجّه iPhone نحو رمز QR للاقتران المعروض على iPhone القديم.";
+"pairing.scan.invalid" = "هذا ليس رمز اقتران RetroLive";
+"pairing.scan.confirm.title" = "هل تريد الاتصال بهذه الكاميرا؟";
+"pairing.scan.confirm.code" = "رمز الاقتران";
+"pairing.scan.confirm.action" = "اتصال";
+"pairing.scan.scan_again" = "إعادة المسح";
+"pairing.scan.checking" = "جارٍ التحقق من الكاميرا…";
+"pairing.scan.unknown_camera" = "كاميرا RetroLive";
+"pairing.scan.camera_denied" = "إذن الكاميرا متوقف. اسمح بالوصول إلى الكاميرا من الإعدادات لمسح رمز الاقتران.";
+"pairing.scan.unavailable" = "المسح غير متاح على هذا iPhone.";
+"pairing.scan.unreachable" = "تعذّر الوصول إلى الكاميرا. تأكد من اتصال كلا الـ iPhoneين بشبكة Wi-Fi نفسها ومن أن iPhone القديم لا يزال يعرض رمز الاقتران.";
+"pairing.scan.not_camera" = "هذا الرمز لا ينتمي إلى كاميرا RetroLive يمكن الوصول إليها.";

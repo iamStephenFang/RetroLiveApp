@@ -2,3 +2,4 @@
 "NSLocalNetworkUsageDescription" = "يكتشف RetroLive الكاميرا المقترنة وينزّل عناصرها عبر الشبكة المحلية.";
 "NSPhotoLibraryAddUsageDescription" = "يضيف RetroLive الصور وصور Live Photo التي تم التحقق منها إلى مكتبة الصور.";
 "NSPhotoLibraryUsageDescription" = "يعرض RetroLive الصور وصور Live Photo التي سبق استيرادها بواسطة هذا التطبيق.";
+"NSCameraUsageDescription" = "يستخدم RetroLive الكاميرا لمسح رمز QR للاقتران المعروض على iPhone القديم للاتصال بالكاميرا.";

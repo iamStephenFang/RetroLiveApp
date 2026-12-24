@@ -64,6 +64,9 @@
 "transfer.note.off" = "Start sharing when both devices are on the same Wi-Fi network. Stopping sharing invalidates the current session.";
 "transfer.start" = "Start Sharing";
 "transfer.stop" = "Stop Sharing";
+"transfer.qr.label" = "Pairing QR code";
+"transfer.qr.hint" = "Scan this code with RetroLive Importer on your modern iPhone.";
+"transfer.qr.no_wifi" = "Connect this iPhone to Wi-Fi to show the pairing QR code.";
 "capture.error.rear_camera" = "Rear camera is unavailable.";
 "capture.error.still_output" = "Still image output is unavailable.";
 "capture.error.still_connection" = "Still image connection is unavailable.";

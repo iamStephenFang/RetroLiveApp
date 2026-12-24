@@ -2,6 +2,7 @@
 #import "RLVAssetStore.h"
 #import "RLVDeviceCapabilities.h"
 #import "RLVHTTPResponse.h"
+#import "RLVQRCodePayload.h"
 #import "RLVTransferRouter.h"
 #import <UIKit/UIKit.h>
 #import <arpa/inet.h>
@@ -49,6 +50,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 @property (nonatomic, copy, readwrite) NSString *pairingCode;
 @property (nonatomic, copy, readwrite) NSString *localAddress;
 @property (nonatomic, copy, readwrite) NSString *pairedClientName;
+@property (nonatomic, copy, readwrite) NSString *deviceName;
 @property (nonatomic, strong) NSNetService *netService;
 @property (nonatomic, strong) RLVTransferRouter *router;
 @end
@@ -104,6 +106,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
     self.pairingCode = [NSString stringWithFormat:@"%06u", arc4random_uniform(1000000)];
     self.localAddress = [self currentWiFiAddress] ?: @"0.0.0.0";
     NSDictionary *deviceInfo = [self deviceInfo];
+    self.deviceName = [deviceInfo objectForKey:@"deviceName"];
     self.router = [[RLVTransferRouter alloc] initWithAssetStore:[RLVAssetStore sharedStore]
                                                     deviceInfo:deviceInfo
                                                    pairingCode:self.pairingCode];
@@ -142,9 +145,21 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
     self.pairingCode = nil;
     self.localAddress = nil;
     self.pairedClientName = nil;
+    self.deviceName = nil;
     self.port = 0;
     self.running = NO;
     [[NSNotificationCenter defaultCenter] postNotificationName:RLVTransferServiceDidChangeNotification object:self];
+}
+
+- (NSString *)pairingPayloadString
+{
+    if (!self.running || [self.pairingCode length] == 0 || [self.localAddress length] == 0 || self.port == 0) return nil;
+    NSString *name = [self.deviceName length] > 0 ? self.deviceName : @"RetroLive Camera";
+    RLVQRPairingPayload *payload = [RLVQRPairingPayload payloadWithIPv4Address:self.localAddress
+                                                                         port:self.port
+                                                                         code:self.pairingCode
+                                                                         name:name];
+    return [payload stringValue];
 }
 
 - (void)routerDidPair:(NSNotification *)notification
@@ -381,6 +396,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 @synthesize pairingCode = _pairingCode;
 @synthesize localAddress = _localAddress;
 @synthesize pairedClientName = _pairedClientName;
+@synthesize deviceName = _deviceName;
 @synthesize netService = _netService;
 @synthesize router = _router;
 

@@ -67,6 +67,7 @@ struct ContentView: View {
     @State private var selectedTab: ImporterTab = .devices
     @State private var previewAsset: CameraAssetSummary?
     @State private var showsDeviceConnectionGuide = false
+    @State private var showsPairingScanner = false
 
     private let assetGridColumns = [
         GridItem(.adaptive(minimum: 104), spacing: 8)
@@ -311,6 +312,9 @@ struct ContentView: View {
                             }
                             deviceRow(camera)
                         }
+
+                        scanPairingButton
+                            .padding(.top, 12)
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -322,6 +326,9 @@ struct ContentView: View {
         .navigationTitle(L10n.text("tab.devices"))
         .sheet(isPresented: $showsDeviceConnectionGuide) {
             deviceConnectionGuide
+        }
+        .sheet(isPresented: $showsPairingScanner) {
+            PairingScannerSheet(model: model)
         }
     }
 
@@ -340,10 +347,24 @@ struct ContentView: View {
                 .buttonStyle(ImporterPrimaryButtonStyle())
                 .frame(maxWidth: 260)
 
+                scanPairingButton
+                    .frame(maxWidth: 260)
+
                 cameraInstallationLink
             }
         }
         .frame(maxWidth: 380)
+    }
+
+    private var scanPairingButton: some View {
+        Button {
+            showsPairingScanner = true
+        } label: {
+            Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
     private var deviceConnectionGuide: some View {
@@ -518,6 +539,7 @@ struct ContentView: View {
                                     model.retryPairing()
                                 }
                                 .font(.subheadline.bold())
+                                .disabled(model.isPairingRetryDisabled)
                             }
                         }
                     }

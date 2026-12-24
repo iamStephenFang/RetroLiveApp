@@ -194,3 +194,17 @@
 "connection.step.camera" = "在舊 iPhone 開啟 RetroLive Camera 或 RetroLive Classic。";
 "connection.step.share" = "進入圖庫，開啟「傳輸」，點一下「開始共享」並保持頁面開啟。";
 "connection.step.pair" = "在 Importer 的裝置頁面選擇相機，輸入六位配對碼，預覽並匯入相片。";
+"pairing.scan.action" = "掃描配對碼";
+"pairing.scan.title" = "掃描配對碼";
+"pairing.scan.instruction" = "將 iPhone 對準舊 iPhone 上顯示的配對 QR 碼。";
+"pairing.scan.invalid" = "這不是 RetroLive 配對碼";
+"pairing.scan.confirm.title" = "要連接這部相機嗎？";
+"pairing.scan.confirm.code" = "配對碼";
+"pairing.scan.confirm.action" = "連接";
+"pairing.scan.scan_again" = "重新掃描";
+"pairing.scan.checking" = "正在檢查相機…";
+"pairing.scan.unknown_camera" = "RetroLive 相機";
+"pairing.scan.camera_denied" = "相機權限已關閉。請在「設定」中允許取用相機以掃描配對碼。";
+"pairing.scan.unavailable" = "此 iPhone 無法使用掃描功能。";
+"pairing.scan.unreachable" = "無法連接相機。請確認兩部 iPhone 連接同一個 Wi-Fi，且舊 iPhone 仍顯示配對碼。";
+"pairing.scan.not_camera" = "此 QR 碼不屬於可連接的 RetroLive 相機。";

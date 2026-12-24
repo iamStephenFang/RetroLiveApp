@@ -193,3 +193,17 @@
 "connection.step.camera" = "古いiPhoneでRetroLive CameraまたはRetroLive Classicを開きます。";
 "connection.step.share" = "ライブラリを開き、「転送」をタップしてから「共有を開始」を選び、その画面を開いたままにします。";
 "connection.step.pair" = "Importerの「デバイス」タブでカメラを選択し、6桁のコードを入力して写真をプレビューし、読み込みます。";
+"pairing.scan.action" = "ペアリングコードをスキャン";
+"pairing.scan.title" = "ペアリングコードをスキャン";
+"pairing.scan.instruction" = "古いiPhoneに表示されたペアリング用QRコードにiPhoneを向けてください。";
+"pairing.scan.invalid" = "RetroLiveのペアリングコードではありません";
+"pairing.scan.confirm.title" = "このカメラに接続しますか？";
+"pairing.scan.confirm.code" = "ペアリングコード";
+"pairing.scan.confirm.action" = "接続";
+"pairing.scan.scan_again" = "再スキャン";
+"pairing.scan.checking" = "カメラを確認中…";
+"pairing.scan.unknown_camera" = "RetroLiveカメラ";
+"pairing.scan.camera_denied" = "カメラへのアクセスがオフになっています。設定でカメラへのアクセスを許可して、ペアリングコードをスキャンしてください。";
+"pairing.scan.unavailable" = "このiPhoneではスキャンを利用できません。";
+"pairing.scan.unreachable" = "カメラに接続できません。両方のiPhoneが同じWi-Fiに接続され、古いiPhoneにペアリングコードが表示されたままであることを確認してください。";
+"pairing.scan.not_camera" = "このコードは、接続できるRetroLiveカメラのものではありません。";

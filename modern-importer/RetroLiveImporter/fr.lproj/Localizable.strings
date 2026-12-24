@@ -193,3 +193,17 @@
 "connection.step.camera" = "Ouvrez RetroLive Camera ou RetroLive Classic sur votre ancien iPhone.";
 "connection.step.share" = "Ouvrez la photothèque, touchez Transfert, puis Démarrer le partage et gardez cet écran ouvert.";
 "connection.step.pair" = "Sélectionnez la caméra dans l’onglet Appareils d’Importer, saisissez le code à six chiffres, puis prévisualisez et importez les photos.";
+"pairing.scan.action" = "Scanner le code de jumelage";
+"pairing.scan.title" = "Scanner le code de jumelage";
+"pairing.scan.instruction" = "Pointez votre iPhone vers le QR code de jumelage affiché sur l’ancien iPhone.";
+"pairing.scan.invalid" = "Ce n’est pas un code de jumelage RetroLive";
+"pairing.scan.confirm.title" = "Se connecter à cette caméra ?";
+"pairing.scan.confirm.code" = "Code de jumelage";
+"pairing.scan.confirm.action" = "Se connecter";
+"pairing.scan.scan_again" = "Scanner à nouveau";
+"pairing.scan.checking" = "Vérification de la caméra…";
+"pairing.scan.unknown_camera" = "Caméra RetroLive";
+"pairing.scan.camera_denied" = "L’accès à la caméra est désactivé. Autorisez l’accès à la caméra dans Réglages pour scanner un code de jumelage.";
+"pairing.scan.unavailable" = "Le scan n’est pas disponible sur cet iPhone.";
+"pairing.scan.unreachable" = "Impossible de joindre la caméra. Vérifiez que les deux iPhone sont sur le même Wi-Fi et que l’ancien iPhone affiche toujours le code de jumelage.";
+"pairing.scan.not_camera" = "Ce code ne correspond pas à une caméra RetroLive accessible.";

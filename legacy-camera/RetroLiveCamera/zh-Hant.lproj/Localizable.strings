@@ -64,6 +64,9 @@
 "transfer.note.off" = "兩部裝置連接至同一 Wi-Fi 後即可開始共享。停止共享會使目前的工作階段失效。";
 "transfer.start" = "開始共享";
 "transfer.stop" = "停止共享";
+"transfer.qr.label" = "配對 QR 碼";
+"transfer.qr.hint" = "請在新款 iPhone 上使用 RetroLive Importer 掃描此 QR 碼。";
+"transfer.qr.no_wifi" = "請將此 iPhone 連接至 Wi-Fi 以顯示配對 QR 碼。";
 "capture.error.rear_camera" = "後置相機無法使用。";
 "capture.error.still_output" = "相片輸出無法使用。";
 "capture.error.still_connection" = "相片連線無法使用。";

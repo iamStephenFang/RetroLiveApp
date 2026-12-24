@@ -214,6 +214,18 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
 /tmp/retrolive-transfer-router
 ```
 
+Build and run the QR payload and encoder check:
+
+```sh
+clang -fobjc-arc -framework Foundation \
+  -I legacy-camera/RetroLiveCamera/Shared/Transfer \
+  tools/test-qr-encoder/main.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVQRCodeEncoder.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVQRCodePayload.m \
+  -o /tmp/retrolive-qr-encoder
+/tmp/retrolive-qr-encoder
+```
+
 Run the modern test bundle with Xcode's **Product > Test**, or from the command line with an installed simulator:
 
 ```sh

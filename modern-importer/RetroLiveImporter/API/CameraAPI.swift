@@ -5,6 +5,17 @@ struct DiscoveredCamera: Identifiable, Hashable, Sendable {
     let name: String
     let host: String
     let port: Int
+    let rememberedServiceName: String?
+
+    init(id: String, name: String, host: String, port: Int, rememberedServiceName: String? = nil) {
+        self.id = id
+        self.name = name
+        self.host = host
+        self.port = port
+        self.rememberedServiceName = rememberedServiceName
+    }
+
+    var rememberedKey: String { rememberedServiceName ?? name }
 
     var hostDescription: String {
         host.hasSuffix(".") ? String(host.dropLast()) : host
@@ -46,6 +57,16 @@ struct CameraDeviceInfo: Codable, Equatable, Sendable {
     let appVersion: String
     let assetCount: Int
     let capabilities: Capabilities
+}
+
+struct CameraHealth: Codable, Equatable, Sendable {
+    let status: String
+    let serverTime: String
+    let freeDiskBytes: Int
+
+    var isRetroLiveCamera: Bool {
+        status == "ok" && freeDiskBytes >= 0 && RetroLiveISO8601.date(from: serverTime) != nil
+    }
 }
 
 struct CameraAssetSummary: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -135,6 +156,19 @@ actor CameraAPIClient {
     init(baseURL: URL, session: URLSession = .shared) {
         self.baseURL = baseURL
         self.session = session
+    }
+
+    func health() async throws -> CameraHealth {
+        var request = URLRequest(url: endpoint("health"))
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let health = try? JSONDecoder().decode(CameraHealth.self, from: data),
+              health.isRetroLiveCamera else {
+            throw CameraAPIError.invalidPayload("health")
+        }
+        return health
     }
 
     @discardableResult

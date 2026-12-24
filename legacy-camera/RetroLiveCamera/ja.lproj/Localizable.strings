@@ -64,6 +64,9 @@
 "transfer.note.off" = "両方のデバイスを同じWi-Fiに接続してから共有を開始してください。共有を停止すると現在のセッションは無効になります。";
 "transfer.start" = "共有を開始";
 "transfer.stop" = "共有を停止";
+"transfer.qr.label" = "ペアリング用 QR コード";
+"transfer.qr.hint" = "新しい iPhone の RetroLive Importer でこのコードをスキャンしてください。";
+"transfer.qr.no_wifi" = "ペアリング用 QR コードを表示するには、この iPhone を Wi-Fi に接続してください。";
 "capture.error.rear_camera" = "背面カメラを利用できません。";
 "capture.error.still_output" = "静止画出力を利用できません。";
 "capture.error.still_connection" = "静止画接続を利用できません。";
