@@ -169,7 +169,7 @@ static UIColor *RLVOnboardingInkColor(void)
     [self.continueButton setTitle:NSLocalizedString(@"onboarding.location.enable", nil) forState:UIControlStateNormal];
 
     self.skipButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.skipButton.titleLabel.font = [UIFont systemFontOfSize:16.0];
+    self.skipButton.titleLabel.font = [UIFont systemFontOfSize:RLVUsesFlatInterfaceStyle() ? 13.0 : 14.0];
     [self.skipButton setTitleColor:RLVUsesFlatInterfaceStyle()
         ? RLVOnboardingInkColor() : [UIColor whiteColor]
         forState:UIControlStateNormal];
