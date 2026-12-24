@@ -37,6 +37,8 @@ tears it down before preparing the newly settled asset.
    insufficient drag returns to the current page.
 3. At the first and last asset, dragging may show the normal short scroll-view
    resistance but must not settle on an empty page or change the selection.
+   The missing side is not part of the scroll view's content width, so the
+   resistance comes from the scroll view's own edge bounce.
 4. Rapid swipes cannot skip assets, display a stale image, or attach playback to
    the wrong asset.
 5. A single asset disables paging while all fixed controls remain usable.

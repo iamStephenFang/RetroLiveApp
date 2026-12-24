@@ -278,6 +278,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, assign, getter=isFullScreenPreview) BOOL fullScreenPreview;
 @property (nonatomic, assign) BOOL metadataVisible;
 @property (nonatomic, assign) BOOL livePressActive;
+- (BOOL)hasPreviousAsset;
+- (BOOL)hasNextAsset;
+- (void)updatePagingGeometry;
 - (void)settlePagingScrollView;
 - (void)displaySelectedAsset;
 - (void)reloadPagingImages;
@@ -462,15 +465,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         CGRectGetWidth(bounds), infoHeight);
     bounds.size.height -= infoHeight;
     self.pagingScrollView.frame = bounds;
-    CGFloat width = CGRectGetWidth(bounds);
-    CGFloat height = CGRectGetHeight(bounds);
-    self.pagingScrollView.contentSize = CGSizeMake(width * 3.0, height);
-    self.previousPage.frame = CGRectMake(0.0, 0.0, width, height);
-    self.currentPage.frame = CGRectMake(width, 0.0, width, height);
-    self.nextPage.frame = CGRectMake(width * 2.0, 0.0, width, height);
-    if (!self.pagingScrollView.dragging && !self.pagingScrollView.decelerating) {
-        self.pagingScrollView.contentOffset = CGPointMake(width, 0.0);
-    }
+    [self updatePagingGeometry];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.playerLayer.frame = self.currentPage.imageView.bounds;
@@ -581,21 +576,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self pausePlaybackForInteraction];
 }
 
-- (void)scrollViewWillEndDragging:(UIScrollView *)scrollView
-                     withVelocity:(CGPoint)velocity
-              targetContentOffset:(inout CGPoint *)targetContentOffset
-{
-    (void)velocity;
-    if (scrollView != self.pagingScrollView || !targetContentOffset) return;
-    CGFloat width = CGRectGetWidth(scrollView.bounds);
-    if (width <= 0.0) return;
-    if ((targetContentOffset->x < width && self.selectedIndex == 0) ||
-        (targetContentOffset->x > width && (self.selectedIndex == NSNotFound ||
-            self.selectedIndex + 1 >= [self.assets count]))) {
-        targetContentOffset->x = width;
-    }
-}
-
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView
 {
     if (scrollView == self.pagingScrollView) [self settlePagingScrollView];
@@ -606,21 +586,52 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (scrollView == self.pagingScrollView && !decelerate) [self settlePagingScrollView];
 }
 
+- (BOOL)hasPreviousAsset
+{
+    return self.selectedIndex != NSNotFound && self.selectedIndex > 0;
+}
+
+- (BOOL)hasNextAsset
+{
+    return self.selectedIndex != NSNotFound && self.selectedIndex + 1 < [self.assets count];
+}
+
+- (void)updatePagingGeometry
+{
+    // Only existing neighbors occupy content width. At the first and last
+    // asset the missing side sits outside the scrollable range, so an edge
+    // drag gets native scroll-view resistance instead of an empty page.
+    CGFloat width = CGRectGetWidth(self.pagingScrollView.bounds);
+    CGFloat height = CGRectGetHeight(self.pagingScrollView.bounds);
+    if (width <= 0.0) return;
+    BOOL hasPrevious = [self hasPreviousAsset];
+    BOOL hasNext = [self hasNextAsset];
+    NSUInteger pageCount = 1 + (hasPrevious ? 1 : 0) + (hasNext ? 1 : 0);
+    self.pagingScrollView.contentSize = CGSizeMake(width * pageCount, height);
+    CGFloat currentX = hasPrevious ? width : 0.0;
+    self.previousPage.frame = CGRectMake(0.0, 0.0, width, height);
+    self.currentPage.frame = CGRectMake(currentX, 0.0, width, height);
+    self.nextPage.frame = CGRectMake(currentX + width, 0.0, width, height);
+    if (!self.pagingScrollView.dragging && !self.pagingScrollView.decelerating) {
+        self.pagingScrollView.contentOffset = CGPointMake(currentX, 0.0);
+    }
+}
+
 - (void)settlePagingScrollView
 {
     CGFloat width = CGRectGetWidth(self.pagingScrollView.bounds);
     if (width <= 0.0) return;
     NSInteger page = (NSInteger)floor((self.pagingScrollView.contentOffset.x + width * 0.5) / width);
-    NSInteger direction = page - 1;
-    BOOL canMoveBackward = direction < 0 && self.selectedIndex != NSNotFound && self.selectedIndex > 0;
-    BOOL canMoveForward = direction > 0 && self.selectedIndex != NSNotFound &&
-        self.selectedIndex + 1 < [self.assets count];
+    NSInteger settledPage = [self hasPreviousAsset] ? 1 : 0;
+    NSInteger direction = page - settledPage;
+    BOOL canMoveBackward = direction < 0 && [self hasPreviousAsset];
+    BOOL canMoveForward = direction > 0 && [self hasNextAsset];
     if (canMoveBackward || canMoveForward) {
         self.selectedIndex = (NSUInteger)((NSInteger)self.selectedIndex + direction);
         [self displaySelectedAsset];
         return;
     }
-    self.pagingScrollView.contentOffset = CGPointMake(width, 0.0);
+    self.pagingScrollView.contentOffset = CGPointMake(CGRectGetMinX(self.currentPage.frame), 0.0);
     if ([self.asset hasMotion] && !self.player) [self preparePlayer];
     [self resumePlaybackAfterInteractionIfNeeded];
     if (!self.playbackRequested) [self startAutomaticPlaybackIfNeeded];
@@ -826,9 +837,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     self.imageLoadGeneration++;
     [self.imageQueue cancelAllOperations];
+    [self updatePagingGeometry];
     [self configurePage:self.currentPage forAsset:[self assetAtIndexOffset:0] loadsDetail:YES];
-    CGFloat width = CGRectGetWidth(self.pagingScrollView.bounds);
-    if (width > 0.0) self.pagingScrollView.contentOffset = CGPointMake(width, 0.0);
     [self configurePage:self.previousPage forAsset:[self assetAtIndexOffset:-1] loadsDetail:NO];
     [self configurePage:self.nextPage forAsset:[self assetAtIndexOffset:1] loadsDetail:NO];
     self.pagingScrollView.scrollEnabled = [self.assets count] > 1;
