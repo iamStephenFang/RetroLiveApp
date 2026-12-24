@@ -1,4 +1,4 @@
-"CFBundleDisplayName" = "RetroLive Cámara";
+"CFBundleDisplayName" = "RetroLive";
 "NSCameraUsageDescription" = "RetroLive usa la cámara para capturar fotos y guardarlas en este dispositivo.";
 "NSLocalNetworkUsageDescription" = "RetroLive comparte las fotos y vídeos capturados con tu dispositivo enlazado a través de la red local.";
 "NSMicrophoneUsageDescription" = "RetroLive usa el micrófono para añadir sonido a las fotos con movimiento.";
