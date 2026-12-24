@@ -6,9 +6,9 @@
 #import "RLVLiveCaptureIndicatorView.h"
 #import "RLVLayout.h"
 #import "RLVShutterButton.h"
+#import "RLVThumbnailLoader.h"
 #import "RLVZoomIndicatorView.h"
 #import "RLVZoomMath.h"
-#import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
@@ -26,7 +26,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 @end
 
-@interface RLVBaseCameraViewController () <UIAlertViewDelegate, UIGestureRecognizerDelegate>
+@interface RLVBaseCameraViewController () <UIAlertViewDelegate, UIGestureRecognizerDelegate, RLVThumbnailLoaderDelegate>
 @property (nonatomic, strong) RLVCaptureController *captureController;
 @property (nonatomic, assign, readwrite, getter=isLibraryOpening) BOOL libraryOpening;
 @property (nonatomic, assign) NSUInteger libraryRequestGeneration;
@@ -38,11 +38,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) RLVZoomIndicatorView *zoomIndicatorView;
 @property (nonatomic, assign, getter=isViewVisible) BOOL viewVisible;
 @property (nonatomic, assign) NSUInteger focusRequestGeneration;
-@property (nonatomic, copy) NSString *thumbnailRequestAssetId;
-@property (nonatomic, assign) NSUInteger thumbnailRequestGeneration;
 @property (nonatomic, copy) NSString *activeAspectRatio;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
-@property (nonatomic, assign, getter=isLoadingThumbnail) BOOL loadingThumbnail;
+@property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
 @property (nonatomic, strong) UIView *thumbnailBusyOverlay;
 @property (nonatomic, strong) UIActivityIndicatorView *thumbnailActivityIndicator;
 @property (nonatomic, strong) UIAlertView *errorAlertView;
@@ -67,7 +65,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)showZoomIndicator;
 - (void)hideZoomIndicator;
 - (void)updateThumbnail;
-- (void)loadThumbnailForAsset:(RLVAsset *)asset generation:(NSUInteger)generation retry:(BOOL)retry;
 @end
 
 @implementation RLVBaseCameraViewController
@@ -80,6 +77,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.captureController.delegate = self;
     self.orientationCoordinator = [[RLVCameraOrientationCoordinator alloc] init];
     self.orientationCoordinator.delegate = self;
+    self.thumbnailLoader = [[RLVThumbnailLoader alloc] init];
+    self.thumbnailLoader.delegate = self;
     NSString *savedAspectRatio = [[NSUserDefaults standardUserDefaults] stringForKey:RLVAspectRatioDefaultsKey];
     if (![@[@"4:3", @"1:1", @"16:9"] containsObject:savedAspectRatio]) savedAspectRatio = @"4:3";
     self.activeAspectRatio = savedAspectRatio;
@@ -302,7 +301,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)updateCameraControls
 {
     BOOL available = [self isCameraInteractionAvailable];
-    BOOL thumbnailBusy = self.isSavingAsset || self.isLoadingThumbnail || self.isLibraryOpening;
+    BOOL thumbnailBusy = self.isSavingAsset || self.thumbnailLoader.isLoading || self.isLibraryOpening;
     self.shutterButton.enabled = available;
     self.thumbnailButton.enabled = [self isLibraryInteractionAvailable];
     self.thumbnailBusyOverlay.hidden = !thumbnailBusy;
@@ -311,7 +310,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     else [self.thumbnailActivityIndicator stopAnimating];
     self.thumbnailButton.accessibilityValue = self.isSavingAsset
         ? NSLocalizedString(@"camera.saving", nil)
-        : ((self.isLoadingThumbnail || self.isLibraryOpening) ? NSLocalizedString(@"camera.thumbnail.loading", nil) : nil);
+        : ((self.thumbnailLoader.isLoading || self.isLibraryOpening) ? NSLocalizedString(@"camera.thumbnail.loading", nil) : nil);
     self.livePhotoButton.enabled = available;
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
@@ -773,71 +772,23 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 - (void)updateThumbnail
 {
-    NSUInteger generation = ++self.thumbnailRequestGeneration;
-    self.loadingThumbnail = YES;
+    [self.thumbnailLoader reloadThumbnail];
     [self updateCameraControls];
-    __weak RLVBaseCameraViewController *controller = self;
-    [[RLVAssetStore sharedStore] loadAssetsWithCompletion:^(NSArray *assets, NSError *error) {
-        (void)error;
-        if (!controller || generation != controller.thumbnailRequestGeneration) return;
-        RLVAsset *asset = [assets count] > 0 ? [assets objectAtIndex:0] : nil;
-        controller.thumbnailRequestAssetId = asset.assetId;
-        if (!asset) {
-            controller.loadingThumbnail = NO;
-            [controller.thumbnailButton setImage:nil forState:UIControlStateNormal];
-            [controller updateCameraControls];
-            return;
-        }
-        [controller updateCameraControls];
-        [controller loadThumbnailForAsset:asset generation:generation retry:NO];
-    }];
 }
 
-- (void)loadThumbnailForAsset:(RLVAsset *)asset generation:(NSUInteger)generation retry:(BOOL)retry
+- (void)thumbnailLoader:(RLVThumbnailLoader *)loader
+    didFinishWithResult:(RLVThumbnailResult)result
+                  image:(CGImageRef)image
 {
-    NSString *assetId = [asset.assetId copy];
-    NSURL *thumbnailURL = asset.thumbnailURL;
-    NSURL *photoURL = asset.photoURL;
-    __weak RLVBaseCameraViewController *controller = self;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        UIImage *image = thumbnailURL ? [controller thumbnailAtURL:thumbnailURL maximumSize:120.0] : nil;
-        if (!image) image = [controller thumbnailAtURL:photoURL maximumSize:120.0];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!controller || generation != controller.thumbnailRequestGeneration ||
-                ![controller.thumbnailRequestAssetId isEqualToString:assetId]) return;
-            if (!image && !retry) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{
-                    if (generation == controller.thumbnailRequestGeneration) {
-                        [controller loadThumbnailForAsset:asset generation:generation retry:YES];
-                    }
-                });
-                return;
-            }
-            if (image) {
-                [controller.thumbnailButton setImage:image forState:UIControlStateNormal];
-                controller.thumbnailButton.imageView.contentMode = UIViewContentModeScaleAspectFill;
-                controller.thumbnailButton.clipsToBounds = YES;
-            }
-            controller.loadingThumbnail = NO;
-            [controller updateCameraControls];
-        });
-    });
-}
-
-- (UIImage *)thumbnailAtURL:(NSURL *)url maximumSize:(CGFloat)size
-{
-    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-    if (!source) return nil;
-    NSDictionary *options = [NSDictionary dictionaryWithObjectsAndKeys:
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailFromImageAlways,
-        [NSNumber numberWithFloat:size], (id)kCGImageSourceThumbnailMaxPixelSize,
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailWithTransform, nil];
-    CGImageRef imageRef = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
-    UIImage *image = imageRef ? [UIImage imageWithCGImage:imageRef] : nil;
-    if (imageRef) CGImageRelease(imageRef);
-    CFRelease(source);
-    return image;
+    (void)loader;
+    if (result == RLVThumbnailResultImage && image) {
+        [self.thumbnailButton setImage:[UIImage imageWithCGImage:image] forState:UIControlStateNormal];
+        self.thumbnailButton.imageView.contentMode = UIViewContentModeScaleAspectFill;
+        self.thumbnailButton.clipsToBounds = YES;
+    } else if (result == RLVThumbnailResultNoAsset) {
+        [self.thumbnailButton setImage:nil forState:UIControlStateNormal];
+    }
+    [self updateCameraControls];
 }
 
 - (void)showError:(NSError *)error
@@ -883,8 +834,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize shutterOverlay = _shutterOverlay;
 @synthesize liveCaptureIndicator = _liveCaptureIndicator;
 @synthesize viewVisible = _viewVisible;
-@synthesize thumbnailRequestAssetId = _thumbnailRequestAssetId;
-@synthesize thumbnailRequestGeneration = _thumbnailRequestGeneration;
+@synthesize thumbnailLoader = _thumbnailLoader;
 @synthesize activeAspectRatio = _activeAspectRatio;
 @synthesize savingAsset = _savingAsset;
 @synthesize focusTapGestureRecognizer = _focusTapGestureRecognizer;
