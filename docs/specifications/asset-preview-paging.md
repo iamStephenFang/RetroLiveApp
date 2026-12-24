@@ -157,7 +157,8 @@ tears it down before preparing the newly settled asset.
 - Show the shutter date, camera model when known, JPEG dimensions and file size,
   and available EXIF lens and exposure properties. Omit unavailable fields and
   empty sections. Update the panel when paging settles on another asset.
-- The caption row opens an editor. Store the caption locally in an atomic
+- The caption row always comes last, below the map when present. Selecting it
+  opens an editor. Store the caption locally in an atomic
   `caption.txt` sidecar inside the committed asset directory. Clearing the
   caption returns the row to its add state. The original JPEG, MOV, and
   Manifest remain immutable, and the caption is removed with its asset.
