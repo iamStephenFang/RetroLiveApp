@@ -95,6 +95,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 - (void)drainPendingZoomUpdates;
 - (void)configureAudioFallbackOnSessionQueue;
 - (void)stopAudioFallbackOnSessionQueue;
+- (BOOL)usesSoftwareZoomForCurrentDevice;
 - (void)stopRollingRecording;
 - (void)finishRollingRecordingAtURL:(NSURL *)outputFileURL error:(NSError *)error;
 @end
@@ -109,6 +110,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         _cameraPosition = AVCaptureDevicePositionBack;
         _flashMode = AVCaptureFlashModeAuto;
         _zoomFactor = 1.0;
+        _previewVisibleFrame = CGRectZero;
         _requestedZoomFactor = 1.0;
         _maximumZoomFactor = 1.0;
         _motionCaptureEnabled = YES;
@@ -558,6 +560,9 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         if ([connection isVideoMirroringSupported]) {
             connection.videoMirrored = event.isMirrored;
         }
+        if ([self usesSoftwareZoomForCurrentDevice]) {
+            connection.videoScaleAndCropFactor = MIN(self.zoomFactor, connection.videoMaxScaleAndCropFactor);
+        }
         [self.stillImageOutput captureStillImageAsynchronouslyFromConnection:connection
                                                            completionHandler:^(CMSampleBufferRef buffer, NSError *error) {
             if (buffer && location) {
@@ -670,6 +675,11 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         self.cameraSwitchPending = NO;
 }
 
+- (BOOL)usesSoftwareZoom
+{
+    return [self usesSoftwareZoomForCurrentDevice];
+}
+
 - (void)configureAudioFallbackOnSessionQueue
 {
     if (!self.audioDataOutput) return;
@@ -717,6 +727,13 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     [fallback stopRunning];
 }
 
+- (BOOL)usesSoftwareZoomForCurrentDevice
+{
+    AVCaptureDevice *device = self.videoInput.device;
+    return device != nil && self.videoDataOutput != nil &&
+        ![device respondsToSelector:@selector(videoZoomFactor)];
+}
+
 - (void)startRollingRecording
 {
     if (!self.isMotionCaptureEnabled || !self.sessionReady ||
@@ -752,7 +769,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         BOOL mainAudioActive = audioConnection != nil && [audioConnection isEnabled] && [audioConnection isActive];
         BOOL fallbackAudioActive = self.audioFallbackSession.isRunning && self.audioFallbackDataOutput != nil;
         __weak RLVCaptureController *controller = self;
-        self.frameRecorder = [[RLVFrameMovieRecorder alloc] initWithURL:url
+        RLVFrameMovieRecorder *recorder = [[RLVFrameMovieRecorder alloc] initWithURL:url
             orientation:self.rollingOrientation mirrored:self.cameraPosition == AVCaptureDevicePositionFront
             audioEnabled:mainAudioActive || fallbackAudioActive
             maximumDuration:RLVMaximumRollingSegmentSeconds
@@ -765,6 +782,10 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
                     [strongController finishRollingRecordingAtURL:outputURL error:error];
                 });
             }];
+        if ([self usesSoftwareZoomForCurrentDevice]) {
+            recorder.softwareZoomFactor = self.zoomFactor;
+        }
+        self.frameRecorder = recorder;
     } else {
         if ([connection isVideoOrientationSupported]) connection.videoOrientation = self.rollingOrientation;
         if ([connection isVideoMirroringSupported]) connection.videoMirrored = self.cameraPosition == AVCaptureDevicePositionFront;
@@ -1151,9 +1172,11 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     if ([device respondsToSelector:@selector(videoZoomFactor)]) {
         maximum = device.activeFormat.videoMaxZoomFactor;
     } else if (self.videoDataOutput) {
-        // iOS 6 has no device-wide zoom API; the still-only scale factor
-        // cannot keep video frames and the preview in the same composition.
-        maximum = 1.0;
+        // iOS 6 has no device-wide zoom API. The still connection provides
+        // the supported range; preview and rolling frames are center-cropped
+        // in software to match it.
+        AVCaptureConnection *stillConnection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
+        maximum = stillConnection ? stillConnection.videoMaxScaleAndCropFactor : 1.0;
     } else {
         NSArray *connections = @[
             self.previewLayer.connection ?: [NSNull null],
@@ -1195,6 +1218,12 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
         }
         device.videoZoomFactor = clampedFactor;
         [device unlockForConfiguration];
+    } else if (self.videoDataOutput) {
+        AVCaptureConnection *stillConnection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
+        if (stillConnection) {
+            stillConnection.videoScaleAndCropFactor = MIN(clampedFactor, stillConnection.videoMaxScaleAndCropFactor);
+        }
+        self.frameRecorder.softwareZoomFactor = clampedFactor;
     } else {
         NSArray *connections = @[
             self.previewLayer.connection ?: [NSNull null],
@@ -1481,6 +1510,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 @synthesize stillImageOutput = _stillImageOutput;
 @synthesize movieFileOutput = _movieFileOutput;
 @synthesize previewLayer = _previewLayer;
+@synthesize previewVisibleFrame = _previewVisibleFrame;
 @synthesize cameraPosition = _cameraPosition;
 @synthesize switchingCamera = _switchingCamera;
 @synthesize flashMode = _flashMode;

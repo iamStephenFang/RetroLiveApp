@@ -31,6 +31,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, assign) NSUInteger libraryRequestGeneration;
 @property (nonatomic, strong) RLVCameraOrientationCoordinator *orientationCoordinator;
 @property (nonatomic, strong, readwrite) RLVDeviceCapabilities *capabilities;
+@property (nonatomic, strong) UIView *previewClipView;
 @property (nonatomic, strong) UIView *shutterOverlay;
 @property (nonatomic, strong) RLVLiveCaptureIndicatorView *liveCaptureIndicator;
 @property (nonatomic, strong) RLVFocusReticleView *focusReticleView;
@@ -45,6 +46,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) UIAlertView *errorAlertView;
 - (void)attachPreviewLayerIfNeeded;
 - (void)updatePreviewFrame;
+- (void)updatePreviewLayerZoom;
 - (void)updateLiveCaptureIndicatorLayout;
 - (void)updateZoomIndicatorLayout;
 - (void)configureCameraActions;
@@ -74,6 +76,13 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self configureCameraActions];
     [self configureThumbnailBusyIndicator];
     [self updateCameraControls];
+
+    self.previewClipView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.previewClipView.backgroundColor = [UIColor clearColor];
+    self.previewClipView.clipsToBounds = YES;
+    self.previewClipView.userInteractionEnabled = NO;
+    [self.previewView insertSubview:self.previewClipView atIndex:0];
+    [self.previewView.layer insertSublayer:self.previewClipView.layer atIndex:0];
 
     self.shutterOverlay = [[UIView alloc] initWithFrame:self.previewView.bounds];
     self.shutterOverlay.backgroundColor = [UIColor blackColor];
@@ -175,15 +184,30 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     }
     CGRect previewFrame = CGRectIntegral(CGRectMake(
         CGRectGetMidX(bounds) - width * 0.5, CGRectGetMidY(bounds) - height * 0.5, width, height));
-    self.captureController.previewLayer.frame = previewFrame;
+    self.captureController.previewVisibleFrame = previewFrame;
+    self.previewClipView.frame = previewFrame;
     self.focusReticleView.frame = previewFrame;
+    [self updatePreviewLayerZoom];
+}
+
+- (void)updatePreviewLayerZoom
+{
+    AVCaptureVideoPreviewLayer *previewLayer = self.captureController.previewLayer;
+    CGSize visibleSize = self.previewClipView.bounds.size;
+    if (!previewLayer || visibleSize.width <= 0.0 || visibleSize.height <= 0.0) return;
+    CGFloat factor = 1.0;
+    if (self.captureController.usesSoftwareZoom) {
+        factor = MAX(1.0, self.captureController.zoomFactor);
+    }
+    previewLayer.bounds = CGRectMake(0.0, 0.0, visibleSize.width * factor, visibleSize.height * factor);
+    previewLayer.position = CGPointMake(visibleSize.width * 0.5, visibleSize.height * 0.5);
 }
 
 - (void)attachPreviewLayerIfNeeded
 {
     AVCaptureVideoPreviewLayer *previewLayer = self.captureController.previewLayer;
-    if (!previewLayer || previewLayer.superlayer == self.previewView.layer) return;
-    [self.previewView.layer insertSublayer:previewLayer atIndex:0];
+    if (!previewLayer || previewLayer.superlayer == self.previewClipView.layer) return;
+    [self.previewClipView.layer addSublayer:previewLayer];
     AVCaptureConnection *previewConnection = previewLayer.connection;
     if ([previewConnection isVideoOrientationSupported]) {
         // The camera UI stays portrait-locked. Device orientation belongs to
@@ -267,7 +291,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     return self.isViewVisible && [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive &&
         (state == RLVCaptureStateRunning || state == RLVCaptureStateCapturing) &&
         self.captureController.isPreviewFrameReady && !self.presentedViewController &&
-        layer && layer.superlayer == self.previewView.layer;
+        layer && layer.superlayer == self.previewClipView.layer;
 }
 
 - (void)updateCameraControls
@@ -316,7 +340,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)configurePreviewIndicators
 {
     self.focusReticleView = [[RLVFocusReticleView alloc]
-        initWithFrame:self.captureController.previewLayer.frame];
+        initWithFrame:self.captureController.previewVisibleFrame];
     [self.previewView insertSubview:self.focusReticleView belowSubview:self.shutterOverlay];
 
     self.liveCaptureIndicator = [[RLVLiveCaptureIndicatorView alloc] initWithFrame:CGRectZero];
@@ -352,7 +376,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)updateZoomIndicatorLayout
 {
     if (!self.zoomIndicatorView) return;
-    CGRect previewFrame = self.captureController.previewLayer.frame;
+    CGRect previewFrame = self.captureController.previewVisibleFrame;
     if (CGRectIsEmpty(previewFrame)) previewFrame = self.previewView.bounds;
     CGFloat edgeInset = 18.0 + CGRectGetHeight(self.zoomIndicatorView.bounds) * 0.5;
     self.zoomIndicatorView.center = CGPointMake(
@@ -362,7 +386,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)updateLiveCaptureIndicatorLayout
 {
     if (!self.liveCaptureIndicator) return;
-    CGRect previewFrame = self.captureController.previewLayer.frame;
+    CGRect previewFrame = self.captureController.previewVisibleFrame;
     if (CGRectIsEmpty(previewFrame)) previewFrame = self.previewView.bounds;
     CGPoint topDirection = CGPointApplyAffineTransform(
         CGPointMake(0.0, -1.0), self.orientationCoordinator.controlTransform);
@@ -559,6 +583,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
           requestGeneration:(NSUInteger)requestGeneration
 {
     (void)controller;
+    [self updatePreviewLayerZoom];
     [self.previewInteraction didChangeZoomFactor:zoomFactor maximumZoomFactor:maximumZoomFactor
                                requestGeneration:requestGeneration];
     [self updateCameraControls];
@@ -661,6 +686,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize capabilities = _capabilities;
 @synthesize captureController = _captureController;
 @synthesize orientationCoordinator = _orientationCoordinator;
+@synthesize previewClipView = _previewClipView;
 @synthesize shutterOverlay = _shutterOverlay;
 @synthesize liveCaptureIndicator = _liveCaptureIndicator;
 @synthesize focusReticleView = _focusReticleView;

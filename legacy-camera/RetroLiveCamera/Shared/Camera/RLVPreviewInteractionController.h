@@ -5,7 +5,7 @@
 @class RLVFocusReticleView;
 @class RLVZoomIndicatorView;
 
-/// Owns preview-surface interaction: tap-to-focus, double-tap zoom, pinch zoom, and their
+/// Owns preview-surface interaction: tap-to-focus, pinch zoom, and their
 /// feedback views. It issues requests through RLVCaptureController and never presents screens
 /// or accesses capture devices directly.
 @interface RLVPreviewInteractionController : NSObject

@@ -46,6 +46,7 @@
 		A10000000000000000000008 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* CoreVideo.framework */; };
 		A10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		A1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
+		A1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
 		A30000000000000000000001 /* RetroLiveLegacyIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* RetroLiveLegacyIcon.png */; };
 		A30000000000000000000002 /* RetroLiveLegacyIcon@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* RetroLiveLegacyIcon@2x.png */; };
 		A30000000000000000000003 /* RetroLiveLegacyIcon-Small.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000003 /* RetroLiveLegacyIcon-Small.png */; };
@@ -91,6 +92,7 @@
 		B10000000000000000000008 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* CoreVideo.framework */; };
 		B10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		B1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
+		B1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
 		B30000000000000000000001 /* RetroLiveClassicIcon-60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000001 /* RetroLiveClassicIcon-60@2x.png */; };
 		B30000000000000000000002 /* RetroLiveClassicIcon-60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000002 /* RetroLiveClassicIcon-60@3x.png */; };
 		B30000000000000000000003 /* RetroLiveClassicIcon-40@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000003 /* RetroLiveClassicIcon-40@2x.png */; };
@@ -157,6 +159,7 @@
 		F10000000000000000000008 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		F10000000000000000000009 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000A /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
+		F1000000000000000000000B /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		F80000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F20000000000000000000001 /* RLVAppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAppDelegate.h; sourceTree = "<group>"; };
 		F20000000000000000000004 /* RLVCaptureEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureEvent.h; sourceTree = "<group>"; };
@@ -249,6 +252,7 @@
 				A10000000000000000000008 /* CoreVideo.framework in Frameworks */,
 				A10000000000000000000009 /* CoreLocation.framework in Frameworks */,
 				A1000000000000000000000A /* MapKit.framework in Frameworks */,
+				A1000000000000000000000B /* Accelerate.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -266,6 +270,7 @@
 				B10000000000000000000008 /* CoreVideo.framework in Frameworks */,
 				B10000000000000000000009 /* CoreLocation.framework in Frameworks */,
 				B1000000000000000000000A /* MapKit.framework in Frameworks */,
+				B1000000000000000000000B /* Accelerate.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -311,6 +316,7 @@
 				F10000000000000000000008 /* CoreVideo.framework */,
 				F10000000000000000000009 /* CoreLocation.framework */,
 				F1000000000000000000000A /* MapKit.framework */,
+				F1000000000000000000000B /* Accelerate.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";

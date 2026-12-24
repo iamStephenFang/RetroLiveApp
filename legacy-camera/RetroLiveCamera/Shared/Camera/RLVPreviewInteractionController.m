@@ -12,7 +12,6 @@
 @property (nonatomic, strong) RLVZoomIndicatorView *zoomIndicatorView;
 @property (nonatomic, copy) BOOL (^availabilityCheck)(void);
 @property (nonatomic, strong) UITapGestureRecognizer *focusTapGestureRecognizer;
-@property (nonatomic, strong) UITapGestureRecognizer *zoomDoubleTapGestureRecognizer;
 @property (nonatomic, strong) UIPinchGestureRecognizer *zoomPinchGestureRecognizer;
 @property (nonatomic, assign) NSUInteger focusRequestGeneration;
 @property (nonatomic, assign) CGFloat previousPinchScale;
@@ -42,13 +41,6 @@
     self.focusTapGestureRecognizer.numberOfTouchesRequired = 1;
     self.focusTapGestureRecognizer.delegate = self;
     [self.previewView addGestureRecognizer:self.focusTapGestureRecognizer];
-    self.zoomDoubleTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self
-        action:@selector(previewDoubleTapped:)];
-    self.zoomDoubleTapGestureRecognizer.numberOfTapsRequired = 2;
-    self.zoomDoubleTapGestureRecognizer.numberOfTouchesRequired = 1;
-    self.zoomDoubleTapGestureRecognizer.delegate = self;
-    [self.previewView addGestureRecognizer:self.zoomDoubleTapGestureRecognizer];
-    [self.focusTapGestureRecognizer requireGestureRecognizerToFail:self.zoomDoubleTapGestureRecognizer];
     self.zoomPinchGestureRecognizer = [[UIPinchGestureRecognizer alloc] initWithTarget:self
         action:@selector(previewPinched:)];
     self.zoomPinchGestureRecognizer.delegate = self;
@@ -63,7 +55,6 @@
     _enabled = enabled;
     self.focusTapGestureRecognizer.enabled = enabled;
     BOOL zoomEnabled = enabled && self.captureController.maximumZoomFactor > 1.0;
-    self.zoomDoubleTapGestureRecognizer.enabled = zoomEnabled;
     self.zoomPinchGestureRecognizer.enabled = zoomEnabled;
     self.zoomIndicatorView.enabled = enabled;
 }
@@ -85,23 +76,19 @@
     return self.availabilityCheck ? self.availabilityCheck() : YES;
 }
 
+- (CGRect)visiblePreviewFrame
+{
+    CGRect frame = self.captureController.previewVisibleFrame;
+    if (CGRectIsEmpty(frame) && self.captureController.previewLayer) {
+        frame = self.captureController.previewLayer.frame;
+    }
+    return frame;
+}
+
 - (void)previewTapped:(UITapGestureRecognizer *)recognizer
 {
     if (self.isZoomGestureActive) return;
     [self requestFocusAtPreviewPoint:[recognizer locationInView:self.previewView]];
-}
-
-- (void)previewDoubleTapped:(UITapGestureRecognizer *)recognizer
-{
-    if (![self isInteractionAllowed]) return;
-    CGPoint point = [recognizer locationInView:self.previewView];
-    if (!CGRectContainsPoint(self.captureController.previewLayer.frame, point)) return;
-
-    CGFloat targetFactor = RLVZoomFactorForDoubleTap(self.captureController.requestedZoomFactor,
-        self.captureController.maximumZoomFactor);
-    [self cancelFocusFeedback];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:targetFactor];
 }
 
 - (void)zoomIndicatorPressed:(id)sender
@@ -117,7 +104,7 @@
 {
     if (![self isInteractionAllowed]) return;
     CGPoint point = [recognizer locationInView:self.previewView];
-    CGRect previewFrame = self.captureController.previewLayer.frame;
+    CGRect previewFrame = [self visiblePreviewFrame];
     if (recognizer.state == UIGestureRecognizerStateBegan) {
         if (!CGRectContainsPoint(previewFrame, point)) {
             recognizer.enabled = NO;
@@ -154,12 +141,11 @@
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
 {
-    if (gestureRecognizer == self.focusTapGestureRecognizer ||
-        gestureRecognizer == self.zoomDoubleTapGestureRecognizer) return !self.isZoomGestureActive;
+    if (gestureRecognizer == self.focusTapGestureRecognizer) return !self.isZoomGestureActive;
     if (gestureRecognizer == self.zoomPinchGestureRecognizer) {
         CGPoint point = [gestureRecognizer locationInView:self.previewView];
         return [self isInteractionAllowed] &&
-            CGRectContainsPoint(self.captureController.previewLayer.frame, point);
+            CGRectContainsPoint([self visiblePreviewFrame], point);
     }
     return YES;
 }
@@ -188,9 +174,9 @@
 {
     (void)previewView;
     if (![self isInteractionAllowed]) return NO;
+    CGRect previewFrame = [self visiblePreviewFrame];
     [self requestFocusAtPreviewPoint:CGPointMake(
-        CGRectGetMidX(self.captureController.previewLayer.frame),
-        CGRectGetMidY(self.captureController.previewLayer.frame))];
+        CGRectGetMidX(previewFrame), CGRectGetMidY(previewFrame))];
     return YES;
 }
 
@@ -198,8 +184,8 @@
 {
     AVCaptureVideoPreviewLayer *previewLayer = self.captureController.previewLayer;
     if (![self isInteractionAllowed] || !previewLayer ||
-        previewLayer.superlayer != self.previewView.layer ||
-        !CGRectContainsPoint(previewLayer.frame, point)) return;
+        previewLayer.superlayer.superlayer != self.previewView.layer ||
+        !CGRectContainsPoint([self visiblePreviewFrame], point)) return;
 
     CGPoint layerPoint = [self.previewView.layer convertPoint:point toLayer:previewLayer];
     CGPoint devicePoint = [previewLayer captureDevicePointOfInterestForPoint:layerPoint];
@@ -242,7 +228,6 @@
 @synthesize zoomIndicatorView = _zoomIndicatorView;
 @synthesize availabilityCheck = _availabilityCheck;
 @synthesize focusTapGestureRecognizer = _focusTapGestureRecognizer;
-@synthesize zoomDoubleTapGestureRecognizer = _zoomDoubleTapGestureRecognizer;
 @synthesize zoomPinchGestureRecognizer = _zoomPinchGestureRecognizer;
 @synthesize focusRequestGeneration = _focusRequestGeneration;
 @synthesize previousPinchScale = _previousPinchScale;

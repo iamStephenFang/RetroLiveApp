@@ -6,6 +6,8 @@
 
 @property (atomic, assign, readonly, getter=isRecording) BOOL recording;
 @property (nonatomic, assign, readonly) CMTime startTime;
+/// Applied zoom factor for software-zoomed pipelines. Call on the capture session queue.
+@property (nonatomic, assign) CGFloat softwareZoomFactor;
 
 - (id)initWithURL:(NSURL *)url
       orientation:(AVCaptureVideoOrientation)orientation
