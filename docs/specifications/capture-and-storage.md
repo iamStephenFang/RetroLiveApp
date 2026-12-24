@@ -22,7 +22,10 @@ does not copy captures into the system Camera Roll.
    position, mirroring state, flash mode, and selected aspect ratio before
    asynchronous JPEG completion.
 2. Capture `photo.jpg` independently at the shutter event; never substitute a
-   frame extracted from `motion.mov`.
+   frame extracted from `motion.mov`. The Legacy iOS 6 video-frame fallback
+   below may encode the still directly from the live video frame at shutter;
+   that frame is not extracted from the finalized movie and supplies the
+   measured still-time marker for trimming.
 3. Keep a bounded compressed rolling movie on disk and close it after the
    configured post-roll window. Prefer the Photo preset with video and audio
    sample outputs, encoded by `RLVFrameMovieRecorder`, to preserve the native
@@ -30,7 +33,10 @@ does not copy captures into the system Camera Roll.
    the system movie output with a video-compatible preset. Where the Photo
    preset leaves the audio data-output connection inactive (observed on iOS 6
    iPhone 4S), capture audio through a dedicated audio-only capture session and
-   feed the same recorder so the movie still contains an audio track.
+   feed the same recorder so the movie still contains an audio track. On the
+   Legacy iOS 6 Live fallback, switch to the High preset while Live is enabled
+   so the rolling movie and frame-sourced still use 1080p video frames; switch
+   back to Photo when Live is disabled.
 4. Derive the JPEG's source-movie position from its sample-buffer presentation
    timestamp relative to the first recorded video frame or, with the system
    movie output, from a compatible capture-session clock.
@@ -45,6 +51,64 @@ does not copy captures into the system Camera Roll.
    session restart must not expose partial assets or reuse an asset identifier.
    After locking or returning from the Home screen, recover the preview when
    the capture session is available and re-enable the shutter after restart.
+
+## Legacy iOS 6 / iPhone 4S Live capture fallback
+
+Status: implemented in the Legacy target, pending physical-device acceptance.
+This is a compatibility fallback for the Legacy iOS 6 / iPhone 4S capture path;
+the Classic target is not required to adopt it. Revisit the decision if a
+screenshot-based still capture path is later verified on the intended device.
+
+### Observed platform constraint
+
+- On iPhone 4S / iOS 6.1.3, calling `AVCaptureStillImageOutput` triggers the
+  system shutter sound (`photoShutter.caf`). The system then suppresses
+  microphone input for about 2 seconds and briefly interrupts video frames.
+- Separate audio capture sessions and `AVAudioRecorder` are interrupted too;
+  the interruption happens at the system audio-input layer. iOS 6 exposes no
+  public mute control for this shutter sound.
+- Changing system files under `/System/Library/Audio/UISounds` is not an
+  application solution and must not be part of the deployment procedure.
+- Extending pre-roll/post-roll only adds duration; it cannot fill the missing
+  ~2 seconds immediately after shutter. Shifting the window loses speech
+  spoken right after shutter or breaks the still/motion alignment.
+
+### Fallback behavior
+
+1. While Live/motion capture is enabled and the video-frame pipeline is active,
+   use `AVCaptureSessionPresetHigh` so the rolling movie and fallback still are
+   encoded from 1080p video frames (1920x1080 on iPhone 4S).
+2. On shutter, do not call `AVCaptureStillImageOutput`. Encode `photo.jpg` from
+   the latest `AVCaptureVideoDataOutput` sample buffer, applying the capture
+   orientation, front-camera mirroring, software zoom crop, and GPS metadata.
+   Use that sample buffer's presentation timestamp as the still-time marker.
+   No system shutter sound is emitted and audio recording continues through the
+   shutter and post-roll.
+3. Keep the existing rolling recorder, bounded segment, and trim behavior
+   (currently 0.25 seconds pre-roll and 2.75 seconds post-roll), waiting for
+   both video and audio to reach the stop target before closing the segment.
+4. When Live is disabled on this fallback, switch back to
+   `AVCaptureSessionPresetPhoto` and capture the 8MP still through
+   `AVCaptureStillImageOutput`. That non-Live photo path still emits the system
+   shutter sound; it is acceptable only because no motion audio is requested
+   there unless the product later replaces it.
+5. If no usable video frame is available or frame-to-JPEG encoding fails, apply
+   the existing failure rules: do not fabricate motion, and preserve or report
+   the still failure consistently.
+
+### Known limits and validation targets
+
+- Live stills are limited to the video-frame resolution (1080p on iPhone 4S)
+  rather than 8MP, and are natively 16:9. The selected `aspectRatio` remains
+  presentation intent; cropping policy should be revisited before claiming
+  parity with the 8MP path.
+- The video-frame still path does not trigger the LED flash; verify the desired
+  flash behavior in each mode.
+- Verify on device: no system shutter sound and no audio interruption around
+  the shutter, complete speech immediately after shutter, yellow still marker
+  aligned to the chosen frame, rear/front orientation, zoom framing, Live-off
+  restoration of 8MP still, and clean preset switching in both directions.
+- Keep the system `photoShutter.caf` file unmodified during validation.
 
 ## Capture location
 
@@ -138,6 +202,11 @@ state, and app build.
     and imported Photos location for a still and a Live Photo. Repeat with
     permission denied, location services disabled, and no fresh fix. Verify
     capture succeeds without coordinates and location updates stop off-camera.
+12. On Legacy iPhone 4S / iOS 6 with Live enabled, verify no system shutter
+    sound, continuous audio immediately after shutter, a 1080p frame-sourced
+    still, and yellow still-time alignment. Toggle Live off and confirm the
+    Photo preset and 8MP still path return. Keep the system shutter-sound file
+    unmodified throughout the test.
 
 Focus/exposure cases are owned by [Tap to Focus](tap-to-focus.md). Camera chrome
 comparison is owned by [Camera UI Measurements](camera-ui-measurements.md).

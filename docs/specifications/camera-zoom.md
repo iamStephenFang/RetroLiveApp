@@ -32,7 +32,9 @@ selected aspect ratio, or add fields to the Manifest.
   It is not a preview or movie zoom API. The compatibility path therefore
   combines three synchronized pieces:
   1. apply the clamped factor to the still-image connection, which produces a
-     hardware center crop of the native JPEG;
+     hardware center crop of the native JPEG; for the Legacy iOS 6 Live
+     video-frame fallback, apply the same software center-crop to the frame
+     used for `photo.jpg` instead;
   2. center-crop and scale the preview layer in software inside a clipping view
      that is exactly the visible preview rectangle, so letterboxing stays black
      and preview hit-testing/focus conversion still uses the visible frame;
