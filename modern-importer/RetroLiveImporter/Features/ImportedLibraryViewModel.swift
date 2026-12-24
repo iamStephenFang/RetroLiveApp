@@ -9,6 +9,7 @@ struct ImportedLibraryItem: Identifiable, Equatable, Hashable {
     let kind: ImportedAssetKind
     let importedAt: Date
     let creationDate: Date?
+    let caption: String?
 
     var id: String { localIdentifier }
 }
@@ -146,7 +147,8 @@ final class ImportedLibraryViewModel: ObservableObject {
                     localIdentifier: record.localIdentifier,
                     kind: record.kind,
                     importedAt: record.importedAt,
-                    creationDate: asset.creationDate
+                    creationDate: asset.creationDate,
+                    caption: record.caption
                 )
             }
             let visibleIds = Set(items.map(\.id))

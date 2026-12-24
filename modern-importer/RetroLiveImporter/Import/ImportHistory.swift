@@ -10,6 +10,15 @@ struct ImportRecord: Codable, Equatable, Sendable {
     let localIdentifier: String
     let kind: ImportedAssetKind
     let importedAt: Date
+    let caption: String?
+
+    init(assetId: String, localIdentifier: String, kind: ImportedAssetKind, importedAt: Date, caption: String? = nil) {
+        self.assetId = assetId
+        self.localIdentifier = localIdentifier
+        self.kind = kind
+        self.importedAt = importedAt
+        self.caption = caption
+    }
 }
 
 private enum ImportJournalState: String, Codable {
@@ -24,6 +33,7 @@ private struct ImportJournalEntry: Codable {
     let kind: ImportedAssetKind
     let startedAt: Date
     var importedAt: Date?
+    var caption: String?
 }
 
 actor ImportHistoryStore {
@@ -51,7 +61,8 @@ actor ImportHistoryStore {
             assetId: entry.assetId,
             localIdentifier: localIdentifier,
             kind: entry.kind,
-            importedAt: importedAt
+            importedAt: importedAt,
+            caption: entry.caption
         )
     }
 
@@ -66,7 +77,8 @@ actor ImportHistoryStore {
                 assetId: entry.assetId,
                 localIdentifier: localIdentifier,
                 kind: entry.kind,
-                importedAt: importedAt
+                importedAt: importedAt,
+                caption: entry.caption
             )
         }.sorted { $0.importedAt > $1.importedAt }
     }
@@ -79,7 +91,8 @@ actor ImportHistoryStore {
             localIdentifier: record.localIdentifier,
             kind: record.kind,
             startedAt: record.importedAt,
-            importedAt: record.importedAt
+            importedAt: record.importedAt,
+            caption: record.caption
         )
         try persist(entries)
     }
@@ -148,7 +161,8 @@ actor ImportHistoryStore {
                         localIdentifier: record.localIdentifier,
                         kind: record.kind,
                         startedAt: record.importedAt,
-                        importedAt: record.importedAt
+                        importedAt: record.importedAt,
+                        caption: record.caption
                     )
                 )
             },

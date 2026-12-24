@@ -80,6 +80,23 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /assets/{assetId}/caption:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/AssetId'
+      responses:
+        '200':
+          description: Current caption, or null when empty. Responses must not be cached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [caption]
+                properties:
+                  caption: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { description: Caption could not be read }
   /assets/{assetId}/photo:
     get:
       parameters:

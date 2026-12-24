@@ -783,6 +783,7 @@ final class ImporterViewModel: ObservableObject {
             try Task.checkCancellation()
             try await setQueueStatus(id, .authorizing, progress: 1)
             try await photoImporter.authorizeForAdditions()
+            let caption = try await api.caption(assetId: summary.assetId)
             try Task.checkCancellation()
             guard try await history.beginSubmission(assetId: summary.assetId, kind: kind) else {
                 try await setQueueStatus(
@@ -801,12 +802,14 @@ final class ImporterViewModel: ObservableObject {
                     localIdentifier = try await photoImporter.importLivePhoto(
                         photoURL: photoURL,
                         pairedVideoURL: pairedVideoURL,
-                        captureDate: captureDate
+                        captureDate: captureDate,
+                        caption: caption
                     )
                 } else {
                     localIdentifier = try await photoImporter.importPhoto(
                         photoURL: photoURL,
-                        captureDate: captureDate
+                        captureDate: captureDate,
+                        caption: caption
                     )
                 }
             } catch let error as PhotoLibraryImportError {
@@ -825,7 +828,8 @@ final class ImporterViewModel: ObservableObject {
                     assetId: summary.assetId,
                     localIdentifier: localIdentifier,
                     kind: kind,
-                    importedAt: Date()
+                    importedAt: Date(),
+                    caption: caption
                 ))
             } catch {
                 try await setQueueStatus(id, .needsConfirmation)

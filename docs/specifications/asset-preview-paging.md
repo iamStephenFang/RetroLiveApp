@@ -147,6 +147,25 @@ tears it down before preparing the newly settled asset.
 - The preview continues hiding the library Tab Bar through the existing
   container-controller behavior.
 
+## Photo information
+
+- The information button opens a scrollable grouped panel beneath the current
+  image and above the fixed toolbar. The system's grouped table appearance
+  follows the iOS 6 Legacy and iOS 7/8 Classic styles.
+- Show the shutter date, camera model when known, JPEG dimensions and file size,
+  and available EXIF lens and exposure properties. Omit unavailable fields and
+  empty sections. Update the panel when paging settles on another asset.
+- The caption row opens an editor. Store the caption locally in an atomic
+  `caption.txt` sidecar inside the committed asset directory. Clearing the
+  caption returns the row to its add state. The original JPEG, MOV, and
+  Manifest remain immutable, and the caption is removed with its asset.
+- When the original JPEG has valid GPS coordinates, display a pinned map
+  preview and coordinates. Selecting the map opens a full interactive map.
+  Leave this section absent for unlocated photos. Map tiles depend on the
+  device's system Maps service and network availability.
+- The panel remains hidden in immersive mode and restores its previous
+  visibility on exit. Its table and map gestures belong to the panel.
+
 ## Acceptance
 
 ### Repository checks
@@ -156,7 +175,7 @@ tears it down before preparing the newly settled asset.
   photo paging.
 - The detail controller holds at most three page image views and a bounded image
   cache, and full photo processing is not performed on the main thread.
-- Existing localization resources remain unchanged.
+- New information panel strings are available in the supported localizations.
 
 ### Physical-device checks
 

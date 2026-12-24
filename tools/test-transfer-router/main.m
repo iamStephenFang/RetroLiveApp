@@ -90,6 +90,20 @@ int main(void)
             [page objectForKey:@"nextCursor"] == [NSNull null], @"cursor pagination");
 
         NSString *base = [NSString stringWithFormat:@"/api/v1/assets/%@", newerId];
+        NSString *captionPath = [base stringByAppendingString:@"/caption"];
+        response = [router responseForMethod:@"GET" path:captionPath headers:@{} body:nil];
+        RLVAssert(response.statusCode == 401, @"caption requires authorization");
+        response = [router responseForMethod:@"GET" path:captionPath headers:headers body:nil];
+        RLVAssert(response.statusCode == 200 && RLVJSONObject(response)[@"caption"] == [NSNull null], @"missing caption");
+        RLVAsset *captionedAsset = [store loadAssetWithIdentifier:newerId error:NULL];
+        NSString *caption = @"照片说明 • Caption";
+        RLVAssert([store setCaption:caption forAsset:captionedAsset error:NULL], @"save caption");
+        response = [router responseForMethod:@"GET" path:captionPath headers:headers body:nil];
+        RLVAssert(response.statusCode == 200 && [RLVJSONObject(response)[@"caption"] isEqualToString:caption] &&
+            [response.headers[@"Cache-Control"] isEqualToString:@"no-store"], @"read current caption");
+        RLVAssert([store setCaption:@"" forAsset:captionedAsset error:NULL], @"clear caption");
+        response = [router responseForMethod:@"GET" path:captionPath headers:headers body:nil];
+        RLVAssert(response.statusCode == 200 && RLVJSONObject(response)[@"caption"] == [NSNull null], @"cleared caption");
         response = [router responseForMethod:@"GET" path:[base stringByAppendingString:@"/manifest"] headers:headers body:nil];
         RLVAssert(response.statusCode == 200 && response.fileLength > 0, @"manifest download");
         response = [router responseForMethod:@"GET" path:[base stringByAppendingString:@"/photo"] headers:headers body:nil];

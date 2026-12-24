@@ -2,3 +2,5 @@
 "NSCameraUsageDescription" = "RetroLiveはカメラを使用して写真を撮影し、デバイス内に保存します。";
 "NSLocalNetworkUsageDescription" = "RetroLiveはローカルネットワークを使用して、撮影した写真や動画をペアリング済みのデバイスと共有します。";
 "NSMicrophoneUsageDescription" = "RetroLiveはマイクを使用して動きのある写真に音声を記録します。";
+"NSLocationUsageDescription" = "RetroLive は写真の撮影場所を記録するために位置情報を使用します。";
+"NSLocationWhenInUseUsageDescription" = "RetroLive は写真の撮影場所を記録するために位置情報を使用します。";

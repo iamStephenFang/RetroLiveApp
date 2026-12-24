@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "تاريخ الالتقاط";
 "library.preview.info.imported" = "تاريخ الاستيراد";
 "library.preview.info.file" = "الملف";
+"library.preview.info.caption" = "الوصف";
 "library.preview.info.filename" = "اسم الملف";
 "library.preview.info.format" = "التنسيق";
 "library.preview.info.dimensions" = "الأبعاد";

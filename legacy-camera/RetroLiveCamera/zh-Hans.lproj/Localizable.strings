@@ -22,6 +22,12 @@
 "asset.unknown_device" = "未知设备";
 "asset.share" = "分享";
 "asset.info" = "照片信息";
+"asset.info.caption" = "说明";
+"asset.info.add_caption" = "添加说明";
+"asset.info.save_caption" = "保存";
+"asset.info.caption_failed" = "无法保存说明";
+"asset.info.exposure" = "拍摄参数";
+"asset.info.location" = "位置";
 "asset.delete" = "删除";
 "asset.delete.title" = "删除照片？";
 "asset.delete.message" = "这张照片将从 RetroLive 中永久删除。";

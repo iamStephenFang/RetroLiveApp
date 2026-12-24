@@ -336,6 +336,13 @@ final class TransferAndImportTests: XCTestCase {
             if request.url!.path.hasSuffix("/manifest") {
                 return Self.response(request, status: 200, data: manifestData)
             }
+            if request.url!.path.hasSuffix("/caption") {
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer abcdefghijklmnopqrstuvwxyz123456")
+                if request.url!.path.contains(assetId) {
+                    return Self.response(request, status: 200, json: ["caption": "照片说明 • Caption"])
+                }
+                return Self.response(request, status: 404, json: ["error": "Route not found"])
+            }
             XCTAssertEqual(
                 request.value(forHTTPHeaderField: "Range"),
                 "bytes=\(partialCount)-"
@@ -365,6 +372,10 @@ final class TransferAndImportTests: XCTestCase {
         )
         XCTAssertEqual(try Data(contentsOf: cached.photoURL), photo)
         XCTAssertNil(cached.motionURL)
+        let caption = try await client.caption(assetId: assetId)
+        XCTAssertEqual(caption, "照片说明 • Caption")
+        let unsupportedCaption = try await client.caption(assetId: UUID().uuidString)
+        XCTAssertNil(unsupportedCaption)
 
         let history = ImportHistoryStore(
             fileURL: temporary.appendingPathComponent("history.json")
@@ -379,7 +390,8 @@ final class TransferAndImportTests: XCTestCase {
             assetId: assetId,
             localIdentifier: "photos-2",
             kind: .livePhoto,
-            importedAt: Date(timeIntervalSince1970: 2)
+            importedAt: Date(timeIntervalSince1970: 2),
+            caption: caption
         )
         try await history.save(first)
         try await history.save(replacement)
@@ -437,7 +449,17 @@ final class TransferAndImportTests: XCTestCase {
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         let photoURL = temporary.appendingPathComponent("photo.jpg")
         let motionURL = temporary.appendingPathComponent("motion.mov")
-        try writeTestJPEG(to: photoURL, size: CGSize(width: 640, height: 480))
+        try writeTestJPEG(
+            to: photoURL,
+            size: CGSize(width: 640, height: 480),
+            properties: [
+                kCGImagePropertyTIFFDictionary: ["Make": "RetroLive", "Model": "Test Camera"],
+                kCGImagePropertyExifDictionary: ["Flash": 1, "DateTimeOriginal": "2026:08:10 00:00:00"],
+                kCGImagePropertyGPSDictionary: [
+                    "Latitude": 33.86, "LatitudeRef": "S", "Longitude": 151.21, "LongitudeRef": "E"
+                ]
+            ]
+        )
         try await writeTestMovie(to: motionURL, size: CGSize(width: 640, height: 360))
         let assetId = UUID().uuidString.uppercased()
         let manifest = try ManifestParser().parse(try JSONSerialization.data(withJSONObject: [
@@ -489,6 +511,9 @@ final class TransferAndImportTests: XCTestCase {
         let exif = try XCTUnwrap(properties[kCGImagePropertyExifDictionary] as? [String: Any])
         XCTAssertEqual(exif["Flash"] as? NSNumber, 1)
         XCTAssertEqual(exif["DateTimeOriginal"] as? String, "2026:08:10 00:00:00")
+        let location = try XCTUnwrap(PhotoLibraryImporter.captureLocation(in: assembled.photoURL))
+        XCTAssertEqual(location.coordinate.latitude, -33.86, accuracy: 0.00001)
+        XCTAssertEqual(location.coordinate.longitude, 151.21, accuracy: 0.00001)
         let videoAsset = AVURLAsset(url: try XCTUnwrap(assembled.pairedVideoURL))
         let tracks = try await videoAsset.loadTracks(withMediaType: .video)
         let track = try XCTUnwrap(tracks.first)
@@ -496,6 +521,46 @@ final class TransferAndImportTests: XCTestCase {
             .applying(try await track.load(.preferredTransform))
         XCTAssertEqual(abs(bounds.width), 480, accuracy: 1)
         XCTAssertEqual(abs(bounds.height), 360, accuracy: 1)
+    }
+
+    func testPhotoOnlyAssemblyRetainsGPSAndOlderPhotosHaveNoLocation() async throws {
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        let photoURL = temporary.appendingPathComponent("photo.jpg")
+        try writeTestJPEG(to: photoURL, size: CGSize(width: 640, height: 480))
+        XCTAssertNil(PhotoLibraryImporter.captureLocation(in: photoURL))
+
+        try writeTestJPEG(
+            to: photoURL,
+            size: CGSize(width: 640, height: 480),
+            properties: [kCGImagePropertyGPSDictionary: [
+                "Latitude": 37.77, "LatitudeRef": "N", "Longitude": 122.42, "LongitudeRef": "W"
+            ]]
+        )
+        let assetId = UUID().uuidString.uppercased()
+        let photo = try Data(contentsOf: photoURL)
+        let manifest = try ManifestParser().parse(try JSONSerialization.data(withJSONObject: [
+            "schemaVersion": 1,
+            "assetId": assetId,
+            "createdAt": "2026-08-10T00:00:00.000Z",
+            "orientation": 1,
+            "aspectRatio": "4:3",
+            "photo": [
+                "width": 640, "height": 480, "byteLength": photo.count,
+                "sha256": SHA256.hash(data: photo).map { String(format: "%02x", $0) }.joined()
+            ],
+            "deviceModelIdentifier": "iPhone5,2"
+        ]))
+        let assembler = LivePhotoAssembler(rootURL: temporary.appendingPathComponent("assembly"))
+        let assembled = try await assembler.assemble(CachedAsset(
+            manifest: manifest, directoryURL: temporary, photoURL: photoURL, motionURL: nil
+        ))
+        XCTAssertNil(assembled.pairedVideoURL)
+        let location = try XCTUnwrap(PhotoLibraryImporter.captureLocation(in: assembled.photoURL))
+        XCTAssertEqual(location.coordinate.latitude, 37.77, accuracy: 0.00001)
+        XCTAssertEqual(location.coordinate.longitude, -122.42, accuracy: 0.00001)
     }
 
     func testAssemblerSuppliesMissingCameraMakeAndModelFromManifestDevice() async throws {

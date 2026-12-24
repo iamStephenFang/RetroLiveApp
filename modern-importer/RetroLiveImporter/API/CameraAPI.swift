@@ -241,6 +241,21 @@ actor CameraAPIClient {
         return data
     }
 
+    func caption(assetId: String) async throws -> String? {
+        struct CaptionResponse: Decodable {
+            let caption: String?
+        }
+
+        guard UUID(uuidString: assetId) != nil else { throw CameraAPIError.notFound }
+        var request = try authorizedRequest(path: "assets/\(assetId)/caption")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        do {
+            return try await decode(CaptionResponse.self, request: request).caption
+        } catch CameraAPIError.notFound {
+            return nil
+        }
+    }
+
     func previewData(for summary: CameraAssetSummary) async throws -> Data {
         let resource = summary.thumbnailURL == nil ? "photo" : "thumbnail"
         let request = try authorizedRequest(assetId: summary.assetId, resource: resource)

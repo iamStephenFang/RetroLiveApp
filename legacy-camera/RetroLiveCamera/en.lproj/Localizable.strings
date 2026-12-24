@@ -22,6 +22,12 @@
 "asset.unknown_device" = "Unknown device";
 "asset.share" = "Share";
 "asset.info" = "Photo Information";
+"asset.info.caption" = "Caption";
+"asset.info.add_caption" = "Add a Caption";
+"asset.info.save_caption" = "Save";
+"asset.info.caption_failed" = "Could Not Save Caption";
+"asset.info.exposure" = "Camera Settings";
+"asset.info.location" = "Location";
 "asset.delete" = "Delete";
 "asset.delete.title" = "Delete Photo?";
 "asset.delete.message" = "This photo will be permanently removed from RetroLive.";

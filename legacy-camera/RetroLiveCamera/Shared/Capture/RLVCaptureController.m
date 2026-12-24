@@ -1,7 +1,9 @@
 #import "RLVCaptureController.h"
 #import "RLVFrameMovieRecorder.h"
 #import "RLVZoomMath.h"
+#import <CoreLocation/CoreLocation.h>
 #import <CoreVideo/CoreVideo.h>
+#import <ImageIO/ImageIO.h>
 #import <math.h>
 
 NSString * const RLVCaptureControllerErrorDomain = @"com.retrolive.capture";
@@ -10,9 +12,12 @@ static const NSTimeInterval RLVTargetPreRollSeconds = 1.5;
 static const NSTimeInterval RLVTargetPostRollSeconds = 1.5;
 static const NSTimeInterval RLVMaximumRollingSegmentSeconds = 30.0;
 static const CGFloat RLVMaximumUserZoomFactor = 3.0;
+static const NSTimeInterval RLVMaximumLocationAge = 60.0;
+static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 
 @interface RLVCaptureController () <AVCaptureFileOutputRecordingDelegate,
-    AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate> {
+    AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate,
+    CLLocationManagerDelegate> {
     dispatch_queue_t _sessionQueue;
 }
 @property (nonatomic, assign, readwrite) RLVCaptureState state;
@@ -60,6 +65,10 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 @property (nonatomic, assign) BOOL zoomUpdateScheduled;
 @property (nonatomic, assign) NSUInteger zoomRequestGeneration;
 @property (nonatomic, assign) NSUInteger cameraSwitchZoomRequestGeneration;
+// Location updates and shutter snapshots are owned by the main thread.
+@property (nonatomic, strong) CLLocationManager *locationManager;
+@property (nonatomic, strong) CLLocation *latestLocation;
+@property (nonatomic, assign) BOOL wantsLocationUpdates;
 - (void)beginSessionStartOnSessionQueue;
 - (void)stopSessionWithState:(RLVCaptureState)state;
 - (void)markSessionInterruptedOnSessionQueue;
@@ -246,6 +255,104 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
         self.sessionStartPending = NO;
         [self beginSessionStartOnSessionQueue];
     });
+    [self startLocationUpdates];
+}
+
+- (void)startLocationUpdates
+{
+    self.wantsLocationUpdates = YES;
+    if (!self.locationManager) {
+        self.locationManager = [[CLLocationManager alloc] init];
+        self.locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters;
+        self.locationManager.delegate = self;
+    }
+    CLAuthorizationStatus status = [CLLocationManager authorizationStatus];
+    if (status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
+        self.latestLocation = nil;
+        return;
+    }
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 80000
+    if (status == kCLAuthorizationStatusNotDetermined &&
+        [self.locationManager respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
+        [self.locationManager requestWhenInUseAuthorization];
+        return;
+    }
+#endif
+    // On iOS 6/7, starting updates itself requests the user's permission.
+    [self.locationManager startUpdatingLocation];
+}
+
+- (void)stopLocationUpdates
+{
+    self.wantsLocationUpdates = NO;
+    [self.locationManager stopUpdatingLocation];
+    self.latestLocation = nil;
+}
+
+- (void)locationManager:(CLLocationManager *)manager didChangeAuthorizationStatus:(CLAuthorizationStatus)status
+{
+    if (status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
+        [manager stopUpdatingLocation];
+        self.latestLocation = nil;
+    } else if (self.wantsLocationUpdates && status != kCLAuthorizationStatusNotDetermined) {
+        [manager startUpdatingLocation];
+    }
+}
+
+- (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray *)locations
+{
+    if (!self.wantsLocationUpdates) return;
+    for (CLLocation *location in locations) {
+        if (!CLLocationCoordinate2DIsValid(location.coordinate) ||
+            !(location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= RLVMaximumLocationAccuracy)) continue;
+        if (!self.latestLocation || [location.timestamp compare:self.latestLocation.timestamp] != NSOrderedAscending) {
+            self.latestLocation = location;
+        }
+    }
+}
+
+- (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error
+{
+    if ([error.domain isEqualToString:kCLErrorDomain] && error.code == kCLErrorDenied) {
+        [manager stopUpdatingLocation];
+        self.latestLocation = nil;
+    }
+}
+
+- (CLLocation *)locationForShutterDate:(NSDate *)shutterDate
+{
+    CLLocation *location = self.latestLocation;
+    CLAuthorizationStatus status = [CLLocationManager authorizationStatus];
+    if (!location || status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted ||
+        status == kCLAuthorizationStatusNotDetermined) return nil;
+    NSTimeInterval age = [shutterDate timeIntervalSinceDate:location.timestamp];
+    if (age < 0.0 || age > RLVMaximumLocationAge) return nil;
+    return location;
+}
+
+- (NSDictionary *)GPSMetadataForLocation:(CLLocation *)location
+{
+    CLLocationCoordinate2D coordinate = location.coordinate;
+    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+    formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
+    formatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    formatter.dateFormat = @"yyyy:MM:dd";
+    NSString *date = [formatter stringFromDate:location.timestamp];
+    formatter.dateFormat = @"HH:mm:ss.SSS";
+    NSString *time = [formatter stringFromDate:location.timestamp];
+    NSMutableDictionary *gps = [@{
+        (id)kCGImagePropertyGPSLatitude: @(fabs(coordinate.latitude)),
+        (id)kCGImagePropertyGPSLatitudeRef: coordinate.latitude < 0 ? @"S" : @"N",
+        (id)kCGImagePropertyGPSLongitude: @(fabs(coordinate.longitude)),
+        (id)kCGImagePropertyGPSLongitudeRef: coordinate.longitude < 0 ? @"W" : @"E",
+        (id)kCGImagePropertyGPSDateStamp: date,
+        (id)kCGImagePropertyGPSTimeStamp: time
+    } mutableCopy];
+    if (location.verticalAccuracy >= 0 && isfinite(location.altitude)) {
+        gps[(id)kCGImagePropertyGPSAltitude] = @(fabs(location.altitude));
+        gps[(id)kCGImagePropertyGPSAltitudeRef] = @(location.altitude < 0 ? 1 : 0);
+    }
+    return gps;
 }
 
 - (void)beginSessionStartOnSessionQueue
@@ -336,6 +443,7 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 
 - (void)stopSessionWithState:(RLVCaptureState)state
 {
+    [self stopLocationUpdates];
     NSUInteger generation = self.sessionRequestGeneration + 1;
     self.sessionRequestGeneration = generation;
     [self updatePreviewFrameReady:NO];
@@ -415,6 +523,7 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
     RLVCaptureEvent *event = [[RLVCaptureEvent alloc] init];
     event.assetId = [[[NSUUID UUID] UUIDString] uppercaseString];
     event.shutterTimestamp = [NSDate date];
+    CLLocation *location = [self locationForShutterDate:event.shutterTimestamp];
     event.orientation = orientation;
     event.cameraPosition = self.cameraPosition;
     event.mirrored = self.cameraPosition == AVCaptureDevicePositionFront;
@@ -444,6 +553,12 @@ static const CGFloat RLVMaximumUserZoomFactor = 3.0;
         }
         [self.stillImageOutput captureStillImageAsynchronouslyFromConnection:connection
                                                            completionHandler:^(CMSampleBufferRef buffer, NSError *error) {
+            if (buffer && location) {
+                // AVFoundation merges metadata attachments into the JPEG without recompression.
+                NSDictionary *gps = [self GPSMetadataForLocation:location];
+                CMSetAttachment(buffer, kCGImagePropertyGPSDictionary,
+                                (__bridge CFDictionaryRef)gps, kCMAttachmentMode_ShouldPropagate);
+            }
             NSData *data = buffer ? [AVCaptureStillImageOutput jpegStillImageNSDataRepresentation:buffer] : nil;
             CMTime presentationTime = buffer ? CMSampleBufferGetPresentationTimeStamp(buffer) : kCMTimeInvalid;
             dispatch_async(self->_sessionQueue, ^{
@@ -1296,6 +1411,8 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 
 - (void)dealloc
 {
+    self.locationManager.delegate = nil;
+    [self.locationManager stopUpdatingLocation];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 

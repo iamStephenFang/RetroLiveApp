@@ -44,6 +44,7 @@ The server is read-only. It exposes health, pairing, device information, paginat
 
 - The implementation follows protocol/api.openapi.yaml under /api/v1.
 - Asset pagination accepts limit=1...100 and an asset UUID cursor.
+- The authenticated caption route returns the current text or null for an empty caption. Caption responses are uncached and independent of the Manifest.
 - Photo, motion, and thumbnail routes support one byte range in bytes=start-end, bytes=start-, or bytes=-suffixLength form.
 - Valid ranges return 206, Accept-Ranges, and Content-Range; invalid ranges return 416.
 - A thumbnail request serves the immutable photo when no separate thumbnail exists, matching the Protocol V1 rule that thumbnails are optional and may be derived from photo.jpg.

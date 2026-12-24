@@ -138,6 +138,16 @@ int main(void)
             fprintf(stderr, "FAIL photo-only manifest semantics\n");
             return 1;
         }
+        NSString *caption = @"拍摄说明 • Photo caption";
+        NSURL *photoDirectory = [committedAsset.photoURL URLByDeletingLastPathComponent];
+        if ([store captionForAsset:committedAsset] != nil ||
+            ![store setCaption:caption forAsset:committedAsset error:&commitError] ||
+            ![[store captionForAsset:committedAsset] isEqualToString:caption] ||
+            ![store validateAssetAtURL:photoDirectory error:&commitError] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.manifestURL] isEqualToData:photoManifestData]) {
+            fprintf(stderr, "FAIL local caption or media validation\n");
+            return 1;
+        }
 
         NSURL *partial = [[store temporaryURL] URLByAppendingPathComponent:@"PARTIAL" isDirectory:YES];
         [[NSFileManager defaultManager] createDirectoryAtURL:partial withIntermediateDirectories:NO attributes:nil error:NULL];
@@ -146,6 +156,13 @@ int main(void)
         // The store now schedules recovery on its serial file queue so startup
         // is not blocked. The first catalog read is ordered after recovery.
         [restartedStore loadAssets:&commitError];
+        RLVAsset *reopenedPhoto = [restartedStore loadAssetWithIdentifier:photoEvent.assetId error:&commitError];
+        if (![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
+            ![restartedStore setCaption:@"" forAsset:reopenedPhoto error:&commitError] ||
+            [[restartedStore captionForAsset:reopenedPhoto] length] != 0) {
+            fprintf(stderr, "FAIL caption reload or clear\n");
+            return 1;
+        }
         if ([[NSFileManager defaultManager] fileExistsAtPath:[partial path]]) {
             fprintf(stderr, "FAIL recovery left partial staging directory\n");
             return 1;
@@ -186,8 +203,15 @@ int main(void)
             fprintf(stderr, "FAIL delete escaped managed asset root\n");
             return 1;
         }
+        commitError = nil;
+        if ([store setCaption:caption forAsset:outsideAsset error:&commitError] || commitError == nil ||
+            ![store deleteAsset:committedAsset error:&commitError] ||
+            [[NSFileManager defaultManager] fileExistsAtPath:[photoDirectory path]]) {
+            fprintf(stderr, "FAIL caption store boundary or deletion\n");
+            return 1;
+        }
         [[NSFileManager defaultManager] removeItemAtURL:documentsURL error:NULL];
-        printf("PASS asset transactions: motion, photo-only, validation, filtering, recovery, deletion boundary\n");
+        printf("PASS asset transactions: motion, photo-only, captions, validation, filtering, recovery, deletion boundary\n");
     }
     return 0;
 }

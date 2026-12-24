@@ -2,3 +2,5 @@
 "NSCameraUsageDescription" = "يستخدم RetroLive الكاميرا لالتقاط الصور وحفظها على هذا الجهاز.";
 "NSLocalNetworkUsageDescription" = "يشارك RetroLive الصور ومقاطع الفيديو الملتقطة مع جهازك المقترن عبر الشبكة المحلية.";
 "NSMicrophoneUsageDescription" = "يستخدم RetroLive الميكروفون لتسجيل الصوت مع الصور المتحركة.";
+"NSLocationUsageDescription" = "يستخدم RetroLive موقعك لتسجيل مكان التقاط الصور.";
+"NSLocationWhenInUseUsageDescription" = "يستخدم RetroLive موقعك لتسجيل مكان التقاط الصور.";

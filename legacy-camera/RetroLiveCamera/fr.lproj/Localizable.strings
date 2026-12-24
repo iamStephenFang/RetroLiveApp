@@ -22,6 +22,12 @@
 "asset.unknown_device" = "Appareil inconnu";
 "asset.share" = "Partager";
 "asset.info" = "Informations sur la photo";
+"asset.info.caption" = "Légende";
+"asset.info.add_caption" = "Ajouter une légende";
+"asset.info.save_caption" = "Enregistrer";
+"asset.info.caption_failed" = "Impossible d’enregistrer la légende";
+"asset.info.exposure" = "Réglages de prise de vue";
+"asset.info.location" = "Lieu";
 "asset.delete" = "Supprimer";
 "asset.delete.title" = "Supprimer la photo ?";
 "asset.delete.message" = "Cette photo sera définitivement supprimée de RetroLive.";

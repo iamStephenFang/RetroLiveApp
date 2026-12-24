@@ -6,7 +6,7 @@ type: reference
 
 # Asset Storage
 
-Each committed photo-plus-motion asset is an immutable directory:
+Each committed asset has immutable media and a Manifest in its own directory:
 
 ```text
 Assets/{assetId}/
@@ -14,6 +14,7 @@ Assets/{assetId}/
   motion.mov       # optional
   thumbnail.jpg    # optional
   manifest.json
+  caption.txt      # optional, local caption
 ```
 
 The camera writes into `Temporary/{assetId}` first, validates the JPEG, dimensions, byte length, SHA-256, identifier, and Manifest, then atomically moves the directory into `Assets`. Startup removes leftover temporary directories. Catalog loading validates the Manifest and file lengths without rehashing every file. Full byte verification uses the same loader and includes SHA-256.
@@ -24,3 +25,7 @@ without changing `assetId`. If motion capture fails, the valid photo-only
 representation omits `motion` and the MOV.
 
 Every capture includes `aspectRatio` (`4:3`, `1:1`, or `16:9`). The field records presentation intent rather than claiming that the encoded JPEG and MOV already have matching dimensions. Original media stays immutable and preserves the maximum recoverable source area.
+
+The optional UTF-8 caption sidecar is written atomically after capture and is
+deleted with the asset. The authenticated caption endpoint serves the current
+text independently of the immutable Manifest and media resources.

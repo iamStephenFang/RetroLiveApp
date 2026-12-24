@@ -47,6 +47,11 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
 ///   - error: Receives a validation or filesystem error, or may be `NULL`.
 /// - Returns: The matching committed asset, or `nil`.
 - (RLVAsset *)loadAssetWithIdentifier:(NSString *)assetId error:(NSError **)error;
+/// Reads the optional local caption without changing the media or manifest.
+- (NSString *)captionForAsset:(RLVAsset *)asset;
+- (NSString *)captionForAsset:(RLVAsset *)asset error:(NSError **)error;
+/// Saves the local caption atomically. An empty string clears the caption.
+- (BOOL)setCaption:(NSString *)caption forAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Permanently removes the supplied committed asset directory.
 - (BOOL)deleteAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Verifies required files and Manifest V1 length/hash metadata without modifying the asset.

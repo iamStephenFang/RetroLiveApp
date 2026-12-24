@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "撮影日時";
 "library.preview.info.imported" = "読み込み日時";
 "library.preview.info.file" = "ファイル";
+"library.preview.info.caption" = "キャプション";
 "library.preview.info.filename" = "ファイル名";
 "library.preview.info.format" = "形式";
 "library.preview.info.dimensions" = "サイズ";

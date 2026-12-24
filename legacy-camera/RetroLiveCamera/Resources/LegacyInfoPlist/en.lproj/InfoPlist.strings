@@ -2,3 +2,5 @@
 "NSCameraUsageDescription" = "RetroLive uses the camera to capture local photo assets.";
 "NSLocalNetworkUsageDescription" = "RetroLive shares captured assets with your paired device on the local network.";
 "NSMicrophoneUsageDescription" = "RetroLive uses the microphone to include sound with motion photos.";
+"NSLocationUsageDescription" = "RetroLive uses your location to record where photos are taken.";
+"NSLocationWhenInUseUsageDescription" = "RetroLive uses your location to record where photos are taken.";

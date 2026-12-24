@@ -22,6 +22,12 @@
 "asset.unknown_device" = "不明なデバイス";
 "asset.share" = "共有";
 "asset.info" = "写真の情報";
+"asset.info.caption" = "キャプション";
+"asset.info.add_caption" = "キャプションを追加";
+"asset.info.save_caption" = "保存";
+"asset.info.caption_failed" = "キャプションを保存できません";
+"asset.info.exposure" = "撮影設定";
+"asset.info.location" = "場所";
 "asset.delete" = "削除";
 "asset.delete.title" = "写真を削除しますか？";
 "asset.delete.message" = "この写真はRetroLiveから完全に削除されます。";

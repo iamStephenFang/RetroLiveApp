@@ -1,4 +1,5 @@
 #import "RLVAssetDetailViewController.h"
+#import "RLVAssetInfoView.h"
 #import "RLVAsset.h"
 #import "RLVAssetStore.h"
 #import "RLVLayout.h"
@@ -21,6 +22,7 @@ typedef NS_ENUM(NSInteger, RLVPlaybackIntent) {
 };
 
 static NSInteger const RLVDeleteConfirmationAlertTag = 918;
+static NSInteger const RLVCaptionAlertTag = 919;
 static CGFloat const RLVMaximumPhotoZoomScale = 4.0;
 static void *RLVPlayerLayerReadyContext = &RLVPlayerLayerReadyContext;
 static void *RLVPlayerItemStatusContext = &RLVPlayerItemStatusContext;
@@ -244,7 +246,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     return ceil(24.0 + 4.0 + maximumTitleWidth + 10.0);
 }
 
-@interface RLVAssetDetailViewController () <UIAlertViewDelegate, UIScrollViewDelegate, RLVZoomingImagePageDelegate>
+@interface RLVAssetDetailViewController () <UIAlertViewDelegate, UIScrollViewDelegate, RLVZoomingImagePageDelegate, RLVAssetInfoViewDelegate>
 @property (nonatomic, strong) NSArray *assets;
 @property (nonatomic, assign) NSUInteger selectedIndex;
 @property (nonatomic, strong) RLVAsset *asset;
@@ -255,7 +257,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) NSCache *previewCache;
 @property (nonatomic, strong) NSOperationQueue *imageQueue;
 @property (nonatomic, assign) NSUInteger imageLoadGeneration;
-@property (nonatomic, strong) UILabel *metadataLabel;
+@property (nonatomic, strong) RLVAssetInfoView *metadataView;
+@property (nonatomic, strong) RLVAsset *captionEditingAsset;
 @property (nonatomic, strong) UIButton *liveBadge;
 @property (nonatomic, strong) UIToolbar *toolbar;
 @property (nonatomic, strong) AVPlayer *player;
@@ -273,7 +276,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) UILongPressGestureRecognizer *livePressGestureRecognizer;
 @property (nonatomic, strong) UITapGestureRecognizer *fullScreenTapGestureRecognizer;
 @property (nonatomic, assign, getter=isFullScreenPreview) BOOL fullScreenPreview;
-@property (nonatomic, assign) BOOL metadataWasVisibleBeforeFullScreen;
+@property (nonatomic, assign) BOOL metadataVisible;
 @property (nonatomic, assign) BOOL livePressActive;
 - (void)settlePagingScrollView;
 - (void)displaySelectedAsset;
@@ -353,15 +356,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.nextPage.delegate = self;
     [self.pagingScrollView addSubview:self.nextPage];
 
-    self.metadataLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    self.metadataLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
-    self.metadataLabel.textColor = [UIColor whiteColor];
-    self.metadataLabel.font = [UIFont systemFontOfSize:12.0];
-    self.metadataLabel.numberOfLines = 3;
-    self.metadataLabel.textAlignment = NSTextAlignmentCenter;
-    self.metadataLabel.hidden = YES;
-    self.metadataLabel.alpha = 0.0;
-    [root addSubview:self.metadataLabel];
+    self.metadataView = [[RLVAssetInfoView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
+    self.metadataView.infoDelegate = self;
+    self.metadataView.hidden = YES;
+    [root addSubview:self.metadataView];
 
     self.liveBadge = [UIButton buttonWithType:UIButtonTypeCustom];
     self.liveBadge.titleLabel.font = [UIFont boldSystemFontOfSize: 13.0];
@@ -412,10 +410,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 
     CGFloat toolbarHeight = [self.toolbar sizeThatFits:CGSizeMake(CGRectGetWidth(root.bounds), CGFLOAT_MAX)].height;
     if (toolbarHeight <= 0.0) toolbarHeight = 44.0;
-    RLVPrepareViewsForAutoLayout(@[self.metadataLabel, self.liveBadge, self.toolbar]);
-    RLVAddVisualConstraints(root, @{ @"metadata": self.metadataLabel, @"toolbar": self.toolbar },
-        @[@"H:|[metadata]|", @"H:|[toolbar]|",
-          [NSString stringWithFormat:@"V:[metadata(82)][toolbar(%.0f)]|", toolbarHeight]]);
+    RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.toolbar]);
+    RLVAddVisualConstraints(root, @{ @"toolbar": self.toolbar },
+        @[@"H:|[toolbar]|", [NSString stringWithFormat:@"V:[toolbar(%.0f)]|", toolbarHeight]]);
     CGFloat liveBadgeWidth = RLVLiveBadgeWidth(self.liveBadge.titleLabel.font);
     RLVAddVisualConstraints(root, @{ @"live": self.liveBadge },
         @[[NSString stringWithFormat:@"H:|-(12)-[live(%.0f)]", liveBadgeWidth],
@@ -460,6 +457,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     CGRect bounds = self.view.bounds;
     bounds.size.height = MAX(0.0, CGRectGetHeight(bounds) -
         (self.isFullScreenPreview ? 0.0 : CGRectGetHeight(self.toolbar.frame)));
+    CGFloat infoHeight = self.metadataView.hidden ? 0.0 : MIN(320.0, floor(CGRectGetHeight(bounds) * 0.60));
+    self.metadataView.frame = CGRectMake(0.0, CGRectGetHeight(bounds) - infoHeight,
+        CGRectGetWidth(bounds), infoHeight);
+    bounds.size.height -= infoHeight;
     self.pagingScrollView.frame = bounds;
     CGFloat width = CGRectGetWidth(bounds);
     CGFloat height = CGRectGetHeight(bounds);
@@ -485,9 +486,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)setFullScreenPreview:(BOOL)fullScreen animated:(BOOL)animated
 {
     if (self.isFullScreenPreview == fullScreen) return;
-    if (fullScreen) {
-        self.metadataWasVisibleBeforeFullScreen = !self.metadataLabel.hidden && self.metadataLabel.alpha > 0.01;
-    }
     self.fullScreenPreview = fullScreen;
     [self.navigationController setNavigationBarHidden:fullScreen animated:animated];
     [self updatePreviewChromeVisibility];
@@ -503,13 +501,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     self.toolbar.hidden = self.isFullScreenPreview;
     self.liveBadge.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
-    if (self.isFullScreenPreview) {
-        self.metadataLabel.hidden = YES;
-        self.metadataLabel.alpha = 0.0;
-    } else if (self.metadataWasVisibleBeforeFullScreen) {
-        self.metadataLabel.hidden = NO;
-        self.metadataLabel.alpha = 1.0;
-    }
+    BOOL showMetadata = self.metadataVisible && !self.isFullScreenPreview;
+    self.metadataView.hidden = !showMetadata;
+    RLVAsset *infoAsset = showMetadata ? self.asset : nil;
+    if (self.metadataView.asset != infoAsset) [self.metadataView showAsset:infoAsset];
 }
 
 - (void)zoomingImagePageDidBeginInteraction:(RLVZoomingImagePage *)page
@@ -640,7 +635,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.didAutoPlay = NO;
 
     [self reloadPagingImages];
-    [self updateMetadata];
     [self updatePreviewChromeVisibility];
     if ([self.asset hasMotion] && !self.player) [self preparePlayer];
     [self updatePlaybackModeUI];
@@ -648,25 +642,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (self.view.window && self.navigationController.topViewController == self) {
         [self startAutomaticPlaybackIfNeeded];
     }
-}
-
-- (void)updateMetadata
-{
-    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-    formatter.dateStyle = NSDateFormatterMediumStyle;
-    formatter.timeStyle = NSDateFormatterMediumStyle;
-    NSUInteger displayWidth = self.asset.width;
-    NSUInteger displayHeight = self.asset.height;
-    // Manifest dimensions describe the encoded JPEG pixel matrix. EXIF
-    // orientations 5 through 8 rotate that matrix for display.
-    if (self.asset.orientation >= 5 && self.asset.orientation <= 8) {
-        displayWidth = self.asset.height;
-        displayHeight = self.asset.width;
-    }
-    self.metadataLabel.text = [NSString stringWithFormat:@"%@\n%lu × %lu\n%@",
-        [formatter stringFromDate:self.asset.createdAt], (unsigned long)displayWidth,
-        (unsigned long)displayHeight, self.asset.captureDevice ?: NSLocalizedString(@"asset.unknown_device", nil)];
-    self.metadataLabel.accessibilityLabel = self.metadataLabel.text;
 }
 
 - (void)finishViewing:(id)sender
@@ -689,14 +664,29 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)toggleMetadata:(id)sender
 {
     (void)sender;
-    BOOL shouldShow = self.metadataLabel.hidden;
-    if (shouldShow) {
-        self.metadataLabel.hidden = NO;
-        [UIView animateWithDuration:0.2 animations:^{ self.metadataLabel.alpha = 1.0; }];
-    } else {
-        [UIView animateWithDuration:0.2 animations:^{ self.metadataLabel.alpha = 0.0; }
-            completion:^(BOOL finished) { if (finished) self.metadataLabel.hidden = YES; }];
-    }
+    self.metadataVisible = !self.metadataVisible;
+    [self updatePreviewChromeVisibility];
+    [self.view setNeedsLayout];
+    [UIView animateWithDuration:0.2 animations:^{ [self.view layoutIfNeeded]; }];
+}
+
+- (void)assetInfoView:(RLVAssetInfoView *)view editCaption:(NSString *)caption forAsset:(RLVAsset *)asset
+{
+    self.captionEditingAsset = asset;
+    UIAlertView *alert = [[UIAlertView alloc] initWithTitle:NSLocalizedString(@"asset.info.caption", nil)
+        message:nil delegate:self cancelButtonTitle:NSLocalizedString(@"common.cancel", nil)
+        otherButtonTitles:NSLocalizedString(@"asset.info.save_caption", nil), nil];
+    alert.tag = RLVCaptionAlertTag;
+    alert.alertViewStyle = UIAlertViewStylePlainTextInput;
+    UITextField *field = [alert textFieldAtIndex:0];
+    field.placeholder = NSLocalizedString(@"asset.info.add_caption", nil);
+    field.text = caption;
+    [alert show];
+}
+
+- (void)assetInfoView:(RLVAssetInfoView *)view openMapController:(UIViewController *)controller
+{
+    [self.navigationController pushViewController:controller animated:YES];
 }
 
 - (void)confirmDelete:(id)sender
@@ -712,6 +702,22 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 
 - (void)alertView:(UIAlertView *)alertView clickedButtonAtIndex:(NSInteger)buttonIndex
 {
+    if (alertView.tag == RLVCaptionAlertTag) {
+        RLVAsset *asset = self.captionEditingAsset;
+        self.captionEditingAsset = nil;
+        if (buttonIndex == alertView.cancelButtonIndex || !asset) return;
+        NSString *caption = [[alertView textFieldAtIndex:0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSError *error = nil;
+        if ([[RLVAssetStore sharedStore] setCaption:caption forAsset:asset error:&error]) {
+            [self.metadataView refreshCaption:caption forAsset:asset];
+        } else {
+            UIAlertView *failure = [[UIAlertView alloc] initWithTitle:NSLocalizedString(@"asset.info.caption_failed", nil)
+                message:[error localizedDescription] delegate:nil cancelButtonTitle:NSLocalizedString(@"common.ok", nil)
+                otherButtonTitles:nil];
+            [failure show];
+        }
+        return;
+    }
     if (alertView.tag != RLVDeleteConfirmationAlertTag || buttonIndex == alertView.cancelButtonIndex) return;
     NSError *error = nil;
     if (![[RLVAssetStore sharedStore] deleteAsset:self.asset error:&error]) {
@@ -1319,7 +1325,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize previewCache = _previewCache;
 @synthesize imageQueue = _imageQueue;
 @synthesize imageLoadGeneration = _imageLoadGeneration;
-@synthesize metadataLabel = _metadataLabel;
+@synthesize metadataView = _metadataView;
 @synthesize liveBadge = _liveBadge;
 @synthesize toolbar = _toolbar;
 @synthesize player = _player;
@@ -1337,7 +1343,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize livePressGestureRecognizer = _livePressGestureRecognizer;
 @synthesize fullScreenTapGestureRecognizer = _fullScreenTapGestureRecognizer;
 @synthesize fullScreenPreview = _fullScreenPreview;
-@synthesize metadataWasVisibleBeforeFullScreen = _metadataWasVisibleBeforeFullScreen;
+@synthesize metadataVisible = _metadataVisible;
 @synthesize livePressActive = _livePressActive;
 @synthesize delegate = _delegate;
 

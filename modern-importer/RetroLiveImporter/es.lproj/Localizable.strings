@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "Fecha de captura";
 "library.preview.info.imported" = "Fecha de importación";
 "library.preview.info.file" = "Archivo";
+"library.preview.info.caption" = "Descripción";
 "library.preview.info.filename" = "Nombre del archivo";
 "library.preview.info.format" = "Formato";
 "library.preview.info.dimensions" = "Dimensiones";

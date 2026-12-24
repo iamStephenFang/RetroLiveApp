@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "拍攝時間";
 "library.preview.info.imported" = "匯入時間";
 "library.preview.info.file" = "檔案";
+"library.preview.info.caption" = "說明";
 "library.preview.info.filename" = "檔案名稱";
 "library.preview.info.format" = "格式";
 "library.preview.info.dimensions" = "尺寸";

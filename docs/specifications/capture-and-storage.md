@@ -43,6 +43,20 @@ does not copy captures into the system Camera Roll.
    After locking or returning from the Home screen, recover the preview when
    the capture session is available and re-enable the shutter after restart.
 
+## Capture location
+
+- Request location access while the camera is visible and active. Use the
+  system location permission on iOS 6/7 and When In Use authorization on iOS 8.
+- At shutter time, use the most recent valid fix no more than 60 seconds old
+  with horizontal accuracy of 100 meters or better. Capture without a location
+  when permission or a suitable fix is unavailable.
+- Attach the coordinates, hemisphere references, and UTC fix time to the JPEG
+  GPS metadata, including altitude when available. Both still-only and motion
+  captures use this path. Stop location updates when leaving the camera or
+  backgrounding the app.
+- Preserve those metadata through transfer and assembly. The Importer uses the
+  JPEG coordinates for the Photos asset location.
+
 ## Storage transaction
 
 `RLVAssetStore` is the only component that constructs permanent asset paths.
@@ -105,6 +119,10 @@ state, and app build.
    motion capture on and off. Verify that the preview returns and each
    subsequent shutter press saves a photo. Repeat while a shot is in post-roll
    and while the library covers the camera.
+10. With location access allowed and a fresh fix, inspect the original JPEG
+    and imported Photos location for a still and a Live Photo. Repeat with
+    permission denied, location services disabled, and no fresh fix. Verify
+    capture succeeds without coordinates and location updates stop off-camera.
 
 Focus/exposure cases are owned by [Tap to Focus](tap-to-focus.md). Camera chrome
 comparison is owned by [Camera UI Measurements](camera-ui-measurements.md).

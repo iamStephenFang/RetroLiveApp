@@ -182,6 +182,15 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
     RLVAsset *asset = [self.assetStore loadAssetWithIdentifier:assetId error:NULL];
     if (!asset) return [self errorResponseWithStatus:404 message:@"Asset not found."];
+    if ([resource isEqualToString:@"caption"]) {
+        NSError *error = nil;
+        NSString *caption = [self.assetStore captionForAsset:asset error:&error];
+        if (error) return [self errorResponseWithStatus:500 message:@"Unable to read asset caption."];
+        RLVHTTPResponse *response = [RLVHTTPResponse JSONResponseWithStatusCode:200
+            object:@{@"caption": [caption length] > 0 ? (id)caption : [NSNull null]}];
+        response.headers = @{@"Content-Type": @"application/json; charset=utf-8", @"Cache-Control": @"no-store"};
+        return response;
+    }
     NSURL *fileURL = nil;
     NSString *contentType = @"application/octet-stream";
     BOOL supportsRange = NO;

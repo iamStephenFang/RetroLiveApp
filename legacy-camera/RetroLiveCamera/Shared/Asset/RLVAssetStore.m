@@ -229,10 +229,8 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     __block BOOL deleted = NO;
     __block NSError *deleteError = nil;
     void (^deleteBlock)(void) = ^{
-        NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:asset.assetId];
-        NSURL *directory = [asset.photoURL URLByDeletingLastPathComponent];
-        NSURL *expectedDirectory = uuid ? [self.assetsURL URLByAppendingPathComponent:[uuid UUIDString] isDirectory:YES] : nil;
-        if (!expectedDirectory || ![[directory URLByStandardizingPath] isEqual:[expectedDirectory URLByStandardizingPath]]) {
+        NSURL *directory = [self committedDirectoryForAsset:asset];
+        if (!directory) {
             deleteError = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
             return;
         }
@@ -253,6 +251,57 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         else dispatch_async(dispatch_get_main_queue(), notifyBlock);
     }
     return deleted;
+}
+
+- (NSURL *)committedDirectoryForAsset:(RLVAsset *)asset
+{
+    NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:asset.assetId];
+    NSURL *directory = [asset.photoURL URLByDeletingLastPathComponent];
+    NSURL *expectedDirectory = uuid ? [self.assetsURL URLByAppendingPathComponent:[uuid UUIDString] isDirectory:YES] : nil;
+    if (!expectedDirectory || ![[directory URLByStandardizingPath] isEqual:[expectedDirectory URLByStandardizingPath]]) return nil;
+    return directory;
+}
+
+- (NSString *)captionForAsset:(RLVAsset *)asset
+{
+    return [self captionForAsset:asset error:NULL];
+}
+
+- (NSString *)captionForAsset:(RLVAsset *)asset error:(NSError **)error
+{
+    __block NSString *caption = nil;
+    __block NSError *readError = nil;
+    void (^readBlock)(void) = ^{
+        NSURL *directory = [self committedDirectoryForAsset:asset];
+        if (!directory) return;
+        NSURL *url = [directory URLByAppendingPathComponent:@"caption.txt"];
+        caption = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&readError];
+        if ([readError.domain isEqualToString:NSCocoaErrorDomain] &&
+            (readError.code == NSFileReadNoSuchFileError || readError.code == NSFileNoSuchFileError)) readError = nil;
+    };
+    if (dispatch_get_specific(RLVAssetStoreFileQueueKey) == (__bridge void *)self) readBlock();
+    else dispatch_sync(_fileQueue, readBlock);
+    if (error) *error = readError;
+    return caption;
+}
+
+- (BOOL)setCaption:(NSString *)caption forAsset:(RLVAsset *)asset error:(NSError **)error
+{
+    __block BOOL saved = NO;
+    __block NSError *saveError = nil;
+    void (^saveBlock)(void) = ^{
+        NSURL *directory = [self committedDirectoryForAsset:asset];
+        if (!directory || ![asset isComplete]) {
+            saveError = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
+            return;
+        }
+        NSURL *url = [directory URLByAppendingPathComponent:@"caption.txt"];
+        saved = [(caption ?: @"") writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:&saveError];
+    };
+    if (dispatch_get_specific(RLVAssetStoreFileQueueKey) == (__bridge void *)self) saveBlock();
+    else dispatch_sync(_fileQueue, saveBlock);
+    if (error) *error = saveError;
+    return saved;
 }
 
 - (BOOL)validateAssetAtURL:(NSURL *)assetURL error:(NSError **)error

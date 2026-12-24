@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "Captured";
 "library.preview.info.imported" = "Imported";
 "library.preview.info.file" = "File";
+"library.preview.info.caption" = "Caption";
 "library.preview.info.filename" = "Filename";
 "library.preview.info.format" = "Format";
 "library.preview.info.dimensions" = "Dimensions";

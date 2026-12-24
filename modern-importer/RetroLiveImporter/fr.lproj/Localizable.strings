@@ -149,6 +149,7 @@
 "library.preview.info.captured" = "Date de prise";
 "library.preview.info.imported" = "Date d’importation";
 "library.preview.info.file" = "Fichier";
+"library.preview.info.caption" = "Légende";
 "library.preview.info.filename" = "Nom du fichier";
 "library.preview.info.format" = "Format";
 "library.preview.info.dimensions" = "Dimensions";

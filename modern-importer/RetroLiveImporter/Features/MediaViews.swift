@@ -601,6 +601,11 @@ private struct ImportedAssetInfoSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if let caption = item.caption, !caption.isEmpty {
+                    Section(L10n.text("library.preview.info.caption")) {
+                        Text(caption).textSelection(.enabled)
+                    }
+                }
                 Section {
                     LabeledContent(
                         L10n.text("library.preview.info.type"),

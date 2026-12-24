@@ -22,6 +22,12 @@
 "asset.unknown_device" = "جهاز غير معروف";
 "asset.share" = "مشاركة";
 "asset.info" = "معلومات الصورة";
+"asset.info.caption" = "وصف";
+"asset.info.add_caption" = "إضافة وصف";
+"asset.info.save_caption" = "حفظ";
+"asset.info.caption_failed" = "تعذر حفظ الوصف";
+"asset.info.exposure" = "إعدادات التصوير";
+"asset.info.location" = "الموقع";
 "asset.delete" = "حذف";
 "asset.delete.title" = "هل تريد حذف الصورة؟";
 "asset.delete.message" = "ستُحذف هذه الصورة نهائيًا من RetroLive.";

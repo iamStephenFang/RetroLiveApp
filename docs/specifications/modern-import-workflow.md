@@ -217,6 +217,14 @@ independent verification gate:
 - Set `shouldMoveFile = false`; PhotoKit must not consume the assembly cache.
 - Set the PhotoKit creation date from the Manifest's validated
   `createdAt` timestamp for both photo-only and paired imports.
+- Set the Photos asset location from valid GPS coordinates embedded in the
+  JPEG, including hemisphere references, for both photo-only and paired imports.
+  JPEGs without valid GPS coordinates remain eligible for import.
+- Fetch the current caption from the paired camera just before submission and
+  save it with the import record for the Importer information sheet. A camera
+  without the caption route can still import. On iOS 27 or later, also set the
+  caption in the Photos creation request for both asset types. This is a
+  snapshot taken at import time.
 - Treat `performChanges` completion plus a non-empty placeholder local identifier
   as the success boundary. Do not report success when only assembly completed.
 - Wrap PhotoKit behind an injectable protocol so unit tests can cover permission,
