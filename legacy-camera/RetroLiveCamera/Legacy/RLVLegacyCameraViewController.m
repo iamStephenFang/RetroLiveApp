@@ -138,9 +138,9 @@ static UIBezierPath *RLVPreviewOpenIrisPath(CGRect bounds)
     CGFloat bottomHeight = compactCameraChrome ? 50.0 : 96.0;
     CGFloat sideControlSize = compactCameraChrome ? 34.0 : 48.0;
     if (compactCameraChrome) self.thumbnailButton.layer.cornerRadius = 1.0;
-    RLVInstallCameraLayout(root, self.previewView, top, bottom, self.flashButton, self.livePhotoButton,
-        self.aspectRatioButton, self.thumbnailButton, self.shutterButton, shutterSize,
-        bottomHeight, sideControlSize, self.cameraSwitchButton);
+    self.cameraLayout = RLVInstallCameraLayout(root, self.previewView, top, bottom, self.flashButton,
+        self.livePhotoButton, self.aspectRatioButton, self.thumbnailButton, self.shutterButton,
+        shutterSize, bottomHeight, sideControlSize, self.cameraSwitchButton);
 
     self.rotatingControls = [NSArray arrayWithObjects:self.flashButton, self.livePhotoButton, self.aspectRatioButton,
         self.cameraSwitchButton, self.thumbnailButton, nil];

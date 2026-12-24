@@ -19,8 +19,15 @@ FOUNDATION_EXPORT UIImage *RLVTintedInterfaceImage(UIImage *image, UIColor *colo
 FOUNDATION_EXPORT UIImage *RLVLiveControlBackgroundImage(BOOL flatInterface, BOOL active);
 /// Creates a legacy metal-style button with the shared sizing and highlight behavior.
 FOUNDATION_EXPORT UIButton *RLVCreateMetalButton(void);
+/// Owns the camera chrome constraints whose horizontal order follows the landscape direction.
+@interface RLVCameraLayout : NSObject
+/// Swaps the bottom corner controls (and the top controls aligned to them) in portrait
+/// coordinates. Landscape right uses YES so aspect stays at the top edge of the screen.
+- (void)setCornerControlsMirrored:(BOOL)mirrored;
+@end
+
 /// Installs the complete camera chrome layout using measured control sizes.
-FOUNDATION_EXPORT void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
+FOUNDATION_EXPORT RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
     UIView *topChromeView, UIView *bottomChromeView, UIView *flashButton, UIView *livePhotoButton,
     UIView *aspectRatioButton, UIView *thumbnailButton, UIView *shutterButton, CGSize shutterSize,
     CGFloat bottomHeight, CGFloat sideControlSize, UIView *cameraSwitchButton);

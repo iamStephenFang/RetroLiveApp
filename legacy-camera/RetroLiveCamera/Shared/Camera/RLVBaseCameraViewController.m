@@ -10,6 +10,7 @@
 #import "RLVThumbnailLoader.h"
 #import "RLVZoomIndicatorView.h"
 #import <QuartzCore/QuartzCore.h>
+#import <math.h>
 
 static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
@@ -638,8 +639,13 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     [self.previewInteraction cancelFocusFeedback];
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
+    // Landscape right mirrors the portrait corner order so the aspect control stays
+    // against the top edge of the screen, matching the accepted landscape left layout.
+    [self.cameraLayout setCornerControlsMirrored:(transform.b < -0.5)];
+    self.shutterButton.iconRotation = atan2(transform.b, transform.a);
     [UIView animateWithDuration:0.22 animations:^{
         for (UIView *control in self.rotatingControls) control.transform = transform;
+        [self.view layoutIfNeeded];
         [self updateLiveCaptureIndicatorLayout];
         [self updateZoomIndicatorLayout];
     }];

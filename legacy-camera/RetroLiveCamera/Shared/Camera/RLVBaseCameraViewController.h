@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 
 @class RLVDeviceCapabilities;
+@class RLVCameraLayout;
 @class RLVShutterButton;
 
 @protocol RLVFocusPreviewViewDelegate;
@@ -33,6 +34,8 @@
 @property (nonatomic, strong) UIButton *aspectRatioButton;
 /// Chrome controls that follow controlTransform; the preview and thumbnail use separate orientation rules.
 @property (nonatomic, strong) NSArray *rotatingControls;
+/// Layout constraints whose corner-control order follows the current landscape direction.
+@property (nonatomic, strong) RLVCameraLayout *cameraLayout;
 /// Hardware capability snapshot used to enable or degrade optional camera features.
 @property (nonatomic, strong, readonly) RLVDeviceCapabilities *capabilities;
 /// Blocks camera controls while a subclass reveals the preview.

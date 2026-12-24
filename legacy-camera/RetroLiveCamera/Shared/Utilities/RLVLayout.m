@@ -170,7 +170,33 @@ UIButton *RLVCreateMetalButton(void)
     return button;
 }
 
-void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
+@interface RLVCameraLayout ()
+@property (nonatomic, weak) UIView *bottomChromeView;
+@property (nonatomic, strong) NSLayoutConstraint *thumbnailLeadingConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *thumbnailTrailingConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *switchLeadingConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *switchTrailingConstraint;
+@property (nonatomic, assign) BOOL cornerControlsMirrored;
+@end
+
+@implementation RLVCameraLayout
+
+- (void)setCornerControlsMirrored:(BOOL)mirrored
+{
+    if (_cornerControlsMirrored == mirrored) return;
+    _cornerControlsMirrored = mirrored;
+    UIView *bottom = self.bottomChromeView;
+    if (!bottom) return;
+    [bottom removeConstraints:@[self.thumbnailLeadingConstraint, self.thumbnailTrailingConstraint,
+        self.switchLeadingConstraint, self.switchTrailingConstraint]];
+    [bottom addConstraints:mirrored
+        ? @[self.thumbnailTrailingConstraint, self.switchLeadingConstraint]
+        : @[self.thumbnailLeadingConstraint, self.switchTrailingConstraint]];
+}
+
+@end
+
+RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
     UIView *topChromeView, UIView *bottomChromeView, UIView *flashButton, UIView *livePhotoButton,
     UIView *aspectRatioButton, UIView *thumbnailButton, UIView *shutterButton, CGSize shutterSize,
     CGFloat bottomHeight, CGFloat sideControlSize, UIView *cameraSwitchButton)
@@ -189,16 +215,37 @@ void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
         topChromeView, NSLayoutAttributeCenterX);
     RLVAddVisualConstraints(bottomChromeView,
         @{@"thumbnail": thumbnailButton, @"shutter": shutterButton, @"switch": cameraSwitchButton},
-        @[[NSString stringWithFormat:@"H:|-14-[thumbnail(%.0f)]", sideControlSize],
-          [NSString stringWithFormat:@"H:[switch(%.0f)]-14-|", sideControlSize],
-          [NSString stringWithFormat:@"V:[thumbnail(%.0f)]", sideControlSize],
+        @[[NSString stringWithFormat:@"V:[thumbnail(%.0f)]", sideControlSize],
           [NSString stringWithFormat:@"V:[switch(%.0f)]", sideControlSize]]);
+    [bottomChromeView addConstraints:@[
+        [NSLayoutConstraint constraintWithItem:thumbnailButton attribute:NSLayoutAttributeWidth
+            relatedBy:NSLayoutRelationEqual toItem:nil attribute:NSLayoutAttributeNotAnAttribute
+            multiplier:1.0 constant:sideControlSize],
+        [NSLayoutConstraint constraintWithItem:cameraSwitchButton attribute:NSLayoutAttributeWidth
+            relatedBy:NSLayoutRelationEqual toItem:nil attribute:NSLayoutAttributeNotAnAttribute
+            multiplier:1.0 constant:sideControlSize]]];
     // Keep the opposite controls at the same distance from the screen edges
     // when the portrait-locked camera is held in either landscape orientation.
     RLVAlignViews(rootView, flashButton, NSLayoutAttributeCenterX,
         thumbnailButton, NSLayoutAttributeCenterX);
     RLVAlignViews(rootView, aspectRatioButton, NSLayoutAttributeCenterX,
         cameraSwitchButton, NSLayoutAttributeCenterX);
+    RLVCameraLayout *cameraLayout = [[RLVCameraLayout alloc] init];
+    cameraLayout.bottomChromeView = bottomChromeView;
+    cameraLayout.thumbnailLeadingConstraint = [NSLayoutConstraint constraintWithItem:thumbnailButton
+        attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
+        attribute:NSLayoutAttributeLeading multiplier:1.0 constant:14.0];
+    cameraLayout.thumbnailTrailingConstraint = [NSLayoutConstraint constraintWithItem:thumbnailButton
+        attribute:NSLayoutAttributeTrailing relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
+        attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:-14.0];
+    cameraLayout.switchLeadingConstraint = [NSLayoutConstraint constraintWithItem:cameraSwitchButton
+        attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
+        attribute:NSLayoutAttributeLeading multiplier:1.0 constant:14.0];
+    cameraLayout.switchTrailingConstraint = [NSLayoutConstraint constraintWithItem:cameraSwitchButton
+        attribute:NSLayoutAttributeTrailing relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
+        attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:-14.0];
+    [bottomChromeView addConstraints:@[cameraLayout.thumbnailLeadingConstraint,
+        cameraLayout.switchTrailingConstraint]];
     [bottomChromeView addConstraint:[NSLayoutConstraint constraintWithItem:shutterButton
         attribute:NSLayoutAttributeWidth relatedBy:NSLayoutRelationEqual toItem:nil
         attribute:NSLayoutAttributeNotAnAttribute multiplier:1.0 constant:shutterSize.width]];
@@ -213,4 +260,5 @@ void RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
         bottomChromeView, NSLayoutAttributeCenterY);
     RLVAlignViews(bottomChromeView, cameraSwitchButton, NSLayoutAttributeCenterY,
         bottomChromeView, NSLayoutAttributeCenterY);
+    return cameraLayout;
 }
