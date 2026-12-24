@@ -160,8 +160,12 @@ def prepare(target):
             else:
                 shutil.copy2(src, dest)
         info = plistlib.loads((PROJECT / config['INFOPLIST_FILE']).read_bytes())
+        version_number = str(os.environ.get('CURRENT_PROJECT_VERSION') or config.get('CURRENT_PROJECT_VERSION') or '1')
+        if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', version_number):
+            raise ValueError(f'Unsupported build number: {version_number}')
         replacements = {'$(EXECUTABLE_NAME)': app, '$(PRODUCT_NAME)': app,
-                        '$(PRODUCT_BUNDLE_IDENTIFIER)': config['PRODUCT_BUNDLE_IDENTIFIER']}
+                        '$(PRODUCT_BUNDLE_IDENTIFIER)': config['PRODUCT_BUNDLE_IDENTIFIER'],
+                        '$(CURRENT_PROJECT_VERSION)': version_number}
         info = {key: replacements.get(value, value) if isinstance(value, str) else value for key, value in info.items()}
         info.update(MinimumOSVersion=minimum, UIDeviceFamily=[1], CFBundleSupportedPlatforms=['iPhoneOS'], DTSDKName=f'iphoneos{sdk}')
         (stage / 'Info.plist').write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
@@ -171,6 +175,9 @@ def prepare(target):
         stage.rename(destination)
     includes = [path.replace('$(SRCROOT)/', '') for path in config['HEADER_SEARCH_PATHS']]
     defines = [flag for flag in config['GCC_PREPROCESSOR_DEFINITIONS'] if flag != '$(inherited)']
+    diagnostics = os.environ.get('RLV_PERFORMANCE_DIAGNOSTICS') == '1'
+    if diagnostics:
+        defines.append('RLV_PERFORMANCE_DIAGNOSTICS=1')
     flags = ['-fobjc-arc', '-std=gnu99'] + [f'-I{path}' for path in includes] + [f'-D{flag}' for flag in defines]
     linker = f'-fuse-ld={PREFIX}ld -mlinker-version=450 -Wl,-no_data_const -Wl,-no_fixup_chains -Wl,-sdk_version,{sdk}'
     (folder / 'Makefile').write_text(f'''TARGET := iphone:clang:{sdk}:{minimum}
@@ -190,7 +197,7 @@ APPLICATION_NAME := {app}
 {app}_LDFLAGS := {linker}
 include $(THEOS_MAKE_PATH)/application.mk
 ''')
-    print(f'{app}: {len(sources)} Objective-C files, {len(frameworks)} frameworks, {len(resources)} resource entries; iOS {minimum}, SDK {sdk}, {" ".join(archs)}')
+    print(f'{app}: {len(sources)} Objective-C files, {len(frameworks)} frameworks, {len(resources)} resource entries; iOS {minimum}, SDK {sdk}, {" ".join(archs)}, build {version_number}{", performance diagnostics" if diagnostics else ""}')
     return folder
 
 

@@ -1,0 +1,9 @@
+// Copy outside the synchronized checkout. Use one copy per camera target and
+// replace the bundle ID and profile with values provisioned for that target.
+PRODUCT_BUNDLE_IDENTIFIER = com.retrolive.camera.legacy.perf
+CODE_SIGN_IDENTITY = iPhone Developer
+PROVISIONING_PROFILE = YOUR_PROFILE_UUID
+
+// Use a new build number for each baseline/candidate build.
+CURRENT_PROJECT_VERSION = 101
+OTHER_CFLAGS = $(inherited) -DRLV_PERFORMANCE_DIAGNOSTICS=1

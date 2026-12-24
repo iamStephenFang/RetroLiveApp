@@ -540,6 +540,15 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     self.pendingMotionRequested = self.isMotionCaptureEnabled && self.isRecordingMotion;
     self.pendingMotionSourceReady = NO;
     self.pendingSourceStillImageTimeSeconds = 0.0;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    event.performanceTrace = [[RLVPerformanceTrace alloc] initWithKind:@"capture" identifier:event.assetId context:@{
+        @"live_enabled": @(self.isMotionCaptureEnabled),
+        @"motion_requested": @(self.pendingMotionRequested),
+        @"camera": event.cameraPosition == AVCaptureDevicePositionFront ? @"front" : @"back",
+        @"ratio": event.aspectRatio,
+        @"flash": event.flashMode
+    }];
+#endif
     [self updateState:RLVCaptureStateCapturing];
 
     dispatch_async(_sessionQueue, ^{
@@ -574,6 +583,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
                     [self failPendingCapture:error ?: [self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
                     return;
                 }
+                RLVPerfMark(event, @"jpeg_ready");
                 [self applyStillImagePresentationTime:presentationTime toEvent:event];
                 self.pendingPhotoData = data;
                 [self beginPendingMotionExportIfReady];
@@ -585,6 +595,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         if (self.pendingMotionRequested && self.recordingURL) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(RLVTargetPostRollSeconds * NSEC_PER_SEC)), self->_sessionQueue, ^{
                 if (self.pendingEvent == event && self.recordingURL) {
+                    RLVPerfMark(event, @"stop_recording_requested");
                     [self stopRollingRecording];
                 }
             });
@@ -954,7 +965,9 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     exportSession.outputURL = outputURL;
     exportSession.outputFileType = AVFileTypeQuickTimeMovie;
     exportSession.timeRange = CMTimeRangeMake(CMTimeMakeWithSeconds(start, 600), CMTimeMakeWithSeconds(end - start, 600));
+    RLVPerfMark(event, @"motion_export_started");
     [exportSession exportAsynchronouslyWithCompletionHandler:^{
+        RLVPerfMark(event, @"motion_export_finished");
         dispatch_async(self->_sessionQueue, ^{
             [[NSFileManager defaultManager] removeItemAtURL:sourceURL error:NULL];
             if ([exportSession status] != AVAssetExportSessionStatusCompleted) {
@@ -1003,6 +1016,8 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     RLVCaptureEvent *event = self.pendingEvent;
     NSData *photoData = self.pendingPhotoData;
     NSURL *completedMotionURL = self.pendingMotionURL;
+    if (completedMotionURL) RLVPerfMark(event, @"motion_ready");
+    RLVPerfMark(event, @"capture_ready");
     self.pendingEvent = nil;
     self.pendingPhotoData = nil;
     self.pendingMotionURL = nil;
@@ -1042,6 +1057,9 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 
 - (void)failPendingCapture:(NSError *)error
 {
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    [self.pendingEvent.performanceTrace finish:@"capture_failed" error:error];
+#endif
     if (self.pendingMotionURL) [[NSFileManager defaultManager] removeItemAtURL:self.pendingMotionURL error:NULL];
     if (self.pendingMotionSourceReady && self.rollingURL) {
         [[NSFileManager defaultManager] removeItemAtURL:self.rollingURL error:NULL];
