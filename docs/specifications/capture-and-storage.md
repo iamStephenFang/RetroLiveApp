@@ -27,7 +27,10 @@ does not copy captures into the system Camera Roll.
    configured post-roll window. Prefer the Photo preset with video and audio
    sample outputs, encoded by `RLVFrameMovieRecorder`, to preserve the native
    still resolution and framing. If that configuration is unsupported, use
-   the system movie output with a video-compatible preset.
+   the system movie output with a video-compatible preset. Where the Photo
+   preset leaves the audio data-output connection inactive (observed on iOS 6
+   iPhone 4S), capture audio through a dedicated audio-only capture session and
+   feed the same recorder so the movie still contains an audio track.
 4. Derive the JPEG's source-movie position from its sample-buffer presentation
    timestamp relative to the first recorded video frame or, with the system
    movie output, from a compatible capture-session clock.
