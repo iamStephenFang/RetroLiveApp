@@ -54,7 +54,9 @@ static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
         RLVThumbnailLoader *strongLoader = loader;
         if (!strongLoader || generation != strongLoader->_requestGeneration) return;
         (void)error;
+#if RLV_PERFORMANCE_DIAGNOSTICS
         [strongLoader.performanceTrace mark:@"thumbnail_lookup_finished"];
+#endif
         RLVAsset *asset = [assets count] > 0 ? [assets objectAtIndex:0] : nil;
         if (!asset) {
             [strongLoader finishWithResult:RLVThumbnailResultNoAsset image:NULL generation:generation];
