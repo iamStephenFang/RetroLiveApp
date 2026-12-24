@@ -82,7 +82,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.previewClipView.clipsToBounds = YES;
     self.previewClipView.userInteractionEnabled = NO;
     [self.previewView insertSubview:self.previewClipView atIndex:0];
-    [self.previewView.layer insertSublayer:self.previewClipView.layer atIndex:0];
 
     self.shutterOverlay = [[UIView alloc] initWithFrame:self.previewView.bounds];
     self.shutterOverlay.backgroundColor = [UIColor blackColor];
@@ -583,9 +582,10 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
           requestGeneration:(NSUInteger)requestGeneration
 {
     (void)controller;
+    (void)maximumZoomFactor;
+    (void)requestGeneration;
     [self updatePreviewLayerZoom];
-    [self.previewInteraction didChangeZoomFactor:zoomFactor maximumZoomFactor:maximumZoomFactor
-                               requestGeneration:requestGeneration];
+    [self.previewInteraction didChangeZoomFactor:zoomFactor];
     [self updateCameraControls];
 }
 

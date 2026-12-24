@@ -38,8 +38,6 @@
 - (BOOL)focusPreviewViewDidRequestCenterFocus:(RLVFocusPreviewView *)previewView;
 
 /// Updates the zoom readout after the capture controller reports a magnification change.
-- (void)didChangeZoomFactor:(CGFloat)zoomFactor
-         maximumZoomFactor:(CGFloat)maximumZoomFactor
-          requestGeneration:(NSUInteger)requestGeneration;
+- (void)didChangeZoomFactor:(CGFloat)zoomFactor;
 
 @end

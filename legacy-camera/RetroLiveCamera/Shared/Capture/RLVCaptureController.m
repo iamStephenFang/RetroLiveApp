@@ -34,7 +34,6 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 // iOS 6 rejects a simultaneous audio data output while the main session is
 // configured with the Photo preset. Capture audio in its own session there.
 @property (nonatomic, strong) AVCaptureSession *audioFallbackSession;
-@property (nonatomic, strong) AVCaptureDeviceInput *audioFallbackInput;
 @property (nonatomic, strong) AVCaptureAudioDataOutput *audioFallbackDataOutput;
 @property (atomic, strong) RLVFrameMovieRecorder *frameRecorder;
 @property (atomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
@@ -712,7 +711,6 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         NSLog(@"RetroLive: fallback audio capture failed to start");
         return;
     }
-    self.audioFallbackInput = input;
     self.audioFallbackDataOutput = output;
     self.audioFallbackSession = fallback;
 }
@@ -722,7 +720,6 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     if (!self.audioFallbackSession) return;
     AVCaptureSession *fallback = self.audioFallbackSession;
     self.audioFallbackSession = nil;
-    self.audioFallbackInput = nil;
     self.audioFallbackDataOutput = nil;
     [fallback stopRunning];
 }

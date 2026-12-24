@@ -16,7 +16,6 @@
 @property (nonatomic, assign) NSUInteger focusRequestGeneration;
 @property (nonatomic, assign) CGFloat previousPinchScale;
 @property (nonatomic, assign, getter=isZoomGestureActive) BOOL zoomGestureActive;
-@property (nonatomic, assign) NSUInteger zoomDiscreteFeedbackGeneration;
 @end
 
 @implementation RLVPreviewInteractionController
@@ -96,8 +95,9 @@
     (void)sender;
     if (![self isInteractionAllowed]) return;
     [self cancelFocusFeedback];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:1.0];
+    [self showZoomIndicator];
+    [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
+    [self.captureController requestZoomFactor:1.0];
 }
 
 - (void)previewPinched:(UIPinchGestureRecognizer *)recognizer
@@ -166,7 +166,6 @@
 {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
     self.zoomGestureActive = NO;
-    self.zoomDiscreteFeedbackGeneration = 0;
     [self.zoomIndicatorView hideAnimated];
 }
 
@@ -204,19 +203,11 @@
 }
 
 - (void)didChangeZoomFactor:(CGFloat)zoomFactor
-         maximumZoomFactor:(CGFloat)maximumZoomFactor
-          requestGeneration:(NSUInteger)requestGeneration
 {
-    (void)maximumZoomFactor;
     [self.zoomIndicatorView setZoomFactor:zoomFactor];
-    BOOL persistentFeedback = RLVZoomFactorRequiresPersistentFeedback(zoomFactor);
-    if (self.isZoomGestureActive || persistentFeedback) {
-        self.zoomDiscreteFeedbackGeneration = 0;
+    if (self.isZoomGestureActive || RLVZoomFactorRequiresPersistentFeedback(zoomFactor)) {
         [self showZoomIndicator];
-    } else if (!self.zoomIndicatorView.hidden ||
-               (self.zoomDiscreteFeedbackGeneration == requestGeneration && requestGeneration > 0)) {
-        self.zoomDiscreteFeedbackGeneration = 0;
-        [self showZoomIndicator];
+    } else if (!self.zoomIndicatorView.hidden) {
         [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
     }
 }
@@ -232,6 +223,5 @@
 @synthesize focusRequestGeneration = _focusRequestGeneration;
 @synthesize previousPinchScale = _previousPinchScale;
 @synthesize zoomGestureActive = _zoomGestureActive;
-@synthesize zoomDiscreteFeedbackGeneration = _zoomDiscreteFeedbackGeneration;
 
 @end
