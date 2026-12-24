@@ -15,8 +15,8 @@
      audioEnabled:(BOOL)audioEnabled
   maximumDuration:(NSTimeInterval)maximumDuration
        completion:(void (^)(NSURL *url, NSError *error))completion;
-- (void)appendVideoSampleBuffer:(CMSampleBufferRef)sample;
-- (void)appendAudioSampleBuffer:(CMSampleBufferRef)sample;
+- (BOOL)appendVideoSampleBuffer:(CMSampleBufferRef)sample;
+- (BOOL)appendAudioSampleBuffer:(CMSampleBufferRef)sample;
 - (void)stopRecording;
 
 @end

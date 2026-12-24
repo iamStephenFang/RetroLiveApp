@@ -271,49 +271,50 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
     return YES;
 }
 
-- (void)appendVideoSampleBuffer:(CMSampleBufferRef)sample
+- (BOOL)appendVideoSampleBuffer:(CMSampleBufferRef)sample
 {
-    if (self.finishing || !CMSampleBufferDataIsReady(sample)) return;
-    if (!self.writer && ![self startWriterWithSampleBuffer:sample]) return;
+    if (self.finishing || !CMSampleBufferDataIsReady(sample)) return NO;
+    CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (!CMTIME_IS_NUMERIC(time)) return NO;
+    if (!self.writer && ![self startWriterWithSampleBuffer:sample]) return NO;
     if (self.writer.status != AVAssetWriterStatusWriting) {
         [self finishWithError:self.writer.error];
-        return;
+        return NO;
     }
-    if (self.videoInput.readyForMoreMediaData) {
-        BOOL appended = NO;
-        CVPixelBufferRef zoomed = NULL;
-        if (self.softwareZoomFactor > 1.0001) {
-            zoomed = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
-                                                self.pixelBufferAdaptor.pixelBufferPool);
-        }
-        if (zoomed) {
-            CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
-            appended = [self.pixelBufferAdaptor appendPixelBuffer:zoomed withPresentationTime:time];
-            CFRelease(zoomed);
-        } else {
-            appended = [self.videoInput appendSampleBuffer:sample];
-        }
-        if (!appended) {
-            [self finishWithError:self.writer.error];
-            return;
-        }
+    if (!self.videoInput.readyForMoreMediaData) return NO;
+    BOOL appended = NO;
+    CVPixelBufferRef zoomed = NULL;
+    if (self.softwareZoomFactor > 1.0001) {
+        zoomed = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
+                                            self.pixelBufferAdaptor.pixelBufferPool);
     }
-    CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (zoomed) {
+        appended = [self.pixelBufferAdaptor appendPixelBuffer:zoomed withPresentationTime:time];
+        CFRelease(zoomed);
+    } else {
+        appended = [self.videoInput appendSampleBuffer:sample];
+    }
+    if (!appended) {
+        [self finishWithError:self.writer.error];
+        return NO;
+    }
     if (CMTimeGetSeconds(CMTimeSubtract(time, self.startTime)) >= self.maximumDuration) {
         [self stopRecording];
     }
+    return YES;
 }
 
-- (void)appendAudioSampleBuffer:(CMSampleBufferRef)sample
+- (BOOL)appendAudioSampleBuffer:(CMSampleBufferRef)sample
 {
-    if (!self.recording || !self.audioInput.readyForMoreMediaData ||
-        !CMSampleBufferDataIsReady(sample)) return;
+    if (self.finishing || !self.recording || !self.audioInput.readyForMoreMediaData ||
+        !CMSampleBufferDataIsReady(sample)) return NO;
     CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
-    if (CMTIME_IS_NUMERIC(time) && CMTimeCompare(time, self.startTime) >= 0) {
-        if (![self.audioInput appendSampleBuffer:sample]) {
-            [self finishWithError:self.writer.error];
-        }
+    if (!CMTIME_IS_NUMERIC(time) || CMTimeCompare(time, self.startTime) < 0) return NO;
+    if (![self.audioInput appendSampleBuffer:sample]) {
+        [self finishWithError:self.writer.error];
+        return NO;
     }
+    return YES;
 }
 
 - (void)finishWithError:(NSError *)error

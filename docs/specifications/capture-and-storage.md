@@ -117,8 +117,8 @@ state, and app build.
    and Manifest orientation agreement for front and rear cameras.
 3. Exercise supported flash modes, camera switching, background/foreground,
    low storage, forced termination during staging, and relaunch recovery.
-4. For warmed motion captures, verify approximately 1.5 seconds of pre-roll and
-   post-roll, still-time error no greater than 200 ms, correct movie orientation,
+4. For warmed motion captures, verify approximately 0.25 seconds of pre-roll and
+   2.75 seconds of post-roll, still-time error no greater than 200 ms, correct movie orientation,
    and audio when permission and hardware allow it.
 5. Repeat near startup and a rolling-segment boundary; shortened motion must be
    reported accurately rather than padded or fabricated.
