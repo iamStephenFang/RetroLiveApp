@@ -32,6 +32,9 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @property (nonatomic, assign, readonly) RLVCaptureState state;
 /// Layer attached to the current session; it may be replaced during foreground recovery.
 @property (atomic, strong, readonly) AVCaptureVideoPreviewLayer *previewLayer;
+/// Visible, unzoomed preview rectangle in previewView coordinates. Owned by
+/// the camera view and used for gesture hit-testing and overlay layout.
+@property (nonatomic, assign) CGRect previewVisibleFrame;
 /// For video-data capture, true after the first frame from the current run.
 @property (nonatomic, assign, readonly, getter=isPreviewFrameReady) BOOL previewFrameReady;
 @property (nonatomic, assign, readonly) AVCaptureDevicePosition cameraPosition;
@@ -42,6 +45,9 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 /// Latest clamped target requested on the main thread.
 @property (nonatomic, assign, readonly) CGFloat requestedZoomFactor;
 @property (nonatomic, assign, readonly) CGFloat maximumZoomFactor;
+/// YES when preview pixels must be zoomed in software because the active
+/// pipeline cannot use AVCaptureDevice.videoZoomFactor (iOS 6).
+@property (nonatomic, assign, readonly) BOOL usesSoftwareZoom;
 @property (nonatomic, assign, readonly, getter=isRecordingMotion) BOOL recordingMotion;
 /// Whether rolling motion should accompany stills when the device supports it.
 @property (nonatomic, assign, getter=isMotionCaptureEnabled) BOOL motionCaptureEnabled;

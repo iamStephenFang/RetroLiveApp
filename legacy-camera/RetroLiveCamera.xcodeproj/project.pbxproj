@@ -19,6 +19,11 @@
 		A0000000000000000000000B /* RLVAssetStore.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000B /* RLVAssetStore.m */; };
 		A0000000000000000000000C /* RLVShutterButton.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000C /* RLVShutterButton.m */; };
 		A0000000000000000000000D /* RLVBaseCameraViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000D /* RLVBaseCameraViewController.m */; };
+		A00000000000000000000040 /* RLVFocusReticleView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000040 /* RLVFocusReticleView.m */; };
+		A00000000000000000000041 /* RLVLiveCaptureIndicatorView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000041 /* RLVLiveCaptureIndicatorView.m */; };
+		A00000000000000000000042 /* RLVZoomIndicatorView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000042 /* RLVZoomIndicatorView.m */; };
+		A00000000000000000000043 /* RLVThumbnailLoader.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000043 /* RLVThumbnailLoader.m */; };
+		A00000000000000000000044 /* RLVPreviewInteractionController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000044 /* RLVPreviewInteractionController.m */; };
 		A0000000000000000000000E /* RLVLegacyCameraViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000E /* RLVLegacyCameraViewController.m */; };
 		A00000000000000000000010 /* RLVLibraryViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000010 /* RLVLibraryViewController.m */; };
 		A00000000000000000000011 /* RLVAssetDetailViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* RLVAssetDetailViewController.m */; };
@@ -41,6 +46,7 @@
 		A10000000000000000000008 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* CoreVideo.framework */; };
 		A10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		A1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
+		A1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
 		A30000000000000000000001 /* RetroLiveLegacyIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* RetroLiveLegacyIcon.png */; };
 		A30000000000000000000002 /* RetroLiveLegacyIcon@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* RetroLiveLegacyIcon@2x.png */; };
 		A30000000000000000000003 /* RetroLiveLegacyIcon-Small.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000003 /* RetroLiveLegacyIcon-Small.png */; };
@@ -59,6 +65,11 @@
 		B0000000000000000000000B /* RLVAssetStore.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000B /* RLVAssetStore.m */; };
 		B0000000000000000000000C /* RLVShutterButton.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000C /* RLVShutterButton.m */; };
 		B0000000000000000000000D /* RLVBaseCameraViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000D /* RLVBaseCameraViewController.m */; };
+		B00000000000000000000040 /* RLVFocusReticleView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000040 /* RLVFocusReticleView.m */; };
+		B00000000000000000000041 /* RLVLiveCaptureIndicatorView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000041 /* RLVLiveCaptureIndicatorView.m */; };
+		B00000000000000000000042 /* RLVZoomIndicatorView.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000042 /* RLVZoomIndicatorView.m */; };
+		B00000000000000000000043 /* RLVThumbnailLoader.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000043 /* RLVThumbnailLoader.m */; };
+		B00000000000000000000044 /* RLVPreviewInteractionController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000044 /* RLVPreviewInteractionController.m */; };
 		B0000000000000000000000F /* RLVClassicCameraViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000F /* RLVClassicCameraViewController.m */; };
 		B00000000000000000000010 /* RLVLibraryViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000010 /* RLVLibraryViewController.m */; };
 		B00000000000000000000011 /* RLVAssetDetailViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* RLVAssetDetailViewController.m */; };
@@ -81,6 +92,7 @@
 		B10000000000000000000008 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* CoreVideo.framework */; };
 		B10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		B1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
+		B1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
 		B30000000000000000000001 /* RetroLiveClassicIcon-60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000001 /* RetroLiveClassicIcon-60@2x.png */; };
 		B30000000000000000000002 /* RetroLiveClassicIcon-60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000002 /* RetroLiveClassicIcon-60@3x.png */; };
 		B30000000000000000000003 /* RetroLiveClassicIcon-40@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F40000000000000000000003 /* RetroLiveClassicIcon-40@2x.png */; };
@@ -115,6 +127,11 @@
 		F0000000000000000000000B /* RLVAssetStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVAssetStore.m; sourceTree = "<group>"; };
 		F0000000000000000000000C /* RLVShutterButton.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVShutterButton.m; sourceTree = "<group>"; };
 		F0000000000000000000000D /* RLVBaseCameraViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVBaseCameraViewController.m; sourceTree = "<group>"; };
+		F00000000000000000000040 /* RLVFocusReticleView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFocusReticleView.m; sourceTree = "<group>"; };
+		F00000000000000000000041 /* RLVLiveCaptureIndicatorView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVLiveCaptureIndicatorView.m; sourceTree = "<group>"; };
+		F00000000000000000000042 /* RLVZoomIndicatorView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVZoomIndicatorView.m; sourceTree = "<group>"; };
+		F00000000000000000000043 /* RLVThumbnailLoader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVThumbnailLoader.m; sourceTree = "<group>"; };
+		F00000000000000000000044 /* RLVPreviewInteractionController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVPreviewInteractionController.m; sourceTree = "<group>"; };
 		F0000000000000000000000E /* RLVLegacyCameraViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVLegacyCameraViewController.m; sourceTree = "<group>"; };
 		F0000000000000000000000F /* RLVClassicCameraViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVClassicCameraViewController.m; sourceTree = "<group>"; };
 		F00000000000000000000010 /* RLVLibraryViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVLibraryViewController.m; sourceTree = "<group>"; };
@@ -142,6 +159,7 @@
 		F10000000000000000000008 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		F10000000000000000000009 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000A /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
+		F1000000000000000000000B /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		F80000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F20000000000000000000001 /* RLVAppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAppDelegate.h; sourceTree = "<group>"; };
 		F20000000000000000000004 /* RLVCaptureEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureEvent.h; sourceTree = "<group>"; };
@@ -154,6 +172,11 @@
 		F2000000000000000000000A /* RLVAssetStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAssetStore.h; sourceTree = "<group>"; };
 		F2000000000000000000000B /* RLVShutterButton.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVShutterButton.h; sourceTree = "<group>"; };
 		F2000000000000000000000C /* RLVBaseCameraViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVBaseCameraViewController.h; sourceTree = "<group>"; };
+		F20000000000000000000040 /* RLVFocusReticleView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFocusReticleView.h; sourceTree = "<group>"; };
+		F20000000000000000000041 /* RLVLiveCaptureIndicatorView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLiveCaptureIndicatorView.h; sourceTree = "<group>"; };
+		F20000000000000000000042 /* RLVZoomIndicatorView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVZoomIndicatorView.h; sourceTree = "<group>"; };
+		F20000000000000000000043 /* RLVThumbnailLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVThumbnailLoader.h; sourceTree = "<group>"; };
+		F20000000000000000000044 /* RLVPreviewInteractionController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVPreviewInteractionController.h; sourceTree = "<group>"; };
 		F2000000000000000000000D /* RLVLegacyCameraViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLegacyCameraViewController.h; sourceTree = "<group>"; };
 		F2000000000000000000000E /* RLVClassicCameraViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVClassicCameraViewController.h; sourceTree = "<group>"; };
 		F2000000000000000000000F /* RLVLibraryViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLibraryViewController.h; sourceTree = "<group>"; };
@@ -229,6 +252,7 @@
 				A10000000000000000000008 /* CoreVideo.framework in Frameworks */,
 				A10000000000000000000009 /* CoreLocation.framework in Frameworks */,
 				A1000000000000000000000A /* MapKit.framework in Frameworks */,
+				A1000000000000000000000B /* Accelerate.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -246,6 +270,7 @@
 				B10000000000000000000008 /* CoreVideo.framework in Frameworks */,
 				B10000000000000000000009 /* CoreLocation.framework in Frameworks */,
 				B1000000000000000000000A /* MapKit.framework in Frameworks */,
+				B1000000000000000000000B /* Accelerate.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -291,6 +316,7 @@
 				F10000000000000000000008 /* CoreVideo.framework */,
 				F10000000000000000000009 /* CoreLocation.framework */,
 				F1000000000000000000000A /* MapKit.framework */,
+				F1000000000000000000000B /* Accelerate.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -399,6 +425,16 @@
 				F0000000000000000000000D /* RLVBaseCameraViewController.m */,
 				F2000000000000000000000B /* RLVShutterButton.h */,
 				F0000000000000000000000C /* RLVShutterButton.m */,
+				F20000000000000000000040 /* RLVFocusReticleView.h */,
+				F00000000000000000000040 /* RLVFocusReticleView.m */,
+				F20000000000000000000041 /* RLVLiveCaptureIndicatorView.h */,
+				F00000000000000000000041 /* RLVLiveCaptureIndicatorView.m */,
+				F20000000000000000000042 /* RLVZoomIndicatorView.h */,
+				F00000000000000000000042 /* RLVZoomIndicatorView.m */,
+				F20000000000000000000043 /* RLVThumbnailLoader.h */,
+				F00000000000000000000043 /* RLVThumbnailLoader.m */,
+				F20000000000000000000044 /* RLVPreviewInteractionController.h */,
+				F00000000000000000000044 /* RLVPreviewInteractionController.m */,
 			);
 			path = Camera;
 			sourceTree = "<group>";
@@ -652,6 +688,11 @@
 				A0000000000000000000000B /* RLVAssetStore.m in Sources */,
 				A0000000000000000000000C /* RLVShutterButton.m in Sources */,
 				A0000000000000000000000D /* RLVBaseCameraViewController.m in Sources */,
+				A00000000000000000000040 /* RLVFocusReticleView.m in Sources */,
+				A00000000000000000000041 /* RLVLiveCaptureIndicatorView.m in Sources */,
+				A00000000000000000000042 /* RLVZoomIndicatorView.m in Sources */,
+				A00000000000000000000043 /* RLVThumbnailLoader.m in Sources */,
+				A00000000000000000000044 /* RLVPreviewInteractionController.m in Sources */,
 				A0000000000000000000000E /* RLVLegacyCameraViewController.m in Sources */,
 				A00000000000000000000010 /* RLVLibraryViewController.m in Sources */,
 				A00000000000000000000011 /* RLVAssetDetailViewController.m in Sources */,
@@ -683,6 +724,11 @@
 				B0000000000000000000000B /* RLVAssetStore.m in Sources */,
 				B0000000000000000000000C /* RLVShutterButton.m in Sources */,
 				B0000000000000000000000D /* RLVBaseCameraViewController.m in Sources */,
+				B00000000000000000000040 /* RLVFocusReticleView.m in Sources */,
+				B00000000000000000000041 /* RLVLiveCaptureIndicatorView.m in Sources */,
+				B00000000000000000000042 /* RLVZoomIndicatorView.m in Sources */,
+				B00000000000000000000043 /* RLVThumbnailLoader.m in Sources */,
+				B00000000000000000000044 /* RLVPreviewInteractionController.m in Sources */,
 				B0000000000000000000000F /* RLVClassicCameraViewController.m in Sources */,
 				B00000000000000000000010 /* RLVLibraryViewController.m in Sources */,
 				B00000000000000000000011 /* RLVAssetDetailViewController.m in Sources */,

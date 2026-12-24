@@ -20,13 +20,6 @@ static inline CGFloat RLVZoomFactorForGesture(CGFloat startingFactor,
     return RLVClampZoomFactor(startingFactor * gestureScale, maximumFactor);
 }
 
-static inline CGFloat RLVZoomFactorForDoubleTap(CGFloat currentFactor,
-                                                CGFloat maximumFactor)
-{
-    if (!isfinite(currentFactor) || currentFactor <= 0.0) currentFactor = 1.0;
-    return currentFactor > 1.05 ? 1.0 : RLVClampZoomFactor(2.0, maximumFactor);
-}
-
 static inline BOOL RLVZoomRequestGenerationIsCurrent(NSUInteger requestGeneration,
                                                       NSUInteger currentGeneration)
 {

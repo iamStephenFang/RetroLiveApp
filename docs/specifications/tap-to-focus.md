@@ -26,7 +26,7 @@ Manifest, asset format, motion timing, transfer protocol, or importer.
 
 The shared camera implements this path:
 
-1. `RLVBaseCameraViewController` installs a tap recognizer on `previewView`.
+1. `RLVPreviewInteractionController` installs a tap recognizer on `previewView`.
 2. It converts the view point into `AVCaptureVideoPreviewLayer` coordinates.
 3. `captureDevicePointOfInterestForPoint:` converts that point to normalized
    device coordinates while accounting for preview geometry and `videoGravity`.
@@ -113,8 +113,9 @@ is completed.
 
 ## Code boundaries
 
-`RLVBaseCameraViewController` owns gesture recognition, preview hit-testing,
-coordinate conversion, reticle animation, and localized accessibility text.
+`RLVPreviewInteractionController` owns gesture recognition, preview hit-testing,
+and coordinate conversion. `RLVFocusReticleView` owns reticle presentation and
+animation, and localized accessibility text lives in the shared camera views.
 
 `RLVCaptureController` owns all device capability checks, configuration locking,
 session-queue serialization, subject-area notification handling, centered-auto

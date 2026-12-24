@@ -1,6 +1,129 @@
 #import "RLVFrameMovieRecorder.h"
+#import <Accelerate/Accelerate.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <CoreVideo/CoreVideo.h>
 #import <math.h>
+#import <stdlib.h>
+
+static size_t RLVZoomedCropLength(size_t sourceLength, CGFloat factor)
+{
+    if (sourceLength == 0 || !isfinite(factor) || factor <= 1.0) return sourceLength;
+    double length = (double)sourceLength / factor;
+    if (length < 1.0) length = 1.0;
+    if (length > (double)sourceLength) length = (double)sourceLength;
+    return (size_t)floor(length + 0.5);
+}
+
+/// Crops a centered region and scales it back to the original plane size.
+/// vImage keeps the 4S frame path fast enough for real-time rolling capture.
+static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGFloat factor,
+                                                   CVPixelBufferPoolRef pool)
+{
+    if (!pool || !isfinite(factor) || factor <= 1.0001) return NULL;
+    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sample);
+    if (!imageBuffer) return NULL;
+    size_t width = CVPixelBufferGetWidth(imageBuffer);
+    size_t height = CVPixelBufferGetHeight(imageBuffer);
+    size_t chromaWidth = CVPixelBufferGetWidthOfPlane(imageBuffer, 1);
+    size_t chromaHeight = CVPixelBufferGetHeightOfPlane(imageBuffer, 1);
+    if (width < 2 || height < 2 || chromaWidth < 1 || chromaHeight < 1) return NULL;
+
+    size_t cropWidth = RLVZoomedCropLength(width, factor);
+    size_t cropHeight = RLVZoomedCropLength(height, factor);
+    size_t cropChromaWidth = RLVZoomedCropLength(chromaWidth, factor);
+    size_t cropChromaHeight = RLVZoomedCropLength(chromaHeight, factor);
+    if (cropWidth > width) cropWidth = width;
+    if (cropHeight > height) cropHeight = height;
+    if (cropChromaWidth > chromaWidth) cropChromaWidth = chromaWidth;
+    if (cropChromaHeight > chromaHeight) cropChromaHeight = chromaHeight;
+    size_t cropX = (width - cropWidth) / 2;
+    size_t cropY = (height - cropHeight) / 2;
+    size_t cropChromaX = (chromaWidth - cropChromaWidth) / 2;
+    size_t cropChromaY = (chromaHeight - cropChromaHeight) / 2;
+
+    CVPixelBufferRef destination = NULL;
+    if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &destination) != kCVReturnSuccess ||
+        !destination) return NULL;
+
+    size_t sourcePlaneSize = cropChromaWidth * cropChromaHeight;
+    size_t destinationPlaneSize = chromaWidth * chromaHeight;
+    uint8_t *scratch = (uint8_t *)malloc(sourcePlaneSize * 2 + destinationPlaneSize * 2);
+    if (!scratch) {
+        CFRelease(destination);
+        return NULL;
+    }
+    uint8_t *sourceCb = scratch;
+    uint8_t *sourceCr = sourceCb + sourcePlaneSize;
+    uint8_t *destinationCb = sourceCr + sourcePlaneSize;
+    uint8_t *destinationCr = destinationCb + destinationPlaneSize;
+
+    CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    CVPixelBufferLockBaseAddress(destination, 0);
+    const uint8_t *sourceY = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 0);
+    const uint8_t *sourceUV = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 1);
+    uint8_t *destinationY = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(destination, 0);
+    uint8_t *destinationUV = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(destination, 1);
+    size_t sourceYStride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 0);
+    size_t sourceUVStride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 1);
+    size_t destinationYStride = CVPixelBufferGetBytesPerRowOfPlane(destination, 0);
+    size_t destinationUVStride = CVPixelBufferGetBytesPerRowOfPlane(destination, 1);
+    size_t destinationChromaWidth = CVPixelBufferGetWidthOfPlane(destination, 1);
+    size_t destinationChromaHeight = CVPixelBufferGetHeightOfPlane(destination, 1);
+
+    vImage_Error error = kvImageNoError;
+    if (sourceY && destinationY) {
+        vImage_Buffer sourceLuma = {
+            (void *)(sourceY + cropY * sourceYStride + cropX),
+            (vImagePixelCount)cropHeight, (vImagePixelCount)cropWidth, sourceYStride
+        };
+        vImage_Buffer destinationLuma = {
+            destinationY, (vImagePixelCount)height, (vImagePixelCount)width, destinationYStride
+        };
+        error = vImageScale_Planar8(&sourceLuma, &destinationLuma, NULL, kvImageNoFlags);
+    }
+
+    if (error == kvImageNoError && sourceUV && destinationUV) {
+        vImage_Buffer planarSources[2] = {
+            { sourceCb, (vImagePixelCount)cropChromaHeight, (vImagePixelCount)cropChromaWidth, cropChromaWidth },
+            { sourceCr, (vImagePixelCount)cropChromaHeight, (vImagePixelCount)cropChromaWidth, cropChromaWidth }
+        };
+        const vImage_Buffer *planarSourcePointers[2] = { &planarSources[0], &planarSources[1] };
+        const uint8_t *croppedChroma = sourceUV + cropChromaY * sourceUVStride + cropChromaX * 2;
+        const void *chunkySources[2] = { (const void *)croppedChroma, (const void *)(croppedChroma + 1) };
+        error = vImageConvert_ChunkyToPlanar8(chunkySources, planarSourcePointers, 2, 2,
+                                               (vImagePixelCount)cropChromaWidth,
+                                               (vImagePixelCount)cropChromaHeight,
+                                               sourceUVStride, kvImageNoFlags);
+        vImage_Buffer planarDestinations[2] = {
+            { destinationCb, (vImagePixelCount)destinationChromaHeight,
+              (vImagePixelCount)destinationChromaWidth, destinationChromaWidth },
+            { destinationCr, (vImagePixelCount)destinationChromaHeight,
+              (vImagePixelCount)destinationChromaWidth, destinationChromaWidth }
+        };
+        const vImage_Buffer *planarDestinationPointers[2] = { &planarDestinations[0], &planarDestinations[1] };
+        if (error == kvImageNoError) {
+            error = vImageScale_Planar8(&planarSources[0], &planarDestinations[0], NULL, kvImageNoFlags);
+        }
+        if (error == kvImageNoError) {
+            error = vImageScale_Planar8(&planarSources[1], &planarDestinations[1], NULL, kvImageNoFlags);
+        }
+        if (error == kvImageNoError) {
+            void *chunkyDestinations[2] = { destinationUV, destinationUV + 1 };
+            error = vImageConvert_PlanarToChunky8(planarDestinationPointers, chunkyDestinations, 2, 2,
+                                                   (vImagePixelCount)destinationChromaWidth,
+                                                   (vImagePixelCount)destinationChromaHeight,
+                                                   destinationUVStride, kvImageNoFlags);
+        }
+    }
+    CVPixelBufferUnlockBaseAddress(destination, 0);
+    CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    free(scratch);
+    if (error != kvImageNoError) {
+        CFRelease(destination);
+        return NULL;
+    }
+    return destination;
+}
 
 @interface RLVFrameMovieRecorder ()
 @property (atomic, assign, readwrite, getter=isRecording) BOOL recording;
@@ -9,6 +132,7 @@
 @property (nonatomic, strong) AVAssetWriter *writer;
 @property (nonatomic, strong) AVAssetWriterInput *videoInput;
 @property (nonatomic, strong) AVAssetWriterInput *audioInput;
+@property (nonatomic, strong) AVAssetWriterInputPixelBufferAdaptor *pixelBufferAdaptor;
 @property (nonatomic, assign) AVCaptureVideoOrientation orientation;
 @property (nonatomic, assign) BOOL mirrored;
 @property (nonatomic, assign) BOOL audioEnabled;
@@ -17,7 +141,9 @@
 @property (nonatomic, copy) void (^completion)(NSURL *, NSError *);
 @end
 
-@implementation RLVFrameMovieRecorder
+@implementation RLVFrameMovieRecorder {
+    CGFloat _softwareZoomFactor;
+}
 
 - (id)initWithURL:(NSURL *)url
       orientation:(AVCaptureVideoOrientation)orientation
@@ -35,8 +161,19 @@
         _maximumDuration = maximumDuration;
         _completion = [completion copy];
         _startTime = kCMTimeInvalid;
+        _softwareZoomFactor = 1.0;
     }
     return self;
+}
+
+- (void)setSoftwareZoomFactor:(CGFloat)softwareZoomFactor
+{
+    _softwareZoomFactor = isfinite(softwareZoomFactor) ? MAX(1.0, softwareZoomFactor) : 1.0;
+}
+
+- (CGFloat)softwareZoomFactor
+{
+    return _softwareZoomFactor;
 }
 
 - (CGAffineTransform)transformForDimensions:(CMVideoDimensions)dimensions
@@ -95,6 +232,19 @@
     }
     [self.writer addInput:self.videoInput];
 
+    CVImageBufferRef firstImageBuffer = CMSampleBufferGetImageBuffer(sample);
+    OSType pixelFormat = firstImageBuffer ? CVPixelBufferGetPixelFormatType(firstImageBuffer) : 0;
+    if (pixelFormat != 0) {
+        NSDictionary *sourceAttributes = @{
+            (id)kCVPixelBufferPixelFormatTypeKey: @(pixelFormat),
+            (id)kCVPixelBufferWidthKey: @(dimensions.width),
+            (id)kCVPixelBufferHeightKey: @(dimensions.height),
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+        };
+        self.pixelBufferAdaptor = [[AVAssetWriterInputPixelBufferAdaptor alloc]
+            initWithAssetWriterInput:self.videoInput sourcePixelBufferAttributes:sourceAttributes];
+    }
+
     if (self.audioEnabled) {
         NSDictionary *audioSettings = @{
             AVFormatIDKey: @(kAudioFormatMPEG4AAC),
@@ -129,9 +279,24 @@
         [self finishWithError:self.writer.error];
         return;
     }
-    if (self.videoInput.readyForMoreMediaData && ![self.videoInput appendSampleBuffer:sample]) {
-        [self finishWithError:self.writer.error];
-        return;
+    if (self.videoInput.readyForMoreMediaData) {
+        BOOL appended = NO;
+        CVPixelBufferRef zoomed = NULL;
+        if (self.softwareZoomFactor > 1.0001) {
+            zoomed = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
+                                                self.pixelBufferAdaptor.pixelBufferPool);
+        }
+        if (zoomed) {
+            CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
+            appended = [self.pixelBufferAdaptor appendPixelBuffer:zoomed withPresentationTime:time];
+            CFRelease(zoomed);
+        } else {
+            appended = [self.videoInput appendSampleBuffer:sample];
+        }
+        if (!appended) {
+            [self finishWithError:self.writer.error];
+            return;
+        }
     }
     CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
     if (CMTimeGetSeconds(CMTimeSubtract(time, self.startTime)) >= self.maximumDuration) {

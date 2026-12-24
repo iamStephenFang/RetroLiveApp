@@ -1,0 +1,227 @@
+#import "RLVPreviewInteractionController.h"
+#import "RLVCaptureController.h"
+#import "RLVFocusReticleView.h"
+#import "RLVZoomIndicatorView.h"
+#import "RLVZoomMath.h"
+#import <math.h>
+
+@interface RLVPreviewInteractionController () <UIGestureRecognizerDelegate>
+@property (nonatomic, strong) RLVCaptureController *captureController;
+@property (nonatomic, strong) UIView *previewView;
+@property (nonatomic, strong) RLVFocusReticleView *focusReticleView;
+@property (nonatomic, strong) RLVZoomIndicatorView *zoomIndicatorView;
+@property (nonatomic, copy) BOOL (^availabilityCheck)(void);
+@property (nonatomic, strong) UITapGestureRecognizer *focusTapGestureRecognizer;
+@property (nonatomic, strong) UIPinchGestureRecognizer *zoomPinchGestureRecognizer;
+@property (nonatomic, assign) NSUInteger focusRequestGeneration;
+@property (nonatomic, assign) CGFloat previousPinchScale;
+@property (nonatomic, assign, getter=isZoomGestureActive) BOOL zoomGestureActive;
+@end
+
+@implementation RLVPreviewInteractionController
+
+- (id)initWithCaptureController:(RLVCaptureController *)captureController
+                     previewView:(UIView *)previewView
+               focusReticleView:(RLVFocusReticleView *)focusReticleView
+              zoomIndicatorView:(RLVZoomIndicatorView *)zoomIndicatorView
+         isInteractionAvailable:(BOOL (^)(void))isInteractionAvailable
+{
+    self = [super init];
+    if (!self) return nil;
+
+    self.captureController = captureController;
+    self.previewView = previewView;
+    self.focusReticleView = focusReticleView;
+    self.zoomIndicatorView = zoomIndicatorView;
+    self.availabilityCheck = isInteractionAvailable;
+
+    self.focusTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self
+        action:@selector(previewTapped:)];
+    self.focusTapGestureRecognizer.numberOfTouchesRequired = 1;
+    self.focusTapGestureRecognizer.delegate = self;
+    [self.previewView addGestureRecognizer:self.focusTapGestureRecognizer];
+    self.zoomPinchGestureRecognizer = [[UIPinchGestureRecognizer alloc] initWithTarget:self
+        action:@selector(previewPinched:)];
+    self.zoomPinchGestureRecognizer.delegate = self;
+    [self.previewView addGestureRecognizer:self.zoomPinchGestureRecognizer];
+    [self.zoomIndicatorView addTarget:self action:@selector(zoomIndicatorPressed:)
+                     forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+
+- (void)setEnabled:(BOOL)enabled
+{
+    _enabled = enabled;
+    self.focusTapGestureRecognizer.enabled = enabled;
+    BOOL zoomEnabled = enabled && self.captureController.maximumZoomFactor > 1.0;
+    self.zoomPinchGestureRecognizer.enabled = zoomEnabled;
+    self.zoomIndicatorView.enabled = enabled;
+}
+
+- (void)cancelFocusFeedback
+{
+    self.focusRequestGeneration += 1;
+    [self.focusReticleView hideAnimated];
+}
+
+- (void)cancelPendingFeedback
+{
+    [self cancelFocusFeedback];
+    [self hideZoomIndicator];
+}
+
+- (BOOL)isInteractionAllowed
+{
+    return self.availabilityCheck ? self.availabilityCheck() : YES;
+}
+
+- (CGRect)visiblePreviewFrame
+{
+    CGRect frame = self.captureController.previewVisibleFrame;
+    if (CGRectIsEmpty(frame) && self.captureController.previewLayer) {
+        frame = self.captureController.previewLayer.frame;
+    }
+    return frame;
+}
+
+- (void)previewTapped:(UITapGestureRecognizer *)recognizer
+{
+    if (self.isZoomGestureActive) return;
+    [self requestFocusAtPreviewPoint:[recognizer locationInView:self.previewView]];
+}
+
+- (void)zoomIndicatorPressed:(id)sender
+{
+    (void)sender;
+    if (![self isInteractionAllowed]) return;
+    [self cancelFocusFeedback];
+    [self showZoomIndicator];
+    [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
+    [self.captureController requestZoomFactor:1.0];
+}
+
+- (void)previewPinched:(UIPinchGestureRecognizer *)recognizer
+{
+    if (![self isInteractionAllowed]) return;
+    CGPoint point = [recognizer locationInView:self.previewView];
+    CGRect previewFrame = [self visiblePreviewFrame];
+    if (recognizer.state == UIGestureRecognizerStateBegan) {
+        if (!CGRectContainsPoint(previewFrame, point)) {
+            recognizer.enabled = NO;
+            recognizer.enabled = YES;
+            return;
+        }
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
+        self.zoomGestureActive = YES;
+        [self cancelFocusFeedback];
+        self.previousPinchScale = recognizer.scale;
+    }
+    if (recognizer.state == UIGestureRecognizerStateBegan ||
+        recognizer.state == UIGestureRecognizerStateChanged) {
+        CGFloat scaleDelta = self.previousPinchScale > 0.0
+            ? recognizer.scale / self.previousPinchScale : 1.0;
+        CGFloat requestedFactor = RLVZoomFactorForGesture(
+            self.captureController.requestedZoomFactor, scaleDelta,
+            self.captureController.maximumZoomFactor);
+        [self.captureController requestZoomFactor:requestedFactor];
+        self.previousPinchScale = recognizer.scale;
+    }
+    if (recognizer.state == UIGestureRecognizerStateEnded ||
+        recognizer.state == UIGestureRecognizerStateCancelled ||
+        recognizer.state == UIGestureRecognizerStateFailed) {
+        self.zoomGestureActive = NO;
+        if (!RLVZoomFactorRequiresPersistentFeedback(self.captureController.zoomFactor)) {
+            [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                                     selector:@selector(hideZoomIndicator)
+                                                       object:nil];
+            [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
+        }
+    }
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
+{
+    if (gestureRecognizer == self.focusTapGestureRecognizer) return !self.isZoomGestureActive;
+    if (gestureRecognizer == self.zoomPinchGestureRecognizer) {
+        CGPoint point = [gestureRecognizer locationInView:self.previewView];
+        return [self isInteractionAllowed] &&
+            CGRectContainsPoint([self visiblePreviewFrame], point);
+    }
+    return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
+{
+    (void)gestureRecognizer;
+    return ![touch.view isDescendantOfView:self.zoomIndicatorView];
+}
+
+- (void)showZoomIndicator
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
+    [self.zoomIndicatorView show];
+}
+
+- (void)hideZoomIndicator
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
+    self.zoomGestureActive = NO;
+    [self.zoomIndicatorView hideAnimated];
+}
+
+- (BOOL)focusPreviewViewDidRequestCenterFocus:(RLVFocusPreviewView *)previewView
+{
+    (void)previewView;
+    if (![self isInteractionAllowed]) return NO;
+    CGRect previewFrame = [self visiblePreviewFrame];
+    [self requestFocusAtPreviewPoint:CGPointMake(
+        CGRectGetMidX(previewFrame), CGRectGetMidY(previewFrame))];
+    return YES;
+}
+
+- (void)requestFocusAtPreviewPoint:(CGPoint)point
+{
+    AVCaptureVideoPreviewLayer *previewLayer = self.captureController.previewLayer;
+    if (![self isInteractionAllowed] || !previewLayer ||
+        previewLayer.superlayer.superlayer != self.previewView.layer ||
+        !CGRectContainsPoint([self visiblePreviewFrame], point)) return;
+
+    CGPoint layerPoint = [self.previewView.layer convertPoint:point toLayer:previewLayer];
+    CGPoint devicePoint = [previewLayer captureDevicePointOfInterestForPoint:layerPoint];
+    if (!isfinite(devicePoint.x) || !isfinite(devicePoint.y) ||
+        devicePoint.x < 0.0 || devicePoint.x > 1.0 ||
+        devicePoint.y < 0.0 || devicePoint.y > 1.0) return;
+
+    NSUInteger requestGeneration = ++self.focusRequestGeneration;
+    [self.focusReticleView showAtPreviewPoint:point];
+    __weak RLVPreviewInteractionController *controller = self;
+    [self.captureController focusAndExposeAtDevicePoint:devicePoint
+                                             completion:^(RLVPointOfInterestResult result) {
+        if (!controller || requestGeneration != controller.focusRequestGeneration) return;
+        if (result == RLVPointOfInterestResultNone) [controller.focusReticleView hideAnimated];
+    }];
+}
+
+- (void)didChangeZoomFactor:(CGFloat)zoomFactor
+{
+    [self.zoomIndicatorView setZoomFactor:zoomFactor];
+    if (self.isZoomGestureActive || RLVZoomFactorRequiresPersistentFeedback(zoomFactor)) {
+        [self showZoomIndicator];
+    } else if (!self.zoomIndicatorView.hidden) {
+        [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
+    }
+}
+
+@synthesize enabled = _enabled;
+@synthesize captureController = _captureController;
+@synthesize previewView = _previewView;
+@synthesize focusReticleView = _focusReticleView;
+@synthesize zoomIndicatorView = _zoomIndicatorView;
+@synthesize availabilityCheck = _availabilityCheck;
+@synthesize focusTapGestureRecognizer = _focusTapGestureRecognizer;
+@synthesize zoomPinchGestureRecognizer = _zoomPinchGestureRecognizer;
+@synthesize focusRequestGeneration = _focusRequestGeneration;
+@synthesize previousPinchScale = _previousPinchScale;
+@synthesize zoomGestureActive = _zoomGestureActive;
+
+@end
