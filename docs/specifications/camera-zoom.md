@@ -101,7 +101,7 @@ maximum is not greater than `1.0x` silently leaves pinch disabled.
 
 ## Code boundaries
 
-`RLVBaseCameraViewController` owns recognizer lifecycle, preview hit-testing,
+`RLVPreviewInteractionController` owns recognizer lifecycle, preview hit-testing,
 per-gesture scale deltas, feedback request identity, and accessibility copy. It
 does not retain a requested/applied zoom factor or access an `AVCaptureDevice`
 or output connection.

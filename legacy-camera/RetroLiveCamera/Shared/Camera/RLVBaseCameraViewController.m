@@ -5,12 +5,11 @@
 #import "RLVLibraryTabBarController.h"
 #import "RLVLiveCaptureIndicatorView.h"
 #import "RLVLayout.h"
+#import "RLVPreviewInteractionController.h"
 #import "RLVShutterButton.h"
 #import "RLVThumbnailLoader.h"
 #import "RLVZoomIndicatorView.h"
-#import "RLVZoomMath.h"
 #import <QuartzCore/QuartzCore.h>
-#import <math.h>
 
 static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
@@ -26,7 +25,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 @end
 
-@interface RLVBaseCameraViewController () <UIAlertViewDelegate, UIGestureRecognizerDelegate, RLVThumbnailLoaderDelegate>
+@interface RLVBaseCameraViewController () <UIAlertViewDelegate, RLVThumbnailLoaderDelegate>
 @property (nonatomic, strong) RLVCaptureController *captureController;
 @property (nonatomic, assign, readwrite, getter=isLibraryOpening) BOOL libraryOpening;
 @property (nonatomic, assign) NSUInteger libraryRequestGeneration;
@@ -36,20 +35,14 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) RLVLiveCaptureIndicatorView *liveCaptureIndicator;
 @property (nonatomic, strong) RLVFocusReticleView *focusReticleView;
 @property (nonatomic, strong) RLVZoomIndicatorView *zoomIndicatorView;
+@property (nonatomic, strong) RLVPreviewInteractionController *previewInteraction;
 @property (nonatomic, assign, getter=isViewVisible) BOOL viewVisible;
-@property (nonatomic, assign) NSUInteger focusRequestGeneration;
 @property (nonatomic, copy) NSString *activeAspectRatio;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
 @property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
 @property (nonatomic, strong) UIView *thumbnailBusyOverlay;
 @property (nonatomic, strong) UIActivityIndicatorView *thumbnailActivityIndicator;
 @property (nonatomic, strong) UIAlertView *errorAlertView;
-@property (nonatomic, strong) UITapGestureRecognizer *focusTapGestureRecognizer;
-@property (nonatomic, strong) UITapGestureRecognizer *zoomDoubleTapGestureRecognizer;
-@property (nonatomic, strong) UIPinchGestureRecognizer *zoomPinchGestureRecognizer;
-@property (nonatomic, assign) CGFloat previousPinchScale;
-@property (nonatomic, assign, getter=isZoomGestureActive) BOOL zoomGestureActive;
-@property (nonatomic, assign) NSUInteger zoomDiscreteFeedbackGeneration;
 - (void)attachPreviewLayerIfNeeded;
 - (void)updatePreviewFrame;
 - (void)updateLiveCaptureIndicatorLayout;
@@ -60,10 +53,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)configureThumbnailBusyIndicator;
 - (void)configurePreviewIndicators;
 - (void)addRotatingControl:(UIView *)control;
-- (void)requestFocusAtPreviewPoint:(CGPoint)point;
-- (void)zoomIndicatorPressed:(id)sender;
-- (void)showZoomIndicator;
-- (void)hideZoomIndicator;
 - (void)updateThumbnail;
 @end
 
@@ -140,9 +129,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self.orientationCoordinator stop];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
-    [self hideZoomIndicator];
+    [self.previewInteraction cancelPendingFeedback];
     [self.captureController stopRunning];
 }
 
@@ -151,8 +138,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     (void)notification;
 
     [self cancelLibraryOpening];
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
+    [self.previewInteraction cancelFocusFeedback];
     [self.captureController interrupt];
 }
 
@@ -235,20 +221,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self updateFlashButton];
     [self updateLivePhotoButton];
     [self updateAspectRatioButton];
-    self.focusTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(previewTapped:)];
-    self.focusTapGestureRecognizer.numberOfTouchesRequired = 1;
-    self.focusTapGestureRecognizer.delegate = self;
-    [self.previewView addGestureRecognizer:self.focusTapGestureRecognizer];
-    self.zoomDoubleTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self
-        action:@selector(previewDoubleTapped:)];
-    self.zoomDoubleTapGestureRecognizer.numberOfTapsRequired = 2;
-    self.zoomDoubleTapGestureRecognizer.numberOfTouchesRequired = 1;
-    self.zoomDoubleTapGestureRecognizer.delegate = self;
-    [self.previewView addGestureRecognizer:self.zoomDoubleTapGestureRecognizer];
-    [self.focusTapGestureRecognizer requireGestureRecognizerToFail:self.zoomDoubleTapGestureRecognizer];
-    self.zoomPinchGestureRecognizer = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(previewPinched:)];
-    self.zoomPinchGestureRecognizer.delegate = self;
-    [self.previewView addGestureRecognizer:self.zoomPinchGestureRecognizer];
     self.previewView.isAccessibilityElement = YES;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton;
     self.previewView.accessibilityLabel = NSLocalizedString(@"camera.preview", nil);
@@ -315,10 +287,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
     self.aspectRatioButton.enabled = available;
-    self.focusTapGestureRecognizer.enabled = available;
-    self.zoomDoubleTapGestureRecognizer.enabled = available && self.captureController.maximumZoomFactor > 1.0;
-    self.zoomPinchGestureRecognizer.enabled = available && self.captureController.maximumZoomFactor > 1.0;
-    self.zoomIndicatorView.enabled = available;
+    self.previewInteraction.enabled = available;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton |
         (available ? 0 : UIAccessibilityTraitNotEnabled);
 }
@@ -357,11 +326,20 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
     self.zoomIndicatorView = [[RLVZoomIndicatorView alloc]
         initWithFrame:CGRectMake(0.0, 0.0, 40.0, 40.0)];
-    [self.zoomIndicatorView addTarget:self action:@selector(zoomIndicatorPressed:)
-                     forControlEvents:UIControlEventTouchUpInside];
     [self.previewView addSubview:self.zoomIndicatorView];
     [self addRotatingControl:self.zoomIndicatorView];
     [self updateZoomIndicatorLayout];
+
+    __weak RLVBaseCameraViewController *controller = self;
+    self.previewInteraction = [[RLVPreviewInteractionController alloc]
+        initWithCaptureController:self.captureController
+                      previewView:self.previewView
+                 focusReticleView:self.focusReticleView
+                zoomIndicatorView:self.zoomIndicatorView
+           isInteractionAvailable:^BOOL{
+        return [controller isCameraInteractionAvailable];
+    }];
+    self.previewInteraction.enabled = [self isCameraInteractionAvailable];
 }
 
 - (void)addRotatingControl:(UIView *)control
@@ -410,8 +388,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.activeAspectRatio = [aspectRatios objectAtIndex:nextIndex];
     [[NSUserDefaults standardUserDefaults] setObject:self.activeAspectRatio forKey:RLVAspectRatioDefaultsKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
+    [self.previewInteraction cancelFocusFeedback];
     [self updateAspectRatioButton];
     [self updatePreviewFrame];
 }
@@ -497,8 +474,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     (void)sender;
     if (![self isCameraInteractionAvailable]) return;
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
+    [self.previewInteraction cancelFocusFeedback];
     [self.captureController switchCamera];
     [self updateCameraControls];
 }
@@ -546,140 +522,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.flashButton.accessibilityLabel = label;
 }
 
-- (void)previewTapped:(UITapGestureRecognizer *)recognizer
-{
-    if (self.isZoomGestureActive) return;
-    [self requestFocusAtPreviewPoint:[recognizer locationInView:self.previewView]];
-}
-
-- (void)previewDoubleTapped:(UITapGestureRecognizer *)recognizer
-{
-    if (![self isCameraInteractionAvailable]) return;
-    CGPoint point = [recognizer locationInView:self.previewView];
-    if (!CGRectContainsPoint(self.captureController.previewLayer.frame, point)) return;
-
-    CGFloat targetFactor = RLVZoomFactorForDoubleTap(self.captureController.requestedZoomFactor,
-        self.captureController.maximumZoomFactor);
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:targetFactor];
-}
-
-- (void)zoomIndicatorPressed:(id)sender
-{
-    (void)sender;
-    if (![self isCameraInteractionAvailable]) return;
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    self.zoomDiscreteFeedbackGeneration = [self.captureController requestZoomFactor:1.0];
-}
-
-- (void)previewPinched:(UIPinchGestureRecognizer *)recognizer
-{
-    if (![self isCameraInteractionAvailable]) return;
-    CGPoint point = [recognizer locationInView:self.previewView];
-    CGRect previewFrame = self.captureController.previewLayer.frame;
-    if (recognizer.state == UIGestureRecognizerStateBegan) {
-        if (!CGRectContainsPoint(previewFrame, point)) {
-            recognizer.enabled = NO;
-            recognizer.enabled = YES;
-            return;
-        }
-        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-        self.zoomGestureActive = YES;
-        self.focusRequestGeneration += 1;
-        [self.focusReticleView hideAnimated];
-        self.previousPinchScale = recognizer.scale;
-    }
-    if (recognizer.state == UIGestureRecognizerStateBegan ||
-        recognizer.state == UIGestureRecognizerStateChanged) {
-        CGFloat scaleDelta = self.previousPinchScale > 0.0
-            ? recognizer.scale / self.previousPinchScale : 1.0;
-        CGFloat requestedFactor = RLVZoomFactorForGesture(
-            self.captureController.requestedZoomFactor, scaleDelta,
-            self.captureController.maximumZoomFactor);
-        [self.captureController requestZoomFactor:requestedFactor];
-        self.previousPinchScale = recognizer.scale;
-    }
-    if (recognizer.state == UIGestureRecognizerStateEnded ||
-        recognizer.state == UIGestureRecognizerStateCancelled ||
-        recognizer.state == UIGestureRecognizerStateFailed) {
-        self.zoomGestureActive = NO;
-        if (!RLVZoomFactorRequiresPersistentFeedback(self.captureController.zoomFactor)) {
-            [NSObject cancelPreviousPerformRequestsWithTarget:self
-                                                     selector:@selector(hideZoomIndicator)
-                                                       object:nil];
-            [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
-        }
-    }
-}
-
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
-{
-    if (gestureRecognizer == self.focusTapGestureRecognizer ||
-        gestureRecognizer == self.zoomDoubleTapGestureRecognizer) return !self.isZoomGestureActive;
-    if (gestureRecognizer == self.zoomPinchGestureRecognizer) {
-        CGPoint point = [gestureRecognizer locationInView:self.previewView];
-        return [self isCameraInteractionAvailable] &&
-            CGRectContainsPoint(self.captureController.previewLayer.frame, point);
-    }
-    return YES;
-}
-
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
-{
-    (void)gestureRecognizer;
-    return ![touch.view isDescendantOfView:self.zoomIndicatorView];
-}
-
-- (void)showZoomIndicator
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    [self.zoomIndicatorView show];
-}
-
-- (void)hideZoomIndicator
-{
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideZoomIndicator) object:nil];
-    self.zoomGestureActive = NO;
-    self.zoomDiscreteFeedbackGeneration = 0;
-    [self.zoomIndicatorView hideAnimated];
-}
-
 - (BOOL)focusPreviewViewDidRequestCenterFocus:(RLVFocusPreviewView *)previewView
 {
-    (void)previewView;
-    if (![self isCameraInteractionAvailable]) return NO;
-    [self requestFocusAtPreviewPoint:CGPointMake(
-        CGRectGetMidX(self.captureController.previewLayer.frame),
-        CGRectGetMidY(self.captureController.previewLayer.frame))];
-    return YES;
-}
-
-- (void)requestFocusAtPreviewPoint:(CGPoint)point
-{
-    AVCaptureVideoPreviewLayer *previewLayer = self.captureController.previewLayer;
-    if (![self isCameraInteractionAvailable] || !previewLayer ||
-        previewLayer.superlayer != self.previewView.layer ||
-        !CGRectContainsPoint(previewLayer.frame, point)) return;
-
-    CGPoint layerPoint = [self.previewView.layer convertPoint:point toLayer:previewLayer];
-    CGPoint devicePoint = [previewLayer captureDevicePointOfInterestForPoint:layerPoint];
-    if (!isfinite(devicePoint.x) || !isfinite(devicePoint.y) ||
-        devicePoint.x < 0.0 || devicePoint.x > 1.0 ||
-        devicePoint.y < 0.0 || devicePoint.y > 1.0) return;
-
-    NSUInteger requestGeneration = ++self.focusRequestGeneration;
-    [self.focusReticleView showAtPreviewPoint:point];
-    __weak RLVBaseCameraViewController *controller = self;
-    [self.captureController focusAndExposeAtDevicePoint:devicePoint
-                                             completion:^(RLVPointOfInterestResult result) {
-        if (!controller || requestGeneration != controller.focusRequestGeneration ||
-            !controller.isViewVisible) return;
-        if (result == RLVPointOfInterestResultNone) [controller.focusReticleView hideAnimated];
-    }];
+    return [self.previewInteraction focusPreviewViewDidRequestCenterFocus:previewView];
 }
 
 - (void)captureController:(RLVCaptureController *)controller didChangeState:(RLVCaptureState)state
@@ -689,10 +534,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     }
     self.shutterButton.capturing = state == RLVCaptureStateCapturing;
     [self updateCameraControls];
-    if (state != RLVCaptureStateRunning) {
-        self.focusRequestGeneration += 1;
-        [self.focusReticleView hideAnimated];
-    }
+    if (state != RLVCaptureStateRunning) [self.previewInteraction cancelFocusFeedback];
     if (state == RLVCaptureStateCapturing) {
         if (controller.isMotionCaptureEnabled && controller.isRecordingMotion) {
             [self.liveCaptureIndicator flash];
@@ -717,18 +559,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
           requestGeneration:(NSUInteger)requestGeneration
 {
     (void)controller;
-    (void)maximumZoomFactor;
-    [self.zoomIndicatorView setZoomFactor:zoomFactor];
-    BOOL persistentFeedback = RLVZoomFactorRequiresPersistentFeedback(zoomFactor);
-    if (self.isZoomGestureActive || persistentFeedback) {
-        self.zoomDiscreteFeedbackGeneration = 0;
-        [self showZoomIndicator];
-    } else if (!self.zoomIndicatorView.hidden ||
-               (self.zoomDiscreteFeedbackGeneration == requestGeneration && requestGeneration > 0)) {
-        self.zoomDiscreteFeedbackGeneration = 0;
-        [self showZoomIndicator];
-        [self performSelector:@selector(hideZoomIndicator) withObject:nil afterDelay:0.75];
-    }
+    [self.previewInteraction didChangeZoomFactor:zoomFactor maximumZoomFactor:maximumZoomFactor
+                               requestGeneration:requestGeneration];
     [self updateCameraControls];
 }
 
@@ -736,8 +568,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     (void)controller;
     self.savingAsset = YES;
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
+    [self.previewInteraction cancelFocusFeedback];
     [self updateCameraControls];
     __weak RLVBaseCameraViewController *cameraController = self;
     [[RLVAssetStore sharedStore] createAssetWithPhotoData:photoData motionURL:motionURL event:event capabilities:self.capabilities
@@ -760,8 +591,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
 - (void)orientationCoordinator:(RLVCameraOrientationCoordinator *)coordinator didUpdateControlTransform:(CGAffineTransform)transform
 {
-    self.focusRequestGeneration += 1;
-    [self.focusReticleView hideAnimated];
+    [self.previewInteraction cancelFocusFeedback];
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
     [UIView animateWithDuration:0.22 animations:^{
         for (UIView *control in self.rotatingControls) control.transform = transform;
@@ -833,10 +663,12 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize orientationCoordinator = _orientationCoordinator;
 @synthesize shutterOverlay = _shutterOverlay;
 @synthesize liveCaptureIndicator = _liveCaptureIndicator;
+@synthesize focusReticleView = _focusReticleView;
+@synthesize zoomIndicatorView = _zoomIndicatorView;
+@synthesize previewInteraction = _previewInteraction;
 @synthesize viewVisible = _viewVisible;
 @synthesize thumbnailLoader = _thumbnailLoader;
 @synthesize activeAspectRatio = _activeAspectRatio;
 @synthesize savingAsset = _savingAsset;
-@synthesize focusTapGestureRecognizer = _focusTapGestureRecognizer;
 
 @end

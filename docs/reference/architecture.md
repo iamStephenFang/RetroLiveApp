@@ -38,6 +38,9 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | Component | Owns | Must not own |
 | --- | --- | --- |
 | Legacy and Classic UI | Layout, gestures, navigation, and user-visible state | AVFoundation device configuration or asset paths |
+| `RLVPreviewInteractionController` | Focus and zoom gesture recognition, feedback request identity, and preview hit-testing | Device configuration, retained zoom factors, or the camera session |
+| `RLVFocusReticleView`, `RLVZoomIndicatorView`, `RLVLiveCaptureIndicatorView` | Self-managed indicator presentation, animation, and accessibility text | Camera state, capture requests, or layout of sibling controls |
+| `RLVThumbnailLoader` | Manifest/asset lookup, downsampled thumbnail decoding, and stale-request cancellation | View updates or queue ownership beyond its own work |
 | `RLVCaptureController` | Capture session, inputs/outputs, still and rolling-motion capture | Permanent asset-directory commits |
 | `RLVCameraOrientationCoordinator` | Preview, capture, Manifest, movie, and control orientation mapping | Media storage |
 | `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, and committed-asset discovery | Camera session or HTTP request parsing |
