@@ -26,6 +26,26 @@ struct ImporterPrimaryButtonStyle: ButtonStyle {
     }
 }
 
+struct ImporterSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(isEnabled ? RetroPalette.ink : RetroPalette.secondaryInk)
+            .background(RetroPalette.surface, in: Capsule())
+            .overlay {
+                Capsule()
+                    .stroke(RetroPalette.ink.opacity(isEnabled ? 0.12 : 0.06), lineWidth: 1)
+            }
+            .opacity(configuration.isPressed ? 0.78 : 1)
+    }
+}
+
 struct ImporterEmptyState<Actions: View>: View {
     let title: String
     let description: String
@@ -312,9 +332,6 @@ struct ContentView: View {
                             }
                             deviceRow(camera)
                         }
-
-                        scanPairingButton
-                            .padding(.top, 12)
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -324,6 +341,19 @@ struct ContentView: View {
         }
         .background(RetroPalette.canvas)
         .navigationTitle(L10n.text("tab.devices"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if model.selectedCamera == nil && !model.cameras.isEmpty {
+                    Button {
+                        showsPairingScanner = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .accessibilityLabel(L10n.text("pairing.scan.action"))
+                    .accessibilityHint(L10n.text("pairing.scan.instruction"))
+                }
+            }
+        }
         .sheet(isPresented: $showsDeviceConnectionGuide) {
             deviceConnectionGuide
         }
@@ -338,7 +368,7 @@ struct ContentView: View {
         } description: {
             Text(L10n.text("device.none.quick_start"))
         } actions: {
-            VStack(spacing: 4) {
+            VStack(spacing: 10) {
                 Button {
                     showsDeviceConnectionGuide = true
                 } label: {
@@ -347,24 +377,18 @@ struct ContentView: View {
                 .buttonStyle(ImporterPrimaryButtonStyle())
                 .frame(maxWidth: 260)
 
-                scanPairingButton
-                    .frame(maxWidth: 260)
+                Button {
+                    showsPairingScanner = true
+                } label: {
+                    Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                }
+                .buttonStyle(ImporterSecondaryButtonStyle())
+                .frame(maxWidth: 260)
 
                 cameraInstallationLink
             }
         }
         .frame(maxWidth: 380)
-    }
-
-    private var scanPairingButton: some View {
-        Button {
-            showsPairingScanner = true
-        } label: {
-            Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
     }
 
     private var deviceConnectionGuide: some View {

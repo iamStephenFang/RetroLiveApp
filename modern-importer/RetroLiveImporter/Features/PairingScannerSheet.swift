@@ -172,9 +172,8 @@ struct PairingScannerSheet: View {
                         resetToScanning()
                     } label: {
                         Text(L10n.text("pairing.scan.scan_again"))
-                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ImporterSecondaryButtonStyle())
                 }
             } else if checking {
                 Text(L10n.text("pairing.scan.confirm.title"))
@@ -207,9 +206,8 @@ struct PairingScannerSheet: View {
                         resetToScanning()
                     } label: {
                         Text(L10n.text("pairing.scan.scan_again"))
-                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ImporterSecondaryButtonStyle())
                 }
             }
         }
