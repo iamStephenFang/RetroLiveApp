@@ -1,4 +1,5 @@
 #import "RLVAssetStore.h"
+#import "RLVFrameSelection.h"
 #import "RLVManifest.h"
 #import <ImageIO/ImageIO.h>
 
@@ -339,6 +340,85 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     return saved;
 }
 
+- (BOOL)setStillImageTimeSeconds:(NSTimeInterval)stillTime forAsset:(RLVAsset *)asset error:(NSError **)error
+{
+    __block BOOL saved = NO;
+    __block BOOL changed = NO;
+    __block NSTimeInterval normalizedTime = 0.0;
+    __block NSError *saveError = nil;
+    void (^saveBlock)(void) = ^{
+        NSURL *directory = [self committedDirectoryForAsset:asset];
+        NSURL *manifestURL = directory ? [directory URLByAppendingPathComponent:@"manifest.json"] : nil;
+        NSURL *motionURL = directory ? [directory URLByAppendingPathComponent:@"motion.mov"] : nil;
+        NSFileManager *manager = [NSFileManager defaultManager];
+        BOOL hasCompleteAsset = directory && [asset isComplete];
+        if (!hasCompleteAsset || !motionURL || ![manager fileExistsAtPath:[motionURL path]]) {
+            NSString *description = asset && [asset isComplete]
+                ? NSLocalizedString(@"asset.error.no_motion", nil)
+                : NSLocalizedString(@"asset.error.outside_store", nil);
+            saveError = [self errorWithCode:4 description:description];
+            return;
+        }
+        NSData *manifestData = [NSData dataWithContentsOfURL:manifestURL options:0 error:&saveError];
+        if (!manifestData) return;
+        id manifestObject = [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:&saveError];
+        if (![manifestObject isKindOfClass:[NSDictionary class]]) {
+            if (saveError == nil) saveError = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            return;
+        }
+        NSDictionary *manifest = manifestObject;
+        NSDictionary *motion = [manifest objectForKey:@"motion"];
+        if (![RLVManifest validateManifest:manifest creationDate:NULL] ||
+            ![[manifest objectForKey:@"assetId"] isEqualToString:asset.assetId] ||
+            ![[manifest objectForKey:@"assetId"] isEqualToString:[directory lastPathComponent]] ||
+            ![motion isKindOfClass:[NSDictionary class]]) {
+            saveError = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            return;
+        }
+        NSTimeInterval duration = [[motion objectForKey:@"durationSeconds"] doubleValue];
+        normalizedTime = RLVNormalizedStillTime(stillTime, duration);
+        NSTimeInterval currentTime = [[motion objectForKey:@"stillImageTimeSeconds"] doubleValue];
+        if (normalizedTime == currentTime) {
+            asset.stillImageTimeSeconds = normalizedTime;
+            saved = YES;
+            return;
+        }
+        NSMutableDictionary *updatedManifest = [manifest mutableCopy];
+        NSMutableDictionary *updatedMotion = [motion mutableCopy];
+        [updatedMotion setObject:@(normalizedTime) forKey:@"stillImageTimeSeconds"];
+        [updatedManifest setObject:updatedMotion forKey:@"motion"];
+        if (![RLVManifest validateManifest:updatedManifest creationDate:NULL]) {
+            saveError = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            return;
+        }
+        NSData *updatedData = [RLVManifest JSONDataForManifest:updatedManifest error:&saveError];
+        if (!updatedData) return;
+        saved = [updatedData writeToURL:manifestURL options:NSDataWritingAtomic error:&saveError];
+        if (saved) {
+            changed = YES;
+            asset.stillImageTimeSeconds = normalizedTime;
+            if (self.cachedAssets) {
+                for (RLVAsset *cachedAsset in self.cachedAssets) {
+                    if ([cachedAsset.assetId isEqualToString:asset.assetId]) {
+                        cachedAsset.stillImageTimeSeconds = normalizedTime;
+                    }
+                }
+            }
+        }
+    };
+    if (dispatch_get_specific(RLVAssetStoreFileQueueKey) == (__bridge void *)self) saveBlock();
+    else dispatch_sync(_fileQueue, saveBlock);
+    if (error) *error = saveError;
+    if (saved && changed) {
+        void (^notifyBlock)(void) = ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:RLVAssetStoreDidChangeNotification object:self];
+        };
+        if ([NSThread isMainThread]) notifyBlock();
+        else dispatch_async(dispatch_get_main_queue(), notifyBlock);
+    }
+    return saved;
+}
+
 - (BOOL)validateAssetAtURL:(NSURL *)assetURL error:(NSError **)error
 {
     return [self loadAssetAtURL:assetURL verifyHashes:YES error:error] != nil;
@@ -394,6 +474,8 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     asset.height = [[photo objectForKey:@"height"] unsignedIntegerValue];
     asset.motionWidth = [[motion objectForKey:@"width"] unsignedIntegerValue];
     asset.motionHeight = [[motion objectForKey:@"height"] unsignedIntegerValue];
+    asset.motionDurationSeconds = [[motion objectForKey:@"durationSeconds"] doubleValue];
+    asset.stillImageTimeSeconds = [[motion objectForKey:@"stillImageTimeSeconds"] doubleValue];
     asset.orientation = [[manifest objectForKey:@"orientation"] integerValue];
     asset.captureDevice = [manifest objectForKey:@"deviceModelIdentifier"];
     asset.aspectRatio = [manifest objectForKey:@"aspectRatio"];

@@ -51,6 +51,11 @@
 "asset.live.badge.still" = "FIXE";
 "asset.live.bounce.unsupported.title" = "Rebond indisponible";
 "asset.live.bounce.unsupported.message" = "Cet appareil ne peut pas lire cette séquence vidéo à l’envers.";
+"asset.frame.select" = "Choisir une image";
+"asset.frame.hint" = "Faites glisser pour choisir une image de couverture pour le Live Photo.";
+"asset.frame.time" = "%.2f s / %.2f s";
+"asset.frame.save" = "Définir la couverture";
+"asset.frame.failed.title" = "Impossible d’enregistrer l’image";
 "transfer.title" = "Transfert";
 "transfer.error.title" = "Erreur de transfert";
 "transfer.status.on" = "Partage local activé";
@@ -78,6 +83,7 @@
 "capture.error.frame_outside" = "L’image fixe se trouve hors de la chronologie du mouvement découpé.";
 "capture.error.session_failed" = "La session de capture a échoué.";
 "asset.error.invalid_jpeg" = "Les données capturées ne sont pas une image JPEG valide.";
+"asset.error.no_motion" = "Cette photo ne contient pas de séquence Live Photo.";
 "asset.error.uuid_required" = "L’identifiant de l’élément doit être un UUID canonique.";
 "asset.error.already_exists" = "L’identifiant de l’élément existe déjà.";
 "asset.error.invalid_id" = "L’identifiant de l’élément est invalide.";

@@ -17,6 +17,13 @@ Assets/{assetId}/
   caption.txt      # optional, local caption
 ```
 
+Photo, motion, and thumbnail bytes are immutable once committed. The Manifest
+is immutable except for the explicit Live Photo frame-selection action, which
+atomically updates only `motion.stillImageTimeSeconds` after validating the
+asset and the updated Manifest; see
+[Live Photo Frame Selection](../specifications/live-photo-frame-selection.md).
+Captions remain an independent sidecar.
+
 The camera writes into `Temporary/{assetId}` first, validates the JPEG, dimensions, byte length, SHA-256, identifier, and Manifest, then atomically moves the directory into `Assets`. Startup removes leftover temporary directories. Catalog loading validates the Manifest and file lengths without rehashing every file. Full byte verification uses the same loader and includes SHA-256.
 
 `photo.jpg` is always the independently captured high-quality still. A

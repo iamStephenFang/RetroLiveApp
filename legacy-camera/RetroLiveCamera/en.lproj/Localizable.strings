@@ -51,6 +51,11 @@
 "asset.live.badge.still" = "STILL";
 "asset.live.bounce.unsupported.title" = "Bounce Unavailable";
 "asset.live.bounce.unsupported.message" = "This device cannot play this motion clip in reverse.";
+"asset.frame.select" = "Choose Frame";
+"asset.frame.hint" = "Drag to choose a frame as the Live Photo cover.";
+"asset.frame.time" = "%.2f s / %.2f s";
+"asset.frame.save" = "Set Cover";
+"asset.frame.failed.title" = "Could Not Set Frame";
 "transfer.title" = "Transfer";
 "transfer.error.title" = "Transfer Error";
 "transfer.status.on" = "Sharing on Local Network";
@@ -78,6 +83,7 @@
 "capture.error.frame_outside" = "The still frame falls outside the trimmed motion timeline.";
 "capture.error.session_failed" = "Capture session failed.";
 "asset.error.invalid_jpeg" = "Captured data is not a valid JPEG image.";
+"asset.error.no_motion" = "This photo has no Live Photo motion clip.";
 "asset.error.uuid_required" = "Asset identifier must be a canonical UUID.";
 "asset.error.already_exists" = "Asset identifier already exists.";
 "asset.error.invalid_id" = "Asset identifier is invalid.";

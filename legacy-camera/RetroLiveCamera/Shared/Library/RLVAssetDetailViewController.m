@@ -2,6 +2,8 @@
 #import "RLVAssetInfoView.h"
 #import "RLVAsset.h"
 #import "RLVAssetStore.h"
+#import "RLVFramePickerViewController.h"
+#import "RLVFrameSelection.h"
 #import "RLVLayout.h"
 #import "RLVSettingsViewController.h"
 #import <AVFoundation/AVFoundation.h>
@@ -280,7 +282,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) RLVAssetInfoView *metadataView;
 @property (nonatomic, strong) RLVAsset *captionEditingAsset;
 @property (nonatomic, strong) UIButton *liveBadge;
+@property (nonatomic, strong) UIButton *frameButton;
 @property (nonatomic, strong) UIToolbar *toolbar;
+@property (nonatomic, strong) UIImage *jpegPresentationImage;
+@property (nonatomic, strong) UIImage *keyFrameImage;
+@property (nonatomic, assign) NSUInteger keyFrameGeneration;
+@property (nonatomic, assign) BOOL suppressNextAutomaticPlayback;
 @property (nonatomic, strong) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerLayer *playerLayer;
 @property (nonatomic, strong) id playbackTimeObserver;
@@ -313,6 +320,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (BOOL)canContinuePlayback;
 - (void)setFullScreenPreview:(BOOL)fullScreen animated:(BOOL)animated;
 - (void)updatePreviewChromeVisibility;
+- (void)loadKeyFrameImageForAsset:(RLVAsset *)asset;
+- (void)refreshStillPresentationForCurrentAsset;
+- (void)presentFramePicker:(id)sender;
 - (UIImage *)displayImageForAsset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 - (UIImage *)presentationImageFromImage:(UIImage *)image asset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 @end
@@ -401,6 +411,23 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self.liveBadge addTarget:self action:@selector(cyclePlaybackMode:) forControlEvents:UIControlEventTouchUpInside];
     [root addSubview:self.liveBadge];
 
+    self.frameButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.frameButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    self.frameButton.contentEdgeInsets = UIEdgeInsetsMake(0.0, 10.0, 0.0, 10.0);
+    self.frameButton.adjustsImageWhenHighlighted = NO;
+    self.frameButton.accessibilityLabel = NSLocalizedString(@"asset.frame.select", nil);
+    [self.frameButton setTitle:NSLocalizedString(@"asset.frame.select", nil) forState:UIControlStateNormal];
+    [self.frameButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [self.frameButton setBackgroundImage:RLVLiveControlBackgroundImage(RLVUsesFlatInterfaceStyle(), NO)
+                                forState:UIControlStateNormal];
+    if (!RLVUsesFlatInterfaceStyle()) {
+        self.frameButton.titleLabel.shadowOffset = CGSizeMake(0.0, -1.0);
+        [self.frameButton setTitleShadowColor:[UIColor colorWithWhite:0.0 alpha:0.75] forState:UIControlStateNormal];
+    }
+    self.frameButton.hidden = YES;
+    [self.frameButton addTarget:self action:@selector(presentFramePicker:) forControlEvents:UIControlEventTouchUpInside];
+    [root addSubview:self.frameButton];
+
     self.toolbar = [[UIToolbar alloc] initWithFrame:CGRectZero];
     self.toolbar.barStyle = UIBarStyleBlack;
     UIBarButtonItem *share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
@@ -433,13 +460,18 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 
     CGFloat toolbarHeight = [self.toolbar sizeThatFits:CGSizeMake(CGRectGetWidth(root.bounds), CGFLOAT_MAX)].height;
     if (toolbarHeight <= 0.0) toolbarHeight = 44.0;
-    RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.toolbar]);
+    RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.frameButton, self.toolbar]);
     RLVAddVisualConstraints(root, @{ @"toolbar": self.toolbar },
         @[@"H:|[toolbar]|", [NSString stringWithFormat:@"V:[toolbar(%.0f)]|", toolbarHeight]]);
     CGFloat liveBadgeWidth = RLVLiveBadgeWidth(self.liveBadge.titleLabel.font);
     RLVAddVisualConstraints(root, @{ @"live": self.liveBadge },
         @[[NSString stringWithFormat:@"H:|-(12)-[live(%.0f)]", liveBadgeWidth],
           @"V:|-(12)-[live(32)]"]);
+    CGFloat frameButtonWidth = ceil(RLVTextSizeWithFont(NSLocalizedString(@"asset.frame.select", nil),
+        self.frameButton.titleLabel.font).width + 20.0);
+    RLVAddVisualConstraints(root, @{ @"pick": self.frameButton },
+        @[[NSString stringWithFormat:@"H:[pick(%.0f)]-(12)-|", frameButtonWidth],
+          @"V:|-(12)-[pick(32)]"]);
     self.view = root;
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillResignActive:)
@@ -463,6 +495,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
+    if (self.suppressNextAutomaticPlayback) {
+        self.suppressNextAutomaticPlayback = NO;
+        return;
+    }
     [self startAutomaticPlaybackIfNeeded];
 }
 
@@ -524,6 +560,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     self.toolbar.hidden = self.isFullScreenPreview;
     self.liveBadge.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
+    self.frameButton.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
     BOOL showMetadata = self.metadataVisible && !self.isFullScreenPreview;
     self.metadataView.hidden = !showMetadata;
     RLVAsset *infoAsset = showMetadata ? self.asset : nil;
@@ -672,10 +709,17 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.asset = [self.assets objectAtIndex:self.selectedIndex];
     self.playbackMode = [self savedPlaybackMode];
     self.didAutoPlay = NO;
+    self.suppressNextAutomaticPlayback = NO;
+    self.jpegPresentationImage = nil;
+    self.keyFrameImage = nil;
+    self.keyFrameGeneration++;
 
     [self reloadPagingImages];
     [self updatePreviewChromeVisibility];
     if ([self.asset hasMotion] && !self.player) [self preparePlayer];
+    if ([self.asset hasMotion] && self.playbackMode != RLVLivePlaybackModeStill) {
+        [self loadKeyFrameImageForAsset:self.asset];
+    }
     [self updatePlaybackModeUI];
     [self.view setNeedsLayout];
     if (self.view.window && self.navigationController.topViewController == self) {
@@ -790,6 +834,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.previousPage.imageView.image = nil;
         self.currentPage.imageView.image = nil;
         self.nextPage.imageView.image = nil;
+        self.jpegPresentationImage = nil;
+        self.keyFrameImage = nil;
+        self.keyFrameGeneration++;
     }
 }
 
@@ -854,7 +901,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                 RLVZoomingImagePage *mainPage = targetPage;
                 if (!mainController || !mainPage || generation != mainController.imageLoadGeneration) return;
                 if (![mainPage.representedAssetId isEqualToString:assetId]) return;
-                [mainPage setImage:image preservingGeometry:YES];
+                if (loadsDetail && [mainController.asset.assetId isEqualToString:assetId]) {
+                    mainController.jpegPresentationImage = image;
+                    if (mainController.playbackMode == RLVLivePlaybackModeStill || !mainController.keyFrameImage) {
+                        [mainPage setImage:image preservingGeometry:YES];
+                    }
+                } else {
+                    [mainPage setImage:image preservingGeometry:YES];
+                }
             }];
         }
     }];
@@ -1276,7 +1330,90 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self savePlaybackMode];
     [self updatePlaybackModeUI];
     [self returnToStillPhoto];
+    [self refreshStillPresentationForCurrentAsset];
     if (self.playbackMode != RLVLivePlaybackModeStill) [self startPlayback];
+}
+
+- (void)loadKeyFrameImageForAsset:(RLVAsset *)asset
+{
+    if (![asset hasMotion] || self.playbackMode == RLVLivePlaybackModeStill) return;
+    NSUInteger generation = ++self.keyFrameGeneration;
+    NSString *assetId = asset.assetId;
+    NSTimeInterval stillTime = RLVNormalizedStillTime(asset.stillImageTimeSeconds, asset.motionDurationSeconds);
+    CGFloat maximumPixelSize = MAX((CGFloat)asset.motionWidth, (CGFloat)asset.motionHeight);
+    if (maximumPixelSize <= 0.0) maximumPixelSize = [self maximumDisplayPixelSize];
+    __weak RLVAssetDetailViewController *controller = self;
+    [RLVFramePickerViewController requestFrameImageForAsset:asset atTime:stillTime completion:^(UIImage *image) {
+        RLVAssetDetailViewController *strongController = controller;
+        if (!strongController || generation != strongController.keyFrameGeneration ||
+            ![strongController.asset.assetId isEqualToString:assetId] || !image) return;
+        UIImage *presented = [strongController presentationImageFromImage:image asset:asset
+            maximumPixelSize:maximumPixelSize];
+        if (!presented) return;
+        strongController.keyFrameImage = presented;
+        if (strongController.playbackMode != RLVLivePlaybackModeStill) {
+            [strongController.currentPage setImage:presented preservingGeometry:YES];
+        }
+    }];
+}
+
+- (void)refreshStillPresentationForCurrentAsset
+{
+    if (!self.asset || ![self.asset hasMotion]) return;
+    if (self.playbackMode == RLVLivePlaybackModeStill) {
+        self.keyFrameGeneration++;
+        if (self.jpegPresentationImage) {
+            [self.currentPage setImage:self.jpegPresentationImage preservingGeometry:YES];
+        }
+        return;
+    }
+    if (self.keyFrameImage) {
+        [self.currentPage setImage:self.keyFrameImage preservingGeometry:YES];
+    } else {
+        [self loadKeyFrameImageForAsset:self.asset];
+    }
+}
+
+- (void)presentFramePicker:(id)sender
+{
+    (void)sender;
+    if (![self.asset hasMotion] || self.presentedViewController) return;
+    [self stopPlaybackAndShowStillResetPosition:YES];
+    RLVAsset *asset = self.asset;
+    NSString *assetId = asset.assetId;
+    RLVFramePickerViewController *picker = [[RLVFramePickerViewController alloc] initWithAsset:asset];
+    __weak RLVAssetDetailViewController *controller = self;
+    picker.completion = ^(BOOL saved, NSTimeInterval stillTime, UIImage *frameImage) {
+        RLVAssetDetailViewController *strongController = controller;
+        if (!saved || !strongController || ![strongController.asset.assetId isEqualToString:assetId]) return;
+        strongController.asset.stillImageTimeSeconds = stillTime;
+        strongController.suppressNextAutomaticPlayback = YES;
+        if (strongController.playbackMode == RLVLivePlaybackModeStill) {
+            strongController.playbackMode = RLVLivePlaybackModeLive;
+            [strongController savePlaybackMode];
+            [strongController updatePlaybackModeUI];
+        }
+        strongController.keyFrameGeneration++;
+        CGFloat maximumPixelSize = MAX((CGFloat)strongController.asset.motionWidth,
+            (CGFloat)strongController.asset.motionHeight);
+        if (maximumPixelSize <= 0.0) maximumPixelSize = [strongController maximumDisplayPixelSize];
+        if (frameImage) {
+            strongController.keyFrameImage = [strongController presentationImageFromImage:frameImage
+                asset:strongController.asset maximumPixelSize:maximumPixelSize];
+            if (strongController.keyFrameImage) {
+                [strongController.currentPage setImage:strongController.keyFrameImage preservingGeometry:YES];
+            }
+        } else {
+            strongController.keyFrameImage = nil;
+        }
+        if (!strongController.keyFrameImage) {
+            [strongController loadKeyFrameImageForAsset:strongController.asset];
+        }
+    };
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:picker];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    navigation.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    [self presentViewController:navigation animated:YES completion:nil];
 }
 
 - (void)updatePlaybackModeUI
@@ -1368,7 +1505,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize imageLoadGeneration = _imageLoadGeneration;
 @synthesize metadataView = _metadataView;
 @synthesize liveBadge = _liveBadge;
+@synthesize frameButton = _frameButton;
 @synthesize toolbar = _toolbar;
+@synthesize jpegPresentationImage = _jpegPresentationImage;
+@synthesize keyFrameImage = _keyFrameImage;
+@synthesize keyFrameGeneration = _keyFrameGeneration;
+@synthesize suppressNextAutomaticPlayback = _suppressNextAutomaticPlayback;
 @synthesize player = _player;
 @synthesize playerLayer = _playerLayer;
 @synthesize playbackTimeObserver = _playbackTimeObserver;

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
 #import "RLVAssetStore.h"
+#import "RLVFrameSelection.h"
 
 static NSData *RLVCreateTestJPEG(void)
 {
@@ -109,6 +110,55 @@ int main(void)
             fprintf(stderr, "FAIL motion manifest metadata\n");
             return 1;
         }
+
+        NSTimeInterval maximumStillTime = RLVMaximumStillTime(3.0);
+        if (!(maximumStillTime > 0.0 && maximumStillTime < 3.0) ||
+            fabs(maximumStillTime - (3.0 - 1.0 / 30.0)) > 1e-9 ||
+            RLVMaximumStillTime(0.0) != 0.0 || RLVMaximumStillTime(-1.0) != 0.0 ||
+            RLVNormalizedStillTime(-1.0, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(0.0, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(NAN, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(1.25, 3.0) != 1.25 ||
+            RLVNormalizedStillTime(3.0, 3.0) != maximumStillTime ||
+            RLVNormalizedStillTime(30.0, 3.0) != maximumStillTime ||
+            RLVNormalizedStillTime(1.0, 0.0) != 0.0 ||
+            !(RLVMaximumStillTime(0.01) > 0.0 && RLVMaximumStillTime(0.01) < 0.01)) {
+            fprintf(stderr, "FAIL still-time frame selection normalization\n");
+            return 1;
+        }
+        NSData *originalMotion = [NSData dataWithContentsOfURL:committedAsset.motionURL];
+        NSData *originalThumbnail = [NSData dataWithContentsOfURL:committedAsset.thumbnailURL];
+        if (![store setStillImageTimeSeconds:2.25 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - 2.25) > 1e-9 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError]) {
+            fprintf(stderr, "FAIL frame selection persistence: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
+        NSData *updatedManifestData = [NSData dataWithContentsOfURL:committedAsset.manifestURL];
+        NSDictionary *updatedManifest = [NSJSONSerialization JSONObjectWithData:updatedManifestData options:0 error:&commitError];
+        NSMutableDictionary *expectedManifest = [manifest mutableCopy];
+        NSMutableDictionary *expectedMotion = [motion mutableCopy];
+        [expectedMotion setObject:@(2.25) forKey:@"stillImageTimeSeconds"];
+        [expectedManifest setObject:expectedMotion forKey:@"motion"];
+        if (![updatedManifest isEqualToDictionary:expectedManifest] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.photoURL] isEqualToData:originalPhoto] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.motionURL] isEqualToData:originalMotion] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.thumbnailURL] isEqualToData:originalThumbnail]) {
+            fprintf(stderr, "FAIL frame selection manifest scope or media immutability\n");
+            return 1;
+        }
+        commitError = nil;
+        if (![store setStillImageTimeSeconds:99.0 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - maximumStillTime) > 1e-6 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError] ||
+            ![store setStillImageTimeSeconds:-5.0 forAsset:committedAsset error:&commitError] ||
+            committedAsset.stillImageTimeSeconds != 0.0 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError] ||
+            ![store setStillImageTimeSeconds:1.25 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - 1.25) > 1e-9) {
+            fprintf(stderr, "FAIL frame selection clamp validation: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
         unsigned long long expectedUsage = 0;
         NSArray *committedResources = [NSArray arrayWithObjects:
             committedAsset.photoURL, committedAsset.thumbnailURL, committedAsset.motionURL,
@@ -155,6 +205,12 @@ int main(void)
             fprintf(stderr, "FAIL photo-only manifest semantics\n");
             return 1;
         }
+        commitError = nil;
+        if ([store setStillImageTimeSeconds:0.5 forAsset:committedAsset error:&commitError] || commitError == nil ||
+            ![[NSData dataWithContentsOfURL:committedAsset.manifestURL] isEqualToData:photoManifestData]) {
+            fprintf(stderr, "FAIL frame selection photo-only boundary\n");
+            return 1;
+        }
         NSString *caption = @"拍摄说明 • Photo caption";
         NSURL *photoDirectory = [committedAsset.photoURL URLByDeletingLastPathComponent];
         if ([store captionForAsset:committedAsset] != nil ||
@@ -174,7 +230,9 @@ int main(void)
         // is not blocked. The first catalog read is ordered after recovery.
         [restartedStore loadAssets:&commitError];
         RLVAsset *reopenedPhoto = [restartedStore loadAssetWithIdentifier:photoEvent.assetId error:&commitError];
-        if (![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
+        RLVAsset *reopenedMotion = [restartedStore loadAssetWithIdentifier:event.assetId error:&commitError];
+        if (!reopenedMotion || fabs(reopenedMotion.stillImageTimeSeconds - 1.25) > 1e-9 ||
+            ![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
             ![restartedStore setCaption:@"" forAsset:reopenedPhoto error:&commitError] ||
             [[restartedStore captionForAsset:reopenedPhoto] length] != 0) {
             fprintf(stderr, "FAIL caption reload or clear\n");

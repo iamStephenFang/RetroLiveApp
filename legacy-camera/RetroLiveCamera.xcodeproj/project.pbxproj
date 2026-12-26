@@ -38,6 +38,8 @@
 		A00000000000000000000018 /* RLVOnboardingViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000018 /* RLVOnboardingViewController.m */; };
 		A00000000000000000000019 /* RLVSettingsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000019 /* RLVSettingsViewController.m */; };
 		A0000000000000000000001C /* RLVStorageViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001C /* RLVStorageViewController.m */; };
+		A0000000000000000000001D /* RLVFrameSelection.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001D /* RLVFrameSelection.m */; };
+		A0000000000000000000001E /* RLVFramePickerViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001E /* RLVFramePickerViewController.m */; };
 		A10000000000000000000001 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* UIKit.framework */; };
 		A10000000000000000000002 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* Foundation.framework */; };
 		A10000000000000000000003 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* AVFoundation.framework */; };
@@ -86,6 +88,8 @@
 		B00000000000000000000018 /* RLVOnboardingViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000018 /* RLVOnboardingViewController.m */; };
 		B00000000000000000000019 /* RLVSettingsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000019 /* RLVSettingsViewController.m */; };
 		B0000000000000000000001C /* RLVStorageViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001C /* RLVStorageViewController.m */; };
+		B0000000000000000000001D /* RLVFrameSelection.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001D /* RLVFrameSelection.m */; };
+		B0000000000000000000001E /* RLVFramePickerViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001E /* RLVFramePickerViewController.m */; };
 		B10000000000000000000001 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* UIKit.framework */; };
 		B10000000000000000000002 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* Foundation.framework */; };
 		B10000000000000000000003 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* AVFoundation.framework */; };
@@ -151,6 +155,8 @@
 		F00000000000000000000018 /* RLVOnboardingViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVOnboardingViewController.m; sourceTree = "<group>"; };
 		F00000000000000000000019 /* RLVSettingsViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVSettingsViewController.m; sourceTree = "<group>"; };
 		F0000000000000000000001C /* RLVStorageViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVStorageViewController.m; sourceTree = "<group>"; };
+		F0000000000000000000001D /* RLVFrameSelection.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFrameSelection.m; sourceTree = "<group>"; };
+		F0000000000000000000001E /* RLVFramePickerViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFramePickerViewController.m; sourceTree = "<group>"; };
 		F00000000000000000000020 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00000000000000000000021 /* Classic-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Classic-Info.plist"; sourceTree = "<group>"; };
 		F00000000000000000000030 /* RetroLiveCamera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RetroLiveCamera.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -198,6 +204,8 @@
 		F20000000000000000000017 /* RLVOnboardingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVOnboardingViewController.h; sourceTree = "<group>"; };
 		F20000000000000000000018 /* RLVSettingsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVSettingsViewController.h; sourceTree = "<group>"; };
 		F2000000000000000000001C /* RLVStorageViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVStorageViewController.h; sourceTree = "<group>"; };
+		F2000000000000000000001D /* RLVFrameSelection.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFrameSelection.h; sourceTree = "<group>"; };
+		F2000000000000000000001E /* RLVFramePickerViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFramePickerViewController.h; sourceTree = "<group>"; };
 		F30000000000000000000001 /* RetroLiveLegacyIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = RetroLiveLegacyIcon.png; sourceTree = "<group>"; };
 		F30000000000000000000002 /* RetroLiveLegacyIcon@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "RetroLiveLegacyIcon@2x.png"; sourceTree = "<group>"; };
 		F30000000000000000000003 /* RetroLiveLegacyIcon-Small.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "RetroLiveLegacyIcon-Small.png"; sourceTree = "<group>"; };
@@ -415,6 +423,8 @@
 				F20000000000000000000E02 /* RLVPerformanceTrace.h */,
 				F00000000000000000000016 /* RLVLayout.m */,
 				F00000000000000000000E01 /* RLVPerformanceTrace.m */,
+				F2000000000000000000001D /* RLVFrameSelection.h */,
+				F0000000000000000000001D /* RLVFrameSelection.m */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -464,6 +474,8 @@
 				F00000000000000000000019 /* RLVSettingsViewController.m */,
 				F2000000000000000000001C /* RLVStorageViewController.h */,
 				F0000000000000000000001C /* RLVStorageViewController.m */,
+				F2000000000000000000001E /* RLVFramePickerViewController.h */,
+				F0000000000000000000001E /* RLVFramePickerViewController.m */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -719,6 +731,8 @@
 				A00000000000000000000018 /* RLVOnboardingViewController.m in Sources */,
 				A00000000000000000000019 /* RLVSettingsViewController.m in Sources */,
 				A0000000000000000000001C /* RLVStorageViewController.m in Sources */,
+				A0000000000000000000001D /* RLVFrameSelection.m in Sources */,
+				A0000000000000000000001E /* RLVFramePickerViewController.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -757,6 +771,8 @@
 				B00000000000000000000018 /* RLVOnboardingViewController.m in Sources */,
 				B00000000000000000000019 /* RLVSettingsViewController.m in Sources */,
 				B0000000000000000000001C /* RLVStorageViewController.m in Sources */,
+				B0000000000000000000001D /* RLVFrameSelection.m in Sources */,
+				B0000000000000000000001E /* RLVFramePickerViewController.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

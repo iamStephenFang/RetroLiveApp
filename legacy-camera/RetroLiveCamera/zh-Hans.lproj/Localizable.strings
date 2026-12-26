@@ -51,6 +51,11 @@
 "asset.live.badge.still" = "静止";
 "asset.live.bounce.unsupported.title" = "无法来回播放";
 "asset.live.bounce.unsupported.message" = "此设备无法反向播放这段动态视频。";
+"asset.frame.select" = "选帧";
+"asset.frame.hint" = "拖动选择一帧作为实况照片封面。";
+"asset.frame.time" = "%.2f 秒 / %.2f 秒";
+"asset.frame.save" = "设为封面";
+"asset.frame.failed.title" = "无法保存选帧";
 "transfer.title" = "传输";
 "transfer.error.title" = "传输错误";
 "transfer.status.on" = "正在通过局域网共享";
@@ -78,6 +83,7 @@
 "capture.error.frame_outside" = "静态帧超出裁剪后的动态视频时间线。";
 "capture.error.session_failed" = "拍摄会话失败。";
 "asset.error.invalid_jpeg" = "拍摄数据不是有效的 JPEG 图像。";
+"asset.error.no_motion" = "这张照片没有实况动态视频。";
 "asset.error.uuid_required" = "素材标识必须是规范的 UUID。";
 "asset.error.already_exists" = "素材标识已存在。";
 "asset.error.invalid_id" = "素材标识无效。";

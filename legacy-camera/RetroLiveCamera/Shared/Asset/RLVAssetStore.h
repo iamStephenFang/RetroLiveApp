@@ -52,6 +52,9 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
 - (NSString *)captionForAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Saves the local caption atomically. An empty string clears the caption.
 - (BOOL)setCaption:(NSString *)caption forAsset:(RLVAsset *)asset error:(NSError **)error;
+/// Normalizes and persists a user-selected motion still-frame time in `motion.stillImageTimeSeconds`.
+/// Original photo, motion, thumbnail bytes, and all other Manifest fields remain unchanged.
+- (BOOL)setStillImageTimeSeconds:(NSTimeInterval)stillTime forAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Permanently removes the supplied committed asset directory.
 - (BOOL)deleteAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Verifies required files and Manifest V1 length/hash metadata without modifying the asset.
