@@ -329,7 +329,10 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     }
     CGAffineTransform transform = CGAffineTransformMakeRotation((CGFloat)M_PI_2);
     if (self.captureController.cameraPosition == AVCaptureDevicePositionFront) {
-        transform = CGAffineTransformConcat(transform, CGAffineTransformMakeScale(-1.0, 1.0));
+        // Mirror before the quarter turn, matching RLVCreateVideoImage's
+        // PortraitFront snapshot mapping used by the camera-switch flip.
+        // Mirroring after rotation turns the portrait frame upside down.
+        transform = CGAffineTransformConcat(CGAffineTransformMakeScale(-1.0, 1.0), transform);
     }
     CGFloat scale = MAX(visibleSize.width * zoom / imageHeight, visibleSize.height * zoom / imageWidth);
     self.filterPreviewLayer.transform = CATransform3DMakeAffineTransform(transform);
@@ -676,12 +679,15 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     BOOL highlighted = supported && (filter != RLVCameraFilterOriginal || self.filterChooserVisible);
     UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                                       : [UIColor colorWithWhite:0.9 alpha:1.0];
+                                       : [UIColor colorWithWhite:0.72 alpha:1.0];
     UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
                                         : [UIColor colorWithWhite:0.58 alpha:1.0];
-    [self.filterButton setImage:RLVFilterIconImage(normalColor, 26.0) forState:UIControlStateNormal];
-    [self.filterButton setImage:RLVFilterIconImage(pressedColor, 26.0) forState:UIControlStateHighlighted];
-    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 26.0)
+    // Match the Live toggle's idle/active brightness so the custom filter glyph
+    // sits in the same iOS 6 top-chrome family as the raster icons.
+    self.filterButton.alpha = highlighted ? 1.0 : 0.72;
+    [self.filterButton setImage:RLVFilterIconImage(normalColor, 24.0) forState:UIControlStateNormal];
+    [self.filterButton setImage:RLVFilterIconImage(pressedColor, 24.0) forState:UIControlStateHighlighted];
+    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 24.0)
                        forState:UIControlStateDisabled];
     self.filterChooserView.selectedFilter = filter;
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:

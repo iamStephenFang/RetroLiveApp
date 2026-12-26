@@ -68,9 +68,9 @@ selected filter; reopening the camera restores it before capture preparation.
    flash, Live, and aspect-ratio controls, and includes it in
    `rotatingControls`. The four top controls share equal edge-to-edge gaps
    across the portrait width (and in mirrored landscape-right order) through
-   equal-width layout spacers. The icon is a three-circle filter glyph drawn by
-   `RLVFilterUI` rather than a filter name; non-Original selections and an open
-   chooser use the active yellow tint, otherwise white.
+   equal-width layout spacers. The icon is a bold three-ring filter glyph drawn by
+   `RLVFilterUI` at the 24-point raster-icon weight rather than a filter name; non-Original selections and an open
+   chooser use the active yellow tint, otherwise the Live toggle's dimmed idle white.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
    96-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally
@@ -124,8 +124,10 @@ selected filter; reopening the camera restores it before capture preparation.
   black flash.
 - The filtered image is stored in sensor orientation. The preview layer applies
   rotation, front-camera mirroring, aspect-fill scaling, and the iOS 6 software
-  zoom with a layer transform that matches `RLVFrameMovieRecorder`'s transform,
-  the preview layer's aspect-fill geometry, and the existing zoom scaling. The
+  zoom with a layer transform that matches the `RLVCreateVideoImage` portrait
+  snapshot used by the camera-switch transition (front mirroring is applied
+  before the quarter turn), the preview layer's aspect-fill geometry, and the
+  existing zoom scaling. The
   layer geometry is recalculated on first display and on frame/zoom/camera
   changes, not on every filtered frame.
 - On camera switch, state changes away from Running/Capturing, leaving the

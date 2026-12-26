@@ -25,13 +25,18 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
         UIGraphicsEndImageContext();
         return nil;
     }
+    // Match the weight of the raster iOS 6 chrome icons (Live, flash): bold
+    // two-pixel-class rings at 24 pt with no shadow or glow. The older thin
+    // 1.7 pt wireframe glyph read as faded next to RLVLiveEffect.
     CGContextSetStrokeColorWithColor(context, stroke.CGColor);
-    CGContextSetLineWidth(context, MAX(1.2, size * 0.068));
-    CGFloat radius = size * 0.195;
+    CGContextSetLineWidth(context, MAX(1.5, size * 0.09));
+    CGContextSetLineCap(context, kCGLineCapRound);
+    CGContextSetLineJoin(context, kCGLineJoinRound);
+    CGFloat radius = size * 0.20;
     const CGPoint centers[3] = {
-        { size * 0.36, size * 0.36 },
-        { size * 0.64, size * 0.36 },
-        { size * 0.50, size * 0.63 }
+        { size * 0.50, size * 0.335 },
+        { size * 0.35, size * 0.655 },
+        { size * 0.65, size * 0.655 }
     };
     for (NSUInteger index = 0; index < 3; index++) {
         CGContextAddArc(context, centers[index].x, centers[index].y, radius, 0.0, (CGFloat)(2.0 * M_PI), 1);
