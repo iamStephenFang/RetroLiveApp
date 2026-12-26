@@ -333,6 +333,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)setFullScreenPreview:(BOOL)fullScreen animated:(BOOL)animated;
 - (void)updatePreviewChromeVisibility;
 - (void)updateFilterControl;
+- (void)updateFilterChooserLayout;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
 - (void)applyDetailFilter:(RLVCameraFilter)filter;
 - (void)finishFilterApplyWithAsset:(RLVAsset *)updatedAsset
@@ -531,7 +532,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     CGFloat chooserHeight = chooserShown ? RLVFilterChooserHeight : 0.0;
     CGRect bounds = rootBounds;
     bounds.size.height = MAX(0.0, CGRectGetHeight(rootBounds) - toolbarHeight - chooserHeight);
-    CGFloat pagingBottom = CGRectGetMaxY(bounds);
     if (self.metadataView.hidden) {
         self.metadataView.frame = CGRectZero;
     } else if (CGRectGetWidth(bounds) > CGRectGetHeight(rootBounds)) {
@@ -545,10 +545,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
     }
     self.pagingScrollView.frame = bounds;
+    [self updateFilterChooserLayout];
     if (chooserShown) {
         self.filterChooserView.hidden = NO;
-        self.filterChooserView.frame = CGRectMake(0.0, pagingBottom,
-            CGRectGetWidth(rootBounds), chooserHeight);
     } else if (!self.filterChooserVisible || self.isFullScreenPreview) {
         self.filterChooserView.hidden = YES;
     }
@@ -633,6 +632,19 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.filterBaseMotionURL = nil;
 }
 
+- (void)updateFilterChooserLayout
+{
+    if (!self.filterChooserView) return;
+    CGRect rootBounds = self.view.bounds;
+    CGFloat toolbarHeight = self.isFullScreenPreview ? 0.0 : CGRectGetHeight(self.toolbar.frame);
+    BOOL chooserShown = self.filterChooserVisible && !self.isFullScreenPreview;
+    CGFloat chooserHeight = chooserShown ? RLVFilterChooserHeight : 0.0;
+    CGRect bounds = rootBounds;
+    bounds.size.height = MAX(0.0, CGRectGetHeight(rootBounds) - toolbarHeight - chooserHeight);
+    self.filterChooserView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds),
+        CGRectGetWidth(rootBounds), chooserHeight);
+}
+
 - (void)filterPressed:(id)sender
 {
     (void)sender;
@@ -650,6 +662,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.hasPendingFilter = NO;
     }
     [self updateFilterControl];
+    [self updateFilterChooserLayout];
     [self.view setNeedsLayout];
     [self.view layoutIfNeeded];
     if (visible) {
@@ -659,6 +672,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
             [self updateFilterControl];
             return;
         }
+        [self updateFilterChooserLayout];
+        [self.view bringSubviewToFront:self.filterChooserView];
         self.filterChooserView.hidden = NO;
         self.filterChooserView.alpha = 0.0;
         if (animated) {

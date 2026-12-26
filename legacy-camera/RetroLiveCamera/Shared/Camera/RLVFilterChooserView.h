@@ -13,7 +13,6 @@
 @interface RLVFilterChooserView : UIView
 
 @property (nonatomic, weak) id<RLVFilterChooserViewDelegate> delegate;
-/// Active filter, or NSNotFound when no filter is selected (including Original).
 @property (nonatomic, assign) RLVCameraFilter selectedFilter;
 /// Disables scrolling and cell taps without changing appearance.
 @property (nonatomic, assign, getter=isInteractionEnabled) BOOL interactionEnabled;

@@ -76,9 +76,8 @@ selected filter; reopening the camera restores it before capture preparation.
    covering the bottom chrome while open, and contains one horizontally
    scrollable cell per filter (representative color swatch plus localized name).
    Tapping a cell selects that filter directly; there is no cycle-through
-   interaction. A fresh camera has no filter selected: the chooser starts with
-   no highlighted cell when Original is active, and selecting Original clears
-   the highlight. A selected non-Original cell uses a yellow border and label. Each cell
+   interaction. Original is selected by default and uses the yellow border and
+   label like any other selected cell. Each cell
    applies the camera chrome `controlTransform` so thumbnails and labels stay
    upright in portrait and landscape while the strip stays anchored to the
    physical shutter edge; cell spacing accounts for the quarter-turn bounds.
@@ -95,8 +94,7 @@ selected filter; reopening the camera restores it before capture preparation.
    device, opening the library, or losing camera-interaction availability.
 5. VoiceOver exposes the localized label and the current filter name via
    `camera.filter.title` and `camera.filter.value`. Chooser cells expose the
-   filter name as a button, with the selected trait only on a selected
-   non-Original filter.
+   filter name as a button, with the selected trait on the active filter.
 6. When filters are unsupported by the active pipeline, hide the control and
    chooser and reset the persisted selection to Original. The user is never
    offered a filter that cannot reach both the preview and the saved media.
