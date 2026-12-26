@@ -30,6 +30,16 @@ FOUNDATION_EXPORT BOOL RLVFilterApplyRGBA8888InPlace(uint8_t *pixels,
                                                      size_t bytesPerRow,
                                                      RLVCameraFilter filter);
 
+/// Applies the filter to BGRA8888 pixels in place (byte order B,G,R,A).
+/// Original leaves pixels untouched; filtered output writes opaque alpha.
+/// `scratch` is reusable storage owned by the calling serial queue.
+FOUNDATION_EXPORT BOOL RLVFilterApplyBGRA8888InPlace(uint8_t *pixels,
+                                                     size_t width,
+                                                     size_t height,
+                                                     size_t bytesPerRow,
+                                                     RLVCameraFilter filter,
+                                                     RLVFilterScratch *scratch);
+
 /// Decodes a JPEG, applies the filter, and re-encodes JPEG quality 0.9 while
 /// preserving the source ImageIO property dictionary. Returns nil on failure.
 FOUNDATION_EXPORT NSData *RLVFilterJPEGDataPreservingMetadata(NSData *jpegData, RLVCameraFilter filter);

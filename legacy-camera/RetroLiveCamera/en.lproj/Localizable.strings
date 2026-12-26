@@ -32,6 +32,7 @@
 "asset.delete.title" = "Delete Photo?";
 "asset.delete.message" = "This photo will be permanently removed from RetroLive.";
 "asset.delete.failed" = "Unable to Delete Photo";
+"asset.filter.failed" = "Unable to Apply Filter";
 "library.grid" = "Photos";
 "library.title" = "Library";
 "library.all_photos" = "All Photos";

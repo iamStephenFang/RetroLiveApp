@@ -32,6 +32,7 @@
 "asset.delete.title" = "هل تريد حذف الصورة؟";
 "asset.delete.message" = "ستُحذف هذه الصورة نهائيًا من RetroLive.";
 "asset.delete.failed" = "تعذر حذف الصورة";
+"asset.filter.failed" = "تعذر تطبيق الفلتر";
 "library.grid" = "الصور";
 "library.title" = "المكتبة";
 "library.all_photos" = "كل الصور";

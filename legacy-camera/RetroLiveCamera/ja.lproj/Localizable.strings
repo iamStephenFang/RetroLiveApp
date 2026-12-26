@@ -32,6 +32,7 @@
 "asset.delete.title" = "写真を削除しますか？";
 "asset.delete.message" = "この写真はRetroLiveから完全に削除されます。";
 "asset.delete.failed" = "写真を削除できません";
+"asset.filter.failed" = "フィルターを適用できません";
 "library.grid" = "写真";
 "library.title" = "ライブラリ";
 "library.all_photos" = "すべての写真";

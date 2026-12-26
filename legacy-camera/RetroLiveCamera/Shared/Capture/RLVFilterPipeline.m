@@ -172,6 +172,60 @@ BOOL RLVFilterApplyRGBA8888InPlace(uint8_t *pixels,
                                          NULL, postBias, kvImageNoFlags) == kvImageNoError;
 }
 
+BOOL RLVFilterApplyBGRA8888InPlace(uint8_t *pixels,
+                                   size_t width,
+                                   size_t height,
+                                   size_t bytesPerRow,
+                                   RLVCameraFilter filter,
+                                   RLVFilterScratch *scratch)
+{
+    if (!pixels || !scratch || width == 0 || height == 0) return NO;
+    if (bytesPerRow < width * 4u) return NO;
+    if (filter == RLVCameraFilterOriginal) return YES;
+    int16_t matrix[9];
+    int32_t postBias[3];
+    if (!RLVFilterBuildRGBMatrix(filter, matrix, postBias, RLVFilterFixedDivisor)) return NO;
+
+    size_t planeSize = width * height;
+    size_t offsetSourceR = RLVAlignScratchOffset(0);
+    size_t offsetSourceG = RLVAlignScratchOffset(offsetSourceR + planeSize);
+    size_t offsetSourceB = RLVAlignScratchOffset(offsetSourceG + planeSize);
+    size_t offsetOutputR = RLVAlignScratchOffset(offsetSourceB + planeSize);
+    size_t offsetOutputG = RLVAlignScratchOffset(offsetOutputR + planeSize);
+    size_t offsetOutputB = RLVAlignScratchOffset(offsetOutputG + planeSize);
+    size_t totalScratch = RLVAlignScratchOffset(offsetOutputB + planeSize);
+    if (!RLVEnsureScratch(scratch, totalScratch)) return NO;
+    uint8_t *scratchBytes = (uint8_t *)scratch->bytes;
+
+    vImage_Buffer sourceR = { scratchBytes + offsetSourceR, (vImagePixelCount)height, (vImagePixelCount)width, width };
+    vImage_Buffer sourceG = { scratchBytes + offsetSourceG, (vImagePixelCount)height, (vImagePixelCount)width, width };
+    vImage_Buffer sourceB = { scratchBytes + offsetSourceB, (vImagePixelCount)height, (vImagePixelCount)width, width };
+    vImage_Buffer outputR = { scratchBytes + offsetOutputR, (vImagePixelCount)height, (vImagePixelCount)width, width };
+    vImage_Buffer outputG = { scratchBytes + offsetOutputG, (vImagePixelCount)height, (vImagePixelCount)width, width };
+    vImage_Buffer outputB = { scratchBytes + offsetOutputB, (vImagePixelCount)height, (vImagePixelCount)width, width };
+
+    // BGRA memory order is B,G,R,A; split the three color channels in R,G,B order.
+    const void *chunkyChannels[3] = {
+        (const void *)(pixels + 2), (const void *)(pixels + 1), (const void *)(pixels + 0)
+    };
+    const vImage_Buffer *planarDestinations[3] = { &sourceR, &sourceG, &sourceB };
+    vImage_Error error = vImageConvert_ChunkyToPlanar8(chunkyChannels, planarDestinations, 3, 4u,
+                                                        (vImagePixelCount)width, (vImagePixelCount)height,
+                                                        bytesPerRow, kvImageNoFlags);
+    if (error == kvImageNoError) {
+        const vImage_Buffer *planarSources[3] = { &sourceR, &sourceG, &sourceB };
+        const vImage_Buffer *filteredDestinations[3] = { &outputR, &outputG, &outputB };
+        error = vImageMatrixMultiply_Planar8(planarSources, filteredDestinations, 3, 3,
+                                              matrix, RLVFilterFixedDivisor, NULL, postBias, kvImageNoFlags);
+    }
+    if (error == kvImageNoError) {
+        vImage_Buffer destination = { pixels, (vImagePixelCount)height, (vImagePixelCount)width, bytesPerRow };
+        error = vImageConvert_Planar8ToBGRX8888(&outputB, &outputG, &outputR, 255,
+                                                &destination, kvImageNoFlags);
+    }
+    return error == kvImageNoError;
+}
+
 NSData *RLVFilterJPEGDataPreservingMetadata(NSData *jpegData, RLVCameraFilter filter)
 {
     if (!jpegData.length) return nil;

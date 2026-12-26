@@ -24,6 +24,28 @@ static NSData *RLVCreateTestJPEG(void)
     return finalized ? data : nil;
 }
 
+static NSData *RLVCreateUpdatedTestJPEG(void)
+{
+    unsigned char pixels[16] = {
+        255, 255, 0, 255, 255, 0, 255, 255,
+        0, 255, 255, 255, 128, 128, 128, 255
+    };
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels, 2, 2, 8, 8, space,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    NSMutableData *data = [NSMutableData data];
+    CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data,
+        CFSTR("public.jpeg"), 1, NULL);
+    CGImageDestinationAddImage(destination, image, NULL);
+    BOOL finalized = CGImageDestinationFinalize(destination);
+    CFRelease(destination);
+    CGImageRelease(image);
+    CGContextRelease(context);
+    CGColorSpaceRelease(space);
+    return finalized ? data : nil;
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -127,6 +149,27 @@ int main(void)
             return 1;
         }
 
+        NSData *motionUpdatedPhoto = RLVCreateUpdatedTestJPEG();
+        NSData *motionUpdatedData = [@"updated-motion-payload" dataUsingEncoding:NSUTF8StringEncoding];
+        __block RLVAsset *motionUpdatedAsset = nil;
+        __block NSError *motionUpdateError = nil;
+        __block BOOL motionUpdateCompleted = NO;
+        [store updateAsset:committedAsset withPhotoData:motionUpdatedPhoto motionData:motionUpdatedData completion:^(RLVAsset *asset, NSError *error) {
+            motionUpdatedAsset = asset;
+            motionUpdateError = error;
+            motionUpdateCompleted = YES;
+        }];
+        while (!motionUpdateCompleted) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (!motionUpdatedAsset || motionUpdateError || ![motionUpdatedAsset hasMotion] ||
+            ![[NSData dataWithContentsOfURL:motionUpdatedAsset.photoURL] isEqualToData:motionUpdatedPhoto] ||
+            ![[NSData dataWithContentsOfURL:motionUpdatedAsset.motionURL] isEqualToData:motionUpdatedData] ||
+            ![store validateAssetAtURL:committedDirectory error:&motionUpdateError]) {
+            fprintf(stderr, "FAIL motion asset media update: %s\n", [[motionUpdateError description] UTF8String]);
+            return 1;
+        }
+
         RLVCaptureEvent *photoEvent = [[RLVCaptureEvent alloc] init];
         photoEvent.assetId = [[[NSUUID UUID] UUIDString] uppercaseString];
         photoEvent.shutterTimestamp = [NSDate dateWithTimeIntervalSince1970:1786190401.125];
@@ -166,13 +209,57 @@ int main(void)
             return 1;
         }
 
+        NSData *updatedPhoto = RLVCreateUpdatedTestJPEG();
+        __block RLVAsset *updatedAsset = nil;
+        __block NSError *updateError = nil;
+        __block BOOL updateCompleted = NO;
+        [store updateAsset:committedAsset withPhotoData:updatedPhoto motionData:nil completion:^(RLVAsset *asset, NSError *error) {
+            updatedAsset = asset;
+            updateError = error;
+            updateCompleted = YES;
+        }];
+        while (!updateCompleted) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        BOOL updatePhotoOK = updatedAsset && [[NSData dataWithContentsOfURL:updatedAsset.photoURL] isEqualToData:updatedPhoto];
+        BOOL updateValidateOK = updatedAsset && [store validateAssetAtURL:photoDirectory error:&updateError];
+        if (!updatedAsset || updateError || ![updatedAsset isComplete] || [updatedAsset hasMotion] ||
+            !updatePhotoOK || !updateValidateOK) {
+            fprintf(stderr, "FAIL asset media update: %s photo=%d validate=%d updated=%d complete=%d\n",
+                [[updateError description] UTF8String], updatePhotoOK, updateValidateOK,
+                updatedAsset != nil, [updatedAsset isComplete]);
+            return 1;
+        }
+        NSDictionary *updatedManifest = [NSJSONSerialization JSONObjectWithData:
+            [NSData dataWithContentsOfURL:updatedAsset.manifestURL] options:0 error:&updateError];
+        if (![updatedManifest isKindOfClass:[NSDictionary class]] ||
+            ![[updatedManifest objectForKey:@"createdAt"] isEqual:[photoManifest objectForKey:@"createdAt"]] ||
+            [updatedManifest objectForKey:@"motion"] != nil ||
+            ![[store captionForAsset:updatedAsset] isEqualToString:caption]) {
+            fprintf(stderr, "FAIL updated manifest or caption preservation\n");
+            return 1;
+        }
+
         NSURL *partial = [[store temporaryURL] URLByAppendingPathComponent:@"PARTIAL" isDirectory:YES];
         [[NSFileManager defaultManager] createDirectoryAtURL:partial withIntermediateDirectories:NO attributes:nil error:NULL];
         [@"partial" writeToURL:[partial URLByAppendingPathComponent:@"photo.jpg"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        // Simulate a crash after the original directory was moved aside and
+        // before the staged directory was moved into place.
+        NSURL *backupURL = [[store temporaryURL] URLByAppendingPathComponent:
+            [@"backup." stringByAppendingString:photoEvent.assetId] isDirectory:YES];
+        if (![[NSFileManager defaultManager] moveItemAtURL:photoDirectory toURL:backupURL error:&commitError]) {
+            fprintf(stderr, "FAIL could not stage backup recovery fixture: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
         RLVAssetStore *restartedStore = [[RLVAssetStore alloc] initWithDocumentsURL:documentsURL];
         // The store now schedules recovery on its serial file queue so startup
         // is not blocked. The first catalog read is ordered after recovery.
         [restartedStore loadAssets:&commitError];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:[photoDirectory path]] ||
+            [[NSFileManager defaultManager] fileExistsAtPath:[backupURL path]]) {
+            fprintf(stderr, "FAIL backup recovery did not restore the original asset directory\n");
+            return 1;
+        }
         RLVAsset *reopenedPhoto = [restartedStore loadAssetWithIdentifier:photoEvent.assetId error:&commitError];
         if (![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
             ![restartedStore setCaption:@"" forAsset:reopenedPhoto error:&commitError] ||

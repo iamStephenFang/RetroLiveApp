@@ -33,6 +33,14 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
                            event:(RLVCaptureEvent *)event
                     capabilities:(RLVDeviceCapabilities *)capabilities
                       completion:(void (^)(RLVAsset *asset, NSError *error))completion;
+/// Atomically replaces a committed asset's photo and optional motion data with
+/// filtered versions, regenerating its thumbnail and updating Manifest hashes/lengths.
+/// `motionData` must be nil for a photo-only asset and non-nil when the asset has motion.
+/// The completion block is delivered on the main thread with exactly one of asset or error.
+- (void)updateAsset:(RLVAsset *)asset
+      withPhotoData:(NSData *)photoData
+         motionData:(NSData *)motionData
+         completion:(void (^)(RLVAsset *asset, NSError *error))completion;
 /// Synchronously returns committed assets ordered newest first.
 ///
 /// - Parameter error: Receives a filesystem or validation error, or may be `NULL`.

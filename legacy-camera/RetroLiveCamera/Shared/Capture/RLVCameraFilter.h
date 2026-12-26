@@ -32,12 +32,18 @@ FOUNDATION_EXPORT void RLVFilterApplyRGB(RLVCameraFilter filter, const double rg
 
 /// Builds the fixed-point matrix that converts biplanar YCbCr input directly into
 /// filtered RGB planes for vImageMatrixMultiply_Planar8 (3 source, 3 destination planes).
-/// `matrix` is row-major by destination plane, matching vImage's documented ordering.
+/// vImage stores entries by source plane, then destination plane: source * 3 + destination.
 FOUNDATION_EXPORT BOOL RLVFilterBuildYCbCrMatrix(RLVCameraFilter filter,
                                                   BOOL fullRange,
                                                   int16_t matrix[9],
                                                   int32_t postBias[3],
                                                   int32_t divisor);
+/// Builds the fixed-point 3x3 matrix for vImageMatrixMultiply_Planar8 when both
+/// source and destination planes are ordered R, G, B.
+FOUNDATION_EXPORT BOOL RLVFilterBuildRGBMatrix(RLVCameraFilter filter,
+                                               int16_t matrix[9],
+                                               int32_t postBias[3],
+                                               int32_t divisor);
 /// Builds the fixed-point 4x4 matrix for vImageMatrixMultiply_ARGB8888 operating on
 /// RGBA byte-ordered pixels (alpha preserved).
 FOUNDATION_EXPORT BOOL RLVFilterBuildRGBAMatrix(RLVCameraFilter filter,

@@ -171,6 +171,27 @@ BOOL RLVFilterBuildYCbCrMatrix(RLVCameraFilter filter,
     return YES;
 }
 
+BOOL RLVFilterBuildRGBMatrix(RLVCameraFilter filter,
+                             int16_t matrix[9],
+                             int32_t postBias[3],
+                             int32_t divisor)
+{
+    if (!matrix || !postBias || divisor <= 0) return NO;
+    if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
+    RLVFilterColorTransform transform = RLVFilterColorTransformForFilter(filter);
+    // vImage stores the matrix by source plane, then destination plane.
+    for (int source = 0; source < 3; source++) {
+        for (int row = 0; row < 3; row++) {
+            if (!RLVFilterEncodeCoefficient(transform.matrix[row][source], divisor,
+                                            &matrix[source * 3 + row])) return NO;
+        }
+    }
+    for (int row = 0; row < 3; row++) {
+        if (!RLVFilterEncodePostBias(transform.bias[row], divisor, &postBias[row])) return NO;
+    }
+    return YES;
+}
+
 BOOL RLVFilterBuildRGBAMatrix(RLVCameraFilter filter,
                               int16_t matrix[16],
                               int32_t postBias[4],

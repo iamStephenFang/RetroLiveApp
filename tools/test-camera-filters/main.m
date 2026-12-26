@@ -1,4 +1,5 @@
 #import "RLVCameraFilter.h"
+#import "RLVFilterPipeline.h"
 #import <Foundation/Foundation.h>
 #import <math.h>
 
@@ -158,6 +159,21 @@ int main(void)
                 }
             }
 
+            int16_t rgbMatrix[9];
+            int32_t rgbBias[3];
+            if (!RLVFilterBuildRGBMatrix(sampleFilter, rgbMatrix, rgbBias, 1024)) {
+                RLVFail(@"RGB matrix build failed");
+            }
+            double rgbInput[3] = { 180, 90, 210 };
+            uint8_t rgbReference[3];
+            RLVFilterApplyRGB(sampleFilter, rgbInput, rgbReference);
+            double rgbFixed[3];
+            RLVApplyFixedMatrix(rgbMatrix, rgbBias, 3, 3, 1024, rgbInput, rgbFixed);
+            for (int channel = 0; channel < 3; channel++) {
+                RLVAssertClose(rgbFixed[channel], rgbReference[channel], 2.0, @"RGB matrix parity");
+                checks++;
+            }
+
             int16_t rgbaMatrix[16];
             int32_t rgbaBias[4];
             if (!RLVFilterBuildRGBAMatrix(sampleFilter, rgbaMatrix, rgbaBias, 1024)) {
@@ -173,7 +189,41 @@ int main(void)
             }
             RLVAssertClose(rgbaFixed[3], 255.0, 0.01, @"RGBA alpha preserved");
         }
-        NSLog(@"Camera filters: %d matrix checks and catalogue checks passed", checks);
+        const size_t pixelWidth = 3;
+        const size_t pixelHeight = 2;
+        const size_t pixelStride = pixelWidth * 4;
+        uint8_t sourceBGRA[24] = {
+            10, 40, 200, 17,   255, 255, 255, 255,   0, 0, 0, 0,
+            128, 128, 128, 255,  30, 180, 60, 255,   220, 50, 20, 255
+        };
+        for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
+             sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
+            uint8_t pixels[24];
+            memcpy(pixels, sourceBGRA, sizeof(pixels));
+            RLVFilterScratch scratch = { NULL, 0 };
+            if (!RLVFilterApplyBGRA8888InPlace(pixels, pixelWidth, pixelHeight, pixelStride,
+                                               sampleFilter, &scratch)) {
+                RLVFail(@"BGRA in-place filter failed");
+            }
+            RLVFilterScratchReset(&scratch);
+            for (size_t pixel = 0; pixel < pixelWidth * pixelHeight; pixel++) {
+                uint8_t *src = sourceBGRA + pixel * 4;
+                double rgb[3] = { src[2], src[1], src[0] };
+                uint8_t expected[3];
+                RLVFilterApplyRGB(sampleFilter, rgb, expected);
+                uint8_t *out = pixels + pixel * 4;
+                if (fabs((double)out[2] - (double)expected[0]) > 2.0 ||
+                    fabs((double)out[1] - (double)expected[1]) > 2.0 ||
+                    fabs((double)out[0] - (double)expected[2]) > 2.0) {
+                    RLVFail([NSString stringWithFormat:@"BGRA pixel %zu filter %@ src %d,%d,%d,%d out %d,%d,%d,%d expected %d,%d,%d",
+                        pixel, RLVCameraFilterIdentifier(sampleFilter), src[0], src[1], src[2], src[3],
+                        out[0], out[1], out[2], out[3], expected[2], expected[1], expected[0]]);
+                }
+                if (sampleFilter != RLVCameraFilterOriginal) RLVAssertClose(out[3], 255.0, 0.01, @"BGRA opaque alpha");
+                checks++;
+            }
+        }
+        NSLog(@"Camera filters: %d matrix and pixel checks plus catalogue checks passed", checks);
     }
     return 0;
 }

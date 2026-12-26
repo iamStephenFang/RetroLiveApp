@@ -2,8 +2,11 @@
 #import "RLVAssetInfoView.h"
 #import "RLVAsset.h"
 #import "RLVAssetStore.h"
+#import "RLVCameraFilter.h"
+#import "RLVFilterPipeline.h"
 #import "RLVLayout.h"
 #import "RLVSettingsViewController.h"
+#import "RLVVideoFilterRenderer.h"
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
@@ -281,6 +284,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) RLVAsset *captionEditingAsset;
 @property (nonatomic, strong) UIButton *liveBadge;
 @property (nonatomic, strong) UIToolbar *toolbar;
+@property (nonatomic, strong) UIBarButtonItem *filterItem;
+@property (nonatomic, strong) UIButton *filterButton;
+@property (nonatomic, strong) UIActivityIndicatorView *filterSpinner;
+@property (nonatomic, assign) RLVCameraFilter detailFilter;
+@property (nonatomic, assign) BOOL applyingFilter;
+@property (nonatomic, copy) NSString *filterBaseAssetId;
+@property (nonatomic, strong) NSData *filterBasePhotoData;
+@property (nonatomic, strong) NSURL *filterBaseMotionURL;
 @property (nonatomic, strong) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerLayer *playerLayer;
 @property (nonatomic, strong) id playbackTimeObserver;
@@ -313,6 +324,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (BOOL)canContinuePlayback;
 - (void)setFullScreenPreview:(BOOL)fullScreen animated:(BOOL)animated;
 - (void)updatePreviewChromeVisibility;
+- (void)updateFilterControl;
+- (void)applyDetailFilter:(RLVCameraFilter)filter;
+- (void)finishFilterApplyWithAsset:(RLVAsset *)updatedAsset
+                            filter:(RLVCameraFilter)filter
+                             error:(NSError *)error;
+- (void)clearFilterBaseSnapshot;
 - (UIImage *)displayImageForAsset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 - (UIImage *)presentationImageFromImage:(UIImage *)image asset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 @end
@@ -406,6 +423,17 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     UIBarButtonItem *share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
         target:self action:@selector(sharePhoto:)];
     share.accessibilityLabel = NSLocalizedString(@"asset.share", nil);
+
+    self.filterButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.filterButton.frame = CGRectMake(0.0, 0.0, 64.0, 32.0);
+    self.filterButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    self.filterButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+    self.filterButton.titleLabel.minimumScaleFactor = 0.7;
+    [self.filterButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [self.filterButton setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.4] forState:UIControlStateDisabled];
+    [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
+    self.filterItem = [[UIBarButtonItem alloc] initWithCustomView:self.filterButton];
+
     UIBarButtonItem *info = nil;
     if (RLVUsesFlatInterfaceStyle()) {
         info = [[UIBarButtonItem alloc] initWithImage:RLVInformationImage()
@@ -425,8 +453,15 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     trash.accessibilityLabel = NSLocalizedString(@"asset.delete", nil);
     UIBarButtonItem *space1 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *space2 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    self.toolbar.items = [NSArray arrayWithObjects:share, space1, info, space2, trash, nil];
+    UIBarButtonItem *space3 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    self.toolbar.items = [NSArray arrayWithObjects:share, space1, self.filterItem, space2, info, space3, trash, nil];
     [root addSubview:self.toolbar];
+
+    self.filterSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhiteLarge];
+    self.filterSpinner.hidesWhenStopped = YES;
+    self.filterSpinner.frame = CGRectMake(0.0, 0.0, 37.0, 37.0);
+    [root addSubview:self.filterSpinner];
+    [self updateFilterControl];
 
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finishViewing:)];
@@ -498,6 +533,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [CATransaction setDisableActions:YES];
     self.playerLayer.frame = self.currentPage.imageView.bounds;
     [CATransaction commit];
+    self.filterSpinner.center = CGPointMake(CGRectGetMidX(self.pagingScrollView.frame),
+                                            CGRectGetMidY(self.pagingScrollView.frame));
 }
 
 - (void)previewSingleTapped:(UITapGestureRecognizer *)recognizer
@@ -528,6 +565,187 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.metadataView.hidden = !showMetadata;
     RLVAsset *infoAsset = showMetadata ? self.asset : nil;
     if (self.metadataView.asset != infoAsset) [self.metadataView showAsset:infoAsset];
+}
+
+- (void)updateFilterControl
+{
+    BOOL enabled = !self.applyingFilter && self.asset != nil && self.selectedIndex != NSNotFound;
+    self.filterButton.enabled = enabled;
+    NSString *name = RLVCameraFilterLocalizedName(self.detailFilter);
+    [self.filterButton setTitle:name forState:UIControlStateNormal];
+    [self.filterButton setTitle:name forState:UIControlStateDisabled];
+    self.filterButton.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"camera.filter.value", nil), name];
+}
+
+- (void)clearFilterBaseSnapshot
+{
+    if (self.filterBaseMotionURL) {
+        [[NSFileManager defaultManager] removeItemAtURL:self.filterBaseMotionURL error:NULL];
+    }
+    self.filterBaseAssetId = nil;
+    self.filterBasePhotoData = nil;
+    self.filterBaseMotionURL = nil;
+}
+
+- (void)filterPressed:(id)sender
+{
+    (void)sender;
+    if (self.applyingFilter || !self.asset) return;
+    [self applyDetailFilter:RLVCameraFilterNext(self.detailFilter)];
+}
+
+- (NSError *)filterErrorWithDescription:(NSString *)description
+{
+    return [NSError errorWithDomain:@"com.retrolive.asset-filter" code:1
+                           userInfo:[NSDictionary dictionaryWithObject:description
+                                                               forKey:NSLocalizedDescriptionKey]];
+}
+
+- (void)applyDetailFilter:(RLVCameraFilter)filter
+{
+    if (self.applyingFilter || !self.asset || self.selectedIndex == NSNotFound) return;
+    RLVAsset *asset = self.asset;
+    NSString *assetId = [asset.assetId copy];
+    BOOL hasMotion = [asset hasMotion];
+    NSURL *photoURL = asset.photoURL;
+    NSURL *motionURL = asset.motionURL;
+    BOOL hasBase = [self.filterBaseAssetId isEqualToString:assetId] && self.filterBasePhotoData != nil;
+    NSData *cachedBasePhoto = hasBase ? self.filterBasePhotoData : nil;
+    NSURL *cachedBaseMotion = hasBase ? self.filterBaseMotionURL : nil;
+
+    self.applyingFilter = YES;
+    [self tearDownPlayer];
+    self.toolbar.userInteractionEnabled = NO;
+    self.liveBadge.enabled = NO;
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    self.currentPage.userInteractionEnabled = NO;
+    self.pagingScrollView.scrollEnabled = NO;
+    [self updateFilterControl];
+    [self.filterSpinner startAnimating];
+
+    __weak RLVAssetDetailViewController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        @autoreleasepool {
+            RLVAssetDetailViewController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            NSError *error = nil;
+            NSFileManager *manager = [NSFileManager defaultManager];
+            NSData *basePhotoData = cachedBasePhoto;
+            if (!basePhotoData) {
+                basePhotoData = [NSData dataWithContentsOfURL:photoURL options:NSDataReadingUncached error:&error];
+            }
+            NSURL *baseMotionURL = cachedBaseMotion;
+            if (error == nil && hasMotion && !baseMotionURL) {
+                NSString *name = [NSString stringWithFormat:@"RetroLiveFilterBase-%@.mov", assetId];
+                baseMotionURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+                [manager removeItemAtURL:baseMotionURL error:NULL];
+                if (![manager copyItemAtURL:motionURL toURL:baseMotionURL error:&error]) {
+                    baseMotionURL = nil;
+                }
+            }
+            NSData *newPhotoData = nil;
+            NSData *newMotionData = nil;
+            if (error == nil && (!basePhotoData || (hasMotion && !baseMotionURL))) {
+                error = [strongSelf filterErrorWithDescription:NSLocalizedString(@"asset.filter.failed", nil)];
+            }
+            if (error == nil) {
+                if (filter == RLVCameraFilterOriginal) {
+                    newPhotoData = basePhotoData;
+                    if (hasMotion) {
+                        newMotionData = [NSData dataWithContentsOfURL:baseMotionURL
+                                                              options:NSDataReadingUncached error:&error];
+                    }
+                } else {
+                    newPhotoData = RLVFilterJPEGDataPreservingMetadata(basePhotoData, filter);
+                    if (!newPhotoData) {
+                        error = [strongSelf filterErrorWithDescription:NSLocalizedString(@"asset.filter.failed", nil)];
+                    }
+                    if (error == nil && hasMotion) {
+                        NSString *outName = [NSString stringWithFormat:@"RetroLiveFilterOut-%@.mov",
+                            [[NSUUID UUID] UUIDString]];
+                        NSURL *outURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:outName]];
+                        [manager removeItemAtURL:outURL error:NULL];
+                        if ([RLVVideoFilterRenderer writeFilteredMovieFromURL:baseMotionURL
+                                                                       toURL:outURL
+                                                                      filter:filter
+                                                                       error:&error]) {
+                            newMotionData = [NSData dataWithContentsOfURL:outURL
+                                                                  options:NSDataReadingUncached error:&error];
+                        }
+                        [manager removeItemAtURL:outURL error:NULL];
+                    }
+                }
+            }
+            if (error == nil && (!newPhotoData || (hasMotion && !newMotionData))) {
+                error = [strongSelf filterErrorWithDescription:NSLocalizedString(@"asset.filter.failed", nil)];
+            }
+            NSData *snapshotPhoto = basePhotoData;
+            NSURL *snapshotMotion = baseMotionURL;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                RLVAssetDetailViewController *mainSelf = weakSelf;
+                if (!mainSelf) return;
+                if (![mainSelf.filterBaseAssetId isEqualToString:assetId] && snapshotPhoto) {
+                    [mainSelf clearFilterBaseSnapshot];
+                    mainSelf.filterBaseAssetId = assetId;
+                    mainSelf.filterBasePhotoData = snapshotPhoto;
+                    mainSelf.filterBaseMotionURL = snapshotMotion;
+                } else if ([mainSelf.filterBaseAssetId isEqualToString:assetId] &&
+                           snapshotMotion && !mainSelf.filterBaseMotionURL) {
+                    mainSelf.filterBaseMotionURL = snapshotMotion;
+                }
+                if (error) {
+                    [mainSelf finishFilterApplyWithAsset:nil filter:filter error:error];
+                    return;
+                }
+                [[RLVAssetStore sharedStore] updateAsset:asset
+                                           withPhotoData:newPhotoData
+                                              motionData:newMotionData
+                                              completion:^(RLVAsset *updated, NSError *storeError) {
+                    [mainSelf finishFilterApplyWithAsset:updated filter:filter error:storeError];
+                }];
+            });
+        }
+    });
+}
+
+- (void)finishFilterApplyWithAsset:(RLVAsset *)updatedAsset
+                            filter:(RLVCameraFilter)filter
+                             error:(NSError *)error
+{
+    self.applyingFilter = NO;
+    [self.filterSpinner stopAnimating];
+    self.toolbar.userInteractionEnabled = YES;
+    self.liveBadge.enabled = YES;
+    self.navigationItem.rightBarButtonItem.enabled = YES;
+    self.currentPage.userInteractionEnabled = YES;
+    if (!updatedAsset) {
+        [self updateFilterControl];
+        self.pagingScrollView.scrollEnabled = [self.assets count] > 1 && ![self.currentPage isZoomed];
+        if ([self.asset hasMotion]) [self preparePlayer];
+        UIAlertView *alert = [[UIAlertView alloc]
+            initWithTitle:NSLocalizedString(@"asset.filter.failed", nil)
+                  message:[error localizedDescription]
+                 delegate:nil
+        cancelButtonTitle:NSLocalizedString(@"common.ok", nil)
+        otherButtonTitles:nil];
+        [alert show];
+        return;
+    }
+    NSMutableArray *updatedAssets = [self.assets mutableCopy];
+    if (self.selectedIndex < [updatedAssets count]) {
+        [updatedAssets replaceObjectAtIndex:self.selectedIndex withObject:updatedAsset];
+    }
+    self.assets = updatedAssets;
+    self.asset = updatedAsset;
+    self.detailFilter = filter;
+    self.didAutoPlay = NO;
+    self.playbackRequested = NO;
+    [self.previewCache removeAllObjects];
+    [self updateFilterControl];
+    [self reloadPagingImages];
+    [self preparePlayer];
+    [self updatePreviewChromeVisibility];
+    [self startAutomaticPlaybackIfNeeded];
 }
 
 - (void)zoomingImagePageDidBeginInteraction:(RLVZoomingImagePage *)page
@@ -669,10 +887,13 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     if (self.selectedIndex == NSNotFound || self.selectedIndex >= [self.assets count]) return;
     [self tearDownPlayer];
+    [self clearFilterBaseSnapshot];
+    self.detailFilter = RLVCameraFilterOriginal;
     self.asset = [self.assets objectAtIndex:self.selectedIndex];
     self.playbackMode = [self savedPlaybackMode];
     self.didAutoPlay = NO;
 
+    [self updateFilterControl];
     [self reloadPagingImages];
     [self updatePreviewChromeVisibility];
     if ([self.asset hasMotion] && !self.player) [self preparePlayer];
@@ -1351,6 +1572,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.previousPage.delegate = nil;
     self.currentPage.delegate = nil;
     self.nextPage.delegate = nil;
+    [self clearFilterBaseSnapshot];
     [self.imageQueue cancelAllOperations];
     [self tearDownPlayer];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
@@ -1369,6 +1591,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize metadataView = _metadataView;
 @synthesize liveBadge = _liveBadge;
 @synthesize toolbar = _toolbar;
+@synthesize filterItem = _filterItem;
+@synthesize filterButton = _filterButton;
+@synthesize filterSpinner = _filterSpinner;
+@synthesize detailFilter = _detailFilter;
+@synthesize applyingFilter = _applyingFilter;
+@synthesize filterBaseAssetId = _filterBaseAssetId;
+@synthesize filterBasePhotoData = _filterBasePhotoData;
+@synthesize filterBaseMotionURL = _filterBaseMotionURL;
 @synthesize player = _player;
 @synthesize playerLayer = _playerLayer;
 @synthesize playbackTimeObserver = _playbackTimeObserver;

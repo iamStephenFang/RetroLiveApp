@@ -32,6 +32,7 @@
 "asset.delete.title" = "刪除照片？";
 "asset.delete.message" = "這張照片將從 RetroLive 中永久刪除。";
 "asset.delete.failed" = "無法刪除照片";
+"asset.filter.failed" = "無法套用濾鏡";
 "library.grid" = "照片";
 "library.title" = "圖庫";
 "library.all_photos" = "所有照片";
