@@ -106,6 +106,17 @@
 "onboarding.camera.denied.title" = "相机权限已关闭";
 "onboarding.camera.denied.message" = "RetroLive 需要使用相机拍照。请前往“设置”>“隐私”>“相机”开启权限，然后返回此页面。";
 "settings.title" = "设置";
+"settings.section.storage" = "存储空间";
+"storage.used" = "已使用 %@ / %@";
+"storage.retrolive" = "RetroLive";
+"storage.other" = "其他";
+"storage.free" = "可用";
+"storage.breakdown" = "本体 %@ · 照片 %@";
+"storage.assets.header" = "照片占用";
+"storage.assets.footer" = "每张照片的占用包含原图、实况视频、缩略图和清单文件；左滑可单独删除。";
+"storage.assets.empty" = "暂无照片";
+"storage.kind.live_photo" = "实况照片";
+"storage.kind.photo" = "照片";
 "settings.section.library" = "图库";
 "settings.section.live" = "实况照片";
 "settings.section.about" = "关于";

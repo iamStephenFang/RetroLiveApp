@@ -106,6 +106,17 @@
 "onboarding.camera.denied.title" = "الوصول إلى الكاميرا متوقف";
 "onboarding.camera.denied.message" = "يحتاج RetroLive إلى الكاميرا لالتقاط الصور. فعّلها في الإعدادات > الخصوصية > الكاميرا، ثم عد إلى هنا.";
 "settings.title" = "الإعدادات";
+"settings.section.storage" = "التخزين";
+"storage.used" = "المستخدم %@ / %@";
+"storage.retrolive" = "RetroLive";
+"storage.other" = "أخرى";
+"storage.free" = "متاح";
+"storage.breakdown" = "التطبيق %@ · الصور %@";
+"storage.assets.header" = "مساحة الصور";
+"storage.assets.footer" = "تتضمن مساحة كل صورة الصورة الكاملة وفيديو Live Photo والصورة المصغرة وملف البيان. اسحب لليسار لحذف صورة.";
+"storage.assets.empty" = "لا توجد صور";
+"storage.kind.live_photo" = "Live Photo";
+"storage.kind.photo" = "صورة";
 "settings.section.library" = "المكتبة";
 "settings.section.live" = "صور Live Photo";
 "settings.section.about" = "حول التطبيق";

@@ -109,6 +109,23 @@ int main(void)
             fprintf(stderr, "FAIL motion manifest metadata\n");
             return 1;
         }
+        unsigned long long expectedUsage = 0;
+        NSArray *committedResources = [NSArray arrayWithObjects:
+            committedAsset.photoURL, committedAsset.thumbnailURL, committedAsset.motionURL,
+            committedAsset.manifestURL, nil];
+        for (NSURL *resourceURL in committedResources) {
+            NSDictionary *resourceAttributes = [[NSFileManager defaultManager]
+                attributesOfItemAtPath:[resourceURL path] error:NULL];
+            expectedUsage += [[resourceAttributes objectForKey:NSFileSize] unsignedLongLongValue];
+        }
+        if (expectedUsage == 0 || [store storageUsageBytes] != expectedUsage) {
+            fprintf(stderr, "FAIL storage usage total\n");
+            return 1;
+        }
+        if ([store storageUsageBytesForAsset:committedAsset] != expectedUsage) {
+            fprintf(stderr, "FAIL asset storage usage total\n");
+            return 1;
+        }
 
         RLVCaptureEvent *photoEvent = [[RLVCaptureEvent alloc] init];
         photoEvent.assetId = [[[NSUUID UUID] UUIDString] uppercaseString];

@@ -1,5 +1,7 @@
 #import "RLVSettingsViewController.h"
 #import "RLVOnboardingViewController.h"
+#import "RLVAssetStore.h"
+#import "RLVStorageViewController.h"
 
 NSString * const RLVLibraryPreservesThumbnailAspectRatioDefaultsKey =
     @"RLVLibraryPreservesThumbnailAspectRatio";
@@ -65,7 +67,8 @@ static NSURL *RLVLocalizedWebsiteURL(NSString *path)
 }
 
 typedef NS_ENUM(NSInteger, RLVSettingsSection) {
-    RLVSettingsSectionLibrary = 0,
+    RLVSettingsSectionStorage = 0,
+    RLVSettingsSectionLibrary,
     RLVSettingsSectionLivePhotos,
     RLVSettingsSectionAbout,
     RLVSettingsSectionCount
@@ -80,6 +83,10 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 
 @interface RLVSettingsViewController () <RLVOnboardingViewControllerDelegate>
 @property (nonatomic, assign) BOOL offersLocationAccess;
+@property (nonatomic, assign) BOOL storageUsageLoaded;
+@property (nonatomic, assign) unsigned long long storageUsageBytes;
+@property (nonatomic, assign) NSUInteger storageUsageGeneration;
+- (void)reloadStorageUsage;
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title enabled:(BOOL)enabled
     action:(SEL)action reuseIdentifier:(NSString *)reuseIdentifier;
 - (NSString *)titleForAboutRow:(RLVAboutRow)row;
@@ -113,6 +120,25 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     [super viewWillAppear:animated];
     self.offersLocationAccess = [RLVOnboardingViewController shouldOfferLocationAccess];
     [self.tableView reloadData];
+    [self reloadStorageUsage];
+}
+
+- (void)reloadStorageUsage
+{
+    NSUInteger generation = ++self.storageUsageGeneration;
+    __weak RLVSettingsViewController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        RLVStorageSnapshot snapshot = RLVReadStorageSnapshot();
+        unsigned long long total = snapshot.valid ? RLVStorageRetroLiveBytes(snapshot) : 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            RLVSettingsViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.storageUsageGeneration != generation) return;
+            strongSelf.storageUsageBytes = total;
+            strongSelf.storageUsageLoaded = snapshot.valid;
+            [strongSelf.tableView reloadSections:[NSIndexSet indexSetWithIndex:RLVSettingsSectionStorage]
+                withRowAnimation:UITableViewRowAnimationNone];
+        });
+    });
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
@@ -131,6 +157,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
     (void)tableView;
+    if (section == RLVSettingsSectionStorage) return nil;
     if (section == RLVSettingsSectionLibrary) return NSLocalizedString(@"settings.section.library", nil);
     if (section == RLVSettingsSectionLivePhotos) return NSLocalizedString(@"settings.section.live", nil);
     return NSLocalizedString(@"settings.section.about", nil);
@@ -139,6 +166,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     (void)tableView;
+    if (section == RLVSettingsSectionStorage) return nil;
     if (section == RLVSettingsSectionLibrary) {
         return NSLocalizedString(@"settings.library.original_ratio.footer", nil);
     }
@@ -156,6 +184,14 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
+    if (indexPath.section == RLVSettingsSectionStorage) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"StorageCell"];
+        if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"StorageCell"];
+        cell.textLabel.text = NSLocalizedString(@"settings.section.storage", nil);
+        cell.detailTextLabel.text = self.storageUsageLoaded ? RLVStorageByteCount(self.storageUsageBytes) : @"—";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
     if (indexPath.section == RLVSettingsSectionLibrary) {
         if (indexPath.row == 1) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -229,6 +265,8 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
     cell.textLabel.textColor = [UIColor whiteColor];
     cell.textLabel.backgroundColor = [UIColor clearColor];
+    cell.detailTextLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
+    cell.detailTextLabel.backgroundColor = [UIColor clearColor];
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayHeaderView:(UIView *)view
@@ -271,6 +309,12 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == RLVSettingsSectionStorage) {
+        RLVStorageViewController *storage = [[RLVStorageViewController alloc] init];
+        storage.hidesBottomBarWhenPushed = YES;
+        [self.navigationController pushViewController:storage animated:YES];
+        return;
+    }
     if (indexPath.section == RLVSettingsSectionLibrary && indexPath.row == 1) {
         RLVOnboardingViewController *location = [[RLVOnboardingViewController alloc] initForLocation];
         location.delegate = self;

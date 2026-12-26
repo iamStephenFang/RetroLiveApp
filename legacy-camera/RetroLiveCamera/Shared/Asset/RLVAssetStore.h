@@ -58,5 +58,9 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
 - (BOOL)validateAssetAtURL:(NSURL *)assetURL error:(NSError **)error;
 /// Removes abandoned staging data while preserving every committed asset.
 - (void)recoverIncompleteAssets;
+/// Recursively totals every file the store owns beneath its root (committed assets and staging data).
+- (unsigned long long)storageUsageBytes;
+/// Recursively totals every file inside one committed asset directory (photo, motion, thumbnail, manifest, caption).
+- (unsigned long long)storageUsageBytesForAsset:(RLVAsset *)asset;
 
 @end

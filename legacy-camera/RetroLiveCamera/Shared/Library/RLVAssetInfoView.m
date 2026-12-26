@@ -119,9 +119,13 @@ static NSArray *RLVInfoSections(RLVAsset *asset, NSString *caption, NSDictionary
     }
     NSMutableArray *media = [NSMutableArray arrayWithObject:@"JPEG"];
     if ([asset hasMotion]) [media addObject:NSLocalizedString(@"camera.live.toggle", nil)];
-    NSNumber *bytes = [[[NSFileManager defaultManager] attributesOfItemAtPath:[asset.photoURL path] error:NULL] objectForKey:NSFileSize];
-    if ([bytes unsignedLongLongValue] > 0) {
-        [media addObject:[NSByteCountFormatter stringFromByteCount:[bytes longLongValue] countStyle:NSByteCountFormatterCountStyleFile]];
+    unsigned long long totalBytes = [[RLVAssetStore sharedStore] storageUsageBytesForAsset:asset];
+    if (totalBytes == 0) {
+        NSNumber *photoBytes = [[[NSFileManager defaultManager] attributesOfItemAtPath:[asset.photoURL path] error:NULL] objectForKey:NSFileSize];
+        totalBytes = [photoBytes unsignedLongLongValue];
+    }
+    if (totalBytes > 0) {
+        [media addObject:[NSByteCountFormatter stringFromByteCount:(long long)totalBytes countStyle:NSByteCountFormatterCountStyleFile]];
     }
     NSString *dimensions = width > 0 && height > 0 ? [NSString stringWithFormat:@"%.2g MP · %lu × %lu", (double)width * height / 1000000.0, (unsigned long)width, (unsigned long)height] : nil;
     NSString *format = [media componentsJoinedByString:@" · "];
