@@ -278,6 +278,41 @@ int main(void)
             }
             checks++;
         }
+        // Exercise the Legacy preview 2x box-downsample fast path and the
+        // full-size filtered-video fast path against the same fixture.
+        const size_t fastDims[2][2] = { { 32, 24 }, { 64, 48 } };
+        for (size_t dim = 0; dim < 2; dim++) {
+            size_t fastWidth = fastDims[dim][0];
+            size_t fastHeight = fastDims[dim][1];
+            size_t fastStride = fastWidth * 4;
+            uint8_t *fastPixels = (uint8_t *)malloc(fastStride * fastHeight);
+            if (!fastPixels) RLVFail(@"could not allocate fast preview fixture");
+            for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
+                 sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
+                RLVFilterScratch scratch = { NULL, 0 };
+                if (!RLVFilterRenderBiPlanarToBGRX(biPlanar, 1.0, fastWidth, fastHeight,
+                                                   sampleFilter, fastPixels, fastStride, &scratch)) {
+                    RLVFail([NSString stringWithFormat:@"fast biplanar path %@ failed",
+                        RLVCameraFilterIdentifier(sampleFilter)]);
+                }
+                RLVFilterScratchReset(&scratch);
+                uint8_t b = fastPixels[0], g = fastPixels[1], r = fastPixels[2];
+                if (r == 0 && g == 0 && b == 0) RLVFail(@"fast biplanar path returned black");
+                if (sampleFilter == RLVCameraFilterMono &&
+                    (abs((int)r - (int)g) > 2 || abs((int)g - (int)b) > 2)) {
+                    RLVFail(@"fast biplanar mono output is not neutral");
+                }
+                if (sampleFilter == RLVCameraFilterWarm && (int)r <= (int)b + 8) {
+                    RLVFail(@"fast biplanar warm output lost warmth");
+                }
+                if (sampleFilter == RLVCameraFilterCool && (int)b <= (int)r + 8) {
+                    RLVFail(@"fast biplanar cool output lost coolness");
+                }
+                checks++;
+            }
+            free(fastPixels);
+        }
+
         free(previewPixels);
         CFRelease(biPlanar);
 

@@ -30,7 +30,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         _thumbnailView.contentMode = UIViewContentModeScaleAspectFill;
         _thumbnailView.clipsToBounds = YES;
         _thumbnailView.userInteractionEnabled = NO;
-        _thumbnailView.layer.cornerRadius = 2.0;
+        _thumbnailView.layer.cornerRadius = 4.0;
         _thumbnailView.layer.borderWidth = 1.0;
         [self addSubview:_thumbnailView];
 
@@ -68,9 +68,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 @property (nonatomic, strong) NSMutableArray *cells;
 @end
 
-@implementation RLVFilterChooserView {
-    NSArray *_thumbnails;
-}
+@implementation RLVFilterChooserView
 
 - (id)initWithFrame:(CGRect)frame
 {
@@ -109,6 +107,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
             NSString *name = RLVCameraFilterLocalizedName(filter);
             cell.titleLabel.text = name;
             cell.accessibilityLabel = name;
+            cell.thumbnailView.image = RLVFilterSwatchImage(filter, RLVFilterThumbnailSide);
             [cell addTarget:self action:@selector(cellTapped:) forControlEvents:UIControlEventTouchUpInside];
             [_scrollView addSubview:cell];
             [_cells addObject:cell];
@@ -149,22 +148,6 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     }
     CGFloat contentWidth = x - RLVFilterCellSpacing + RLVFilterChooserSideInset;
     self.scrollView.contentSize = CGSizeMake(MAX(width, contentWidth), contentHeight);
-}
-
-- (void)setThumbnails:(NSArray *)thumbnails
-{
-    _thumbnails = [thumbnails copy];
-    for (RLVFilterChooserCell *cell in self.cells) {
-        NSUInteger index = (NSUInteger)cell.filter;
-        UIImage *image = index < [_thumbnails count] ? [_thumbnails objectAtIndex:index] : nil;
-        if (![image isKindOfClass:[UIImage class]]) image = nil;
-        cell.thumbnailView.image = image;
-    }
-}
-
-- (NSArray *)thumbnails
-{
-    return _thumbnails;
 }
 
 - (void)setSelectedFilter:(RLVCameraFilter)selectedFilter

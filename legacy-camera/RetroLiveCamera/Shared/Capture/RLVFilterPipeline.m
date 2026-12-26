@@ -119,25 +119,72 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
     }
 
     vImage_Error error = kvImageNoError;
-    const uint8_t *croppedChroma = chromaBase + cropChromaY * chromaStride + cropChromaX * 2u;
-    const void *chromaChannels[2] = { (const void *)croppedChroma, (const void *)(croppedChroma + 1) };
-    const vImage_Buffer *planarDestinations[2] = { &sourceChromaCb, &sourceChromaCr };
-    error = vImageConvert_ChunkyToPlanar8(chromaChannels, planarDestinations, 2, 2,
-                                           (vImagePixelCount)cropChromaWidth,
-                                           (vImagePixelCount)cropChromaHeight,
-                                           chromaStride, kvImageNoFlags);
-    if (error == kvImageNoError) {
-        vImage_Buffer sourceLuma = {
-            (void *)(lumaBase + cropY * lumaStride + cropX),
-            (vImagePixelCount)cropHeight, (vImagePixelCount)cropWidth, lumaStride
-        };
-        error = vImageScale_Planar8(&sourceLuma, &scaledY, NULL, kvImageNoFlags);
-    }
-    if (error == kvImageNoError) {
-        error = vImageScale_Planar8(&sourceChromaCb, &scaledCb, NULL, kvImageNoFlags);
-    }
-    if (error == kvImageNoError) {
-        error = vImageScale_Planar8(&sourceChromaCr, &scaledCr, NULL, kvImageNoFlags);
+    BOOL fullFrame = (cropX == 0 && cropY == 0 && cropWidth == width && cropHeight == height);
+    BOOL sameSize = fullFrame && outputWidth == width && outputHeight == height;
+    BOOL halfScale = fullFrame && outputWidth * 2u == width && outputHeight * 2u == height &&
+        cropChromaWidth == outputWidth && cropChromaHeight == outputHeight;
+    uint8_t *scaledYBytes = (uint8_t *)scaledY.data;
+    uint8_t *scaledCbBytes = (uint8_t *)scaledCb.data;
+    uint8_t *scaledCrBytes = (uint8_t *)scaledCr.data;
+    if (halfScale) {
+        // 2x2 box downsample luma; the half-resolution chroma plane already
+        // matches the output plane size, so it only needs deinterleaving.
+        for (size_t row = 0; row < outputHeight; row++) {
+            const uint8_t *row0 = lumaBase + (row * 2u) * lumaStride;
+            const uint8_t *row1 = row0 + lumaStride;
+            uint8_t *destinationRow = scaledYBytes + row * outputWidth;
+            for (size_t column = 0; column < outputWidth; column++) {
+                size_t sourceColumn = column * 2u;
+                destinationRow[column] = (uint8_t)((row0[sourceColumn] + row0[sourceColumn + 1u] +
+                    row1[sourceColumn] + row1[sourceColumn + 1u] + 2u) >> 2);
+            }
+        }
+        for (size_t row = 0; row < outputHeight; row++) {
+            const uint8_t *sourceRow = chromaBase + (row * chromaStride);
+            uint8_t *cbRow = scaledCbBytes + row * outputWidth;
+            uint8_t *crRow = scaledCrBytes + row * outputWidth;
+            for (size_t column = 0; column < outputWidth; column++) {
+                cbRow[column] = sourceRow[column * 2u];
+                crRow[column] = sourceRow[column * 2u + 1u];
+            }
+        }
+    } else if (sameSize) {
+        // Full-size output: copy luma rows and upsample chroma 2x by pixel
+        // replication so every plane fed to vImage has output dimensions.
+        for (size_t row = 0; row < outputHeight; row++) {
+            memcpy(scaledYBytes + row * outputWidth, lumaBase + row * lumaStride, outputWidth);
+        }
+        for (size_t row = 0; row < outputHeight; row++) {
+            const uint8_t *sourceRow = chromaBase + (row / 2u) * chromaStride;
+            uint8_t *cbRow = scaledCbBytes + row * outputWidth;
+            uint8_t *crRow = scaledCrBytes + row * outputWidth;
+            for (size_t column = 0; column < outputWidth; column++) {
+                size_t sourceColumn = (column / 2u) * 2u;
+                cbRow[column] = sourceRow[sourceColumn];
+                crRow[column] = sourceRow[sourceColumn + 1u];
+            }
+        }
+    } else {
+        const uint8_t *croppedChroma = chromaBase + cropChromaY * chromaStride + cropChromaX * 2u;
+        const void *chromaChannels[2] = { (const void *)croppedChroma, (const void *)(croppedChroma + 1) };
+        const vImage_Buffer *planarDestinations[2] = { &sourceChromaCb, &sourceChromaCr };
+        error = vImageConvert_ChunkyToPlanar8(chromaChannels, planarDestinations, 2, 2,
+                                               (vImagePixelCount)cropChromaWidth,
+                                               (vImagePixelCount)cropChromaHeight,
+                                               chromaStride, kvImageNoFlags);
+        if (error == kvImageNoError) {
+            vImage_Buffer sourceLuma = {
+                (void *)(lumaBase + cropY * lumaStride + cropX),
+                (vImagePixelCount)cropHeight, (vImagePixelCount)cropWidth, lumaStride
+            };
+            error = vImageScale_Planar8(&sourceLuma, &scaledY, NULL, kvImageNoFlags);
+        }
+        if (error == kvImageNoError) {
+            error = vImageScale_Planar8(&sourceChromaCb, &scaledCb, NULL, kvImageNoFlags);
+        }
+        if (error == kvImageNoError) {
+            error = vImageScale_Planar8(&sourceChromaCr, &scaledCr, NULL, kvImageNoFlags);
+        }
     }
     CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
     if (error != kvImageNoError) return NO;

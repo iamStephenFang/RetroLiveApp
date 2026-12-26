@@ -18,11 +18,4 @@
                     filter:(RLVCameraFilter)filter
                 generation:(NSUInteger)generation;
 
-/// Renders an unfiltered, downscaled source frame for filter chooser thumbnails.
-/// The completion runs on the main queue with a +0 CGImage reference valid for
-/// the callback; `image` is NULL when rendering fails.
-- (void)renderSourceImageForSampleBuffer:(CMSampleBufferRef)sample
-                            maximumEdge:(size_t)maximumEdge
-                             completion:(void (^)(CGImageRef image))completion;
-
 @end

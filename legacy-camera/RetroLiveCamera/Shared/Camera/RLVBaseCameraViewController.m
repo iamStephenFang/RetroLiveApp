@@ -48,7 +48,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, assign) RLVCameraFilter activeFilter;
 @property (nonatomic, strong) RLVFilterChooserView *filterChooserView;
 @property (nonatomic, assign) BOOL filterChooserVisible;
-@property (nonatomic, assign) NSUInteger filterThumbnailGeneration;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
 @property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
 #if RLV_PERFORMANCE_DIAGNOSTICS
@@ -65,7 +64,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)updateFilterButton;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
 - (void)applyFilterSelection:(RLVCameraFilter)filter;
-- (void)refreshFilterChooserThumbnails;
 - (void)updateFilterChooserLayout;
 - (void)updateLiveCaptureIndicatorLayout;
 - (void)updateZoomIndicatorLayout;
@@ -587,9 +585,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
             self.filterChooserView.alpha = 1.0;
             self.filterChooserView.transform = CGAffineTransformIdentity;
         }
-        [self refreshFilterChooserThumbnails];
     } else {
-        self.filterThumbnailGeneration++;
         if (animated) {
             [UIView animateWithDuration:0.16 animations:^{
                 self.filterChooserView.alpha = 0.0;
@@ -608,33 +604,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         }
     }
     [self updateFilterButton];
-}
-
-- (void)refreshFilterChooserThumbnails
-{
-    if (!self.filterChooserVisible || !self.captureController.supportsFilters) return;
-    NSUInteger generation = ++self.filterThumbnailGeneration;
-    CGFloat pixelSize = ceil(58.0 * MAX(1.0, [[UIScreen mainScreen] scale]));
-    __weak RLVBaseCameraViewController *weakSelf = self;
-    [self.captureController requestFilterThumbnailSourceWithCompletion:^(CGImageRef image) {
-        RLVBaseCameraViewController *strongSelf = weakSelf;
-        if (!strongSelf || generation != strongSelf.filterThumbnailGeneration || !image) return;
-        if (!strongSelf.filterChooserVisible) return;
-        BOOL mirrored = strongSelf.captureController.cameraPosition == AVCaptureDevicePositionFront;
-        UIImage *upright = RLVFilterUprightCameraImage(image, mirrored);
-        if (!upright) return;
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            @autoreleasepool {
-                NSArray *thumbnails = RLVFilterThumbnailImagesForSourceImage(upright, pixelSize);
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    RLVBaseCameraViewController *mainSelf = weakSelf;
-                    if (!mainSelf || generation != mainSelf.filterThumbnailGeneration ||
-                        !mainSelf.filterChooserVisible) return;
-                    [mainSelf.filterChooserView setThumbnails:thumbnails];
-                });
-            }
-        });
-    }];
 }
 
 - (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter
@@ -771,8 +740,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     AVCaptureVideoPreviewLayer *previewLayer = controller.previewLayer;
     if (!previewLayer || previewLayer.superlayer != self.previewClipView.layer) return;
     self.filterPreviewLayer.contents = (__bridge id)image;
-    [self updateFilteredPreviewLayout];
     if (!self.displayingFilteredPreview) {
+        [self updateFilteredPreviewLayout];
         self.filterPreviewView.hidden = NO;
         previewLayer.hidden = YES;
         self.displayingFilteredPreview = YES;
@@ -982,7 +951,6 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize activeFilter = _activeFilter;
 @synthesize filterChooserView = _filterChooserView;
 @synthesize filterChooserVisible = _filterChooserVisible;
-@synthesize filterThumbnailGeneration = _filterThumbnailGeneration;
 @synthesize rotatingControls = _rotatingControls;
 @synthesize capabilities = _capabilities;
 @synthesize captureController = _captureController;

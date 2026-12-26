@@ -4,7 +4,13 @@
 #import <math.h>
 #import <stdlib.h>
 
+#if RLV_CLASSIC
 static const size_t RLVPreviewMaximumEdge = 480;
+#else
+// Legacy/4S preview frame is at most ~289 x 386 points; 320 x 240 keeps the
+// sensor's 2x box-downsample fast path and is still slightly above 1:1.
+static const size_t RLVPreviewMaximumEdge = 320;
+#endif
 
 static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
 {
@@ -80,34 +86,6 @@ static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
                 void (^handler)(CGImageRef, NSUInteger) = renderer.frameHandler;
                 if (handler) handler(image, generation);
                 CGImageRelease(image);
-            });
-        }
-    });
-}
-
-- (void)renderSourceImageForSampleBuffer:(CMSampleBufferRef)sample
-                            maximumEdge:(size_t)maximumEdge
-                             completion:(void (^)(CGImageRef))completion
-{
-    if (!completion) return;
-    if (!sample || maximumEdge < 8) {
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(NULL); });
-        return;
-    }
-    CFRetain(sample);
-    __weak RLVFilteredPreviewRenderer *weakSelf = self;
-    dispatch_async(self.renderQueue, ^{
-        @autoreleasepool {
-            RLVFilteredPreviewRenderer *renderer = weakSelf;
-            CGImageRef image = renderer
-                ? [renderer createImageForSampleBuffer:sample
-                                                filter:RLVCameraFilterOriginal
-                                           maximumEdge:maximumEdge]
-                : NULL;
-            CFRelease(sample);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                completion(image);
-                if (image) CGImageRelease(image);
             });
         }
     });

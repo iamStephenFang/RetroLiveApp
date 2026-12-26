@@ -42,34 +42,6 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
     return image;
 }
 
-UIImage *RLVFilterUprightCameraImage(CGImageRef sensorImage, BOOL mirrored)
-{
-    if (!sensorImage) return nil;
-    size_t sourceWidth = CGImageGetWidth(sensorImage);
-    size_t sourceHeight = CGImageGetHeight(sensorImage);
-    if (sourceWidth == 0 || sourceHeight == 0) return nil;
-    CGSize outputSize = CGSizeMake((CGFloat)sourceHeight, (CGFloat)sourceWidth);
-    UIGraphicsBeginImageContextWithOptions(outputSize, NO, 1.0);
-    CGContextRef context = UIGraphicsGetCurrentContext();
-    if (!context) {
-        UIGraphicsEndImageContext();
-        return nil;
-    }
-    if (mirrored) {
-        CGContextTranslateCTM(context, outputSize.width, 0.0);
-        CGContextScaleCTM(context, -1.0, 1.0);
-    }
-    // Match the preview layer: rotate the landscape sensor frame 90 degrees
-    // clockwise into the portrait-locked camera surface.
-    CGContextTranslateCTM(context, outputSize.width, 0.0);
-    CGContextRotateCTM(context, (CGFloat)M_PI_2);
-    UIImage *source = [UIImage imageWithCGImage:sensorImage scale:1.0 orientation:UIImageOrientationUp];
-    [source drawInRect:CGRectMake(0.0, 0.0, (CGFloat)sourceWidth, (CGFloat)sourceHeight)];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return image;
-}
-
 static UIImage *RLVFilterDecodedImage(CGImageSourceRef source, CGFloat maximumPixelSize)
 {
     if (!source) return nil;
@@ -96,17 +68,6 @@ UIImage *RLVFilterSourceImageFromData(NSData *data, CGFloat maximumPixelSize)
     CFRelease(source);
     return image;
 }
-
-UIImage *RLVFilterSourceImageFromURL(NSURL *url, CGFloat maximumPixelSize)
-{
-    if (!url) return nil;
-    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-    if (!source) return nil;
-    UIImage *image = RLVFilterDecodedImage(source, maximumPixelSize);
-    CFRelease(source);
-    return image;
-}
-
 
 UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter filter, CGFloat maximumPixelSize)
 {
@@ -149,55 +110,54 @@ UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter fi
     return image;
 }
 
-UIImage *RLVFilterSquareThumbnail(UIImage *sourceImage, RLVCameraFilter filter, CGFloat pixelSize)
+UIImage *RLVFilterSwatchImage(RLVCameraFilter filter, CGFloat pointSize)
 {
     if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
-    UIImage *source = RLVFilterNormalizedImage(sourceImage);
-    CGImageRef sourceRef = source.CGImage;
-    if (!sourceRef) return nil;
-    CGFloat width = (CGFloat)CGImageGetWidth(sourceRef);
-    CGFloat height = (CGFloat)CGImageGetHeight(sourceRef);
-    if (width <= 0.0 || height <= 0.0) return nil;
-    size_t side = (size_t)MAX(8.0, round(pixelSize));
-    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(NULL, side, side, 8, 0, colorSpace,
-        (CGBitmapInfo)(kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little));
-    CGColorSpaceRelease(colorSpace);
-    if (!context) return nil;
-    CGContextSetRGBFillColor(context, 0.08, 0.08, 0.08, 1.0);
-    CGContextFillRect(context, CGRectMake(0.0, 0.0, (CGFloat)side, (CGFloat)side));
-    CGFloat scale = MAX((CGFloat)side / width, (CGFloat)side / height);
-    CGFloat drawWidth = width * scale;
-    CGFloat drawHeight = height * scale;
-    CGRect drawRect = CGRectMake(((CGFloat)side - drawWidth) * 0.5,
-                                 ((CGFloat)side - drawHeight) * 0.5,
-                                 drawWidth, drawHeight);
-    CGContextDrawImage(context, drawRect, sourceRef);
-
-    uint8_t *pixels = (uint8_t *)CGBitmapContextGetData(context);
-    size_t bytesPerRow = CGBitmapContextGetBytesPerRow(context);
-    RLVFilterScratch scratch;
-    scratch.bytes = NULL;
-    scratch.capacity = 0;
-    BOOL applied = pixels && RLVFilterApplyBGRA8888InPlace(pixels, side, side, bytesPerRow, filter, &scratch);
-    RLVFilterScratchReset(&scratch);
-    CGImageRef output = applied ? CGBitmapContextCreateImage(context) : NULL;
-    CGContextRelease(context);
-    if (!output) return nil;
-    UIImage *image = [UIImage imageWithCGImage:output scale:1.0 orientation:UIImageOrientationUp];
-    CGImageRelease(output);
-    return image;
-}
-
-NSArray *RLVFilterThumbnailImagesForSourceImage(UIImage *sourceImage, CGFloat pixelSize)
-{
-    NSUInteger count = RLVCameraFilterCount();
-    NSMutableArray *images = [NSMutableArray arrayWithCapacity:count];
-    for (NSUInteger index = 0; index < count; index++) {
-        @autoreleasepool {
-            UIImage *image = RLVFilterSquareThumbnail(sourceImage, (RLVCameraFilter)index, pixelSize);
-            [images addObject:image ?: [NSNull null]];
-        }
+    if (pointSize <= 0.0) return nil;
+    CGSize size = CGSizeMake(pointSize, pointSize);
+    UIGraphicsBeginImageContextWithOptions(size, YES, 0.0);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) {
+        UIGraphicsEndImageContext();
+        return nil;
     }
-    return [images copy];
+    const double palette[4][3] = {
+        { 86.0, 146.0, 214.0 },   // sky
+        { 205.0, 140.0, 86.0 },   // ground
+        { 62.0, 128.0, 88.0 },    // hill
+        { 246.0, 208.0, 140.0 }   // sun
+    };
+    UIColor *colors[4];
+    for (NSUInteger index = 0; index < 4; index++) {
+        uint8_t rgb[3];
+        RLVFilterApplyRGB(filter, palette[index], rgb);
+        colors[index] = [UIColor colorWithRed:(CGFloat)rgb[0] / 255.0
+                                        green:(CGFloat)rgb[1] / 255.0
+                                         blue:(CGFloat)rgb[2] / 255.0
+                                        alpha:1.0];
+    }
+    CGContextSetFillColorWithColor(context, colors[0].CGColor);
+    CGContextFillRect(context, CGRectMake(0.0, 0.0, pointSize, pointSize));
+    CGContextSetFillColorWithColor(context, colors[1].CGColor);
+    CGContextFillRect(context, CGRectMake(0.0, pointSize * 0.50, pointSize, pointSize * 0.50));
+    CGContextSetFillColorWithColor(context, colors[2].CGColor);
+    CGContextFillEllipseInRect(context, CGRectMake(-pointSize * 0.18, pointSize * 0.60,
+                                                   pointSize * 0.80, pointSize * 0.48));
+    CGContextSetFillColorWithColor(context, colors[3].CGColor);
+    CGContextFillEllipseInRect(context, CGRectMake(pointSize * 0.58, pointSize * 0.12,
+                                                   pointSize * 0.26, pointSize * 0.26));
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGFloat gradientColors[8] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22 };
+    CGFloat locations[2] = { 0.45, 1.0 };
+    CGGradientRef gradient = CGGradientCreateWithColorComponents(colorSpace, gradientColors, locations, 2);
+    CGColorSpaceRelease(colorSpace);
+    if (gradient) {
+        CGContextDrawLinearGradient(context, gradient,
+            CGPointMake(0.0, pointSize * 0.45), CGPointMake(0.0, pointSize), 0);
+        CGGradientRelease(gradient);
+    }
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return image;
 }

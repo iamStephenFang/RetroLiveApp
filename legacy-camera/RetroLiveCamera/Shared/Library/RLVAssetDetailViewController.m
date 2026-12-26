@@ -290,7 +290,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) UIButton *filterButton;
 @property (nonatomic, strong) RLVFilterChooserView *filterChooserView;
 @property (nonatomic, assign) BOOL filterChooserVisible;
-@property (nonatomic, assign) NSUInteger filterThumbnailGeneration;
 @property (nonatomic, assign) BOOL filterPreviewShown;
 @property (nonatomic, strong) UIActivityIndicatorView *filterSpinner;
 @property (nonatomic, assign) RLVCameraFilter detailFilter;
@@ -299,6 +298,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, assign) BOOL applyingFilter;
 @property (nonatomic, copy) NSString *filterBaseAssetId;
 @property (nonatomic, strong) NSData *filterBasePhotoData;
+@property (nonatomic, strong) UIImage *filterBasePreviewImage;
 @property (nonatomic, strong) NSURL *filterBaseMotionURL;
 @property (nonatomic, strong) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerLayer *playerLayer;
@@ -334,7 +334,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)updatePreviewChromeVisibility;
 - (void)updateFilterControl;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
-- (void)refreshFilterChooserThumbnails;
 - (void)applyDetailFilter:(RLVCameraFilter)filter;
 - (void)finishFilterApplyWithAsset:(RLVAsset *)updatedAsset
                             filter:(RLVCameraFilter)filter
@@ -468,7 +467,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.filterChooserView.delegate = self;
     self.filterChooserView.selectedFilter = RLVCameraFilterOriginal;
     self.filterChooserView.hidden = YES;
-    [self.filterChooserView setThumbnails:nil];
     [root addSubview:self.filterChooserView];
 
     self.filterSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhiteLarge];
@@ -631,6 +629,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     }
     self.filterBaseAssetId = nil;
     self.filterBasePhotoData = nil;
+    self.filterBasePreviewImage = nil;
     self.filterBaseMotionURL = nil;
 }
 
@@ -646,11 +645,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (self.filterChooserVisible == visible) return;
     self.filterChooserVisible = visible;
     if (visible) {
-        self.filterThumbnailGeneration++;
         self.filterChooserView.selectedFilter = self.detailFilter;
-        [self refreshFilterChooserThumbnails];
     } else {
-        self.filterThumbnailGeneration++;
         self.hasPendingFilter = NO;
     }
     [self updateFilterControl];
@@ -680,39 +676,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.filterChooserView.hidden = YES;
         self.filterChooserView.alpha = 1.0;
     }
-}
-
-- (void)refreshFilterChooserThumbnails
-{
-    if (!self.filterChooserVisible || !self.asset) return;
-    RLVAsset *asset = self.asset;
-    NSString *assetId = [asset.assetId copy];
-    NSData *basePhotoData = [self.filterBaseAssetId isEqualToString:assetId] ? self.filterBasePhotoData : nil;
-    NSURL *thumbnailURL = asset.thumbnailURL;
-    NSURL *photoURL = asset.photoURL;
-    NSUInteger generation = ++self.filterThumbnailGeneration;
-    CGFloat pixelSize = ceil(58.0 * MAX(1.0, [[UIScreen mainScreen] scale]));
-    __weak RLVAssetDetailViewController *weakSelf = self;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        @autoreleasepool {
-            UIImage *source = basePhotoData
-                ? RLVFilterSourceImageFromData(basePhotoData, MAX(240.0, pixelSize * 2.0)) : nil;
-            if (!source && thumbnailURL) {
-                source = RLVFilterSourceImageFromURL(thumbnailURL, MAX(240.0, pixelSize * 2.0));
-            }
-            if (!source && photoURL) {
-                source = RLVFilterSourceImageFromURL(photoURL, MAX(240.0, pixelSize * 2.0));
-            }
-            if (!source) return;
-            NSArray *thumbnails = RLVFilterThumbnailImagesForSourceImage(source, pixelSize);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                RLVAssetDetailViewController *mainSelf = weakSelf;
-                if (!mainSelf || generation != mainSelf.filterThumbnailGeneration ||
-                    !mainSelf.filterChooserVisible || ![mainSelf.asset.assetId isEqualToString:assetId]) return;
-                [mainSelf.filterChooserView setThumbnails:thumbnails];
-            });
-        }
-    });
 }
 
 - (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter
@@ -747,8 +710,13 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     NSURL *motionURL = asset.motionURL;
     BOOL hasBase = [self.filterBaseAssetId isEqualToString:assetId] && self.filterBasePhotoData != nil;
     NSData *cachedBasePhoto = hasBase ? self.filterBasePhotoData : nil;
+    UIImage *cachedBasePreview = hasBase ? self.filterBasePreviewImage : nil;
     NSURL *cachedBaseMotion = hasBase ? self.filterBaseMotionURL : nil;
+#if RLV_CLASSIC
     CGFloat previewPixelSize = MIN([self maximumDisplayPixelSize], 960.0);
+#else
+    CGFloat previewPixelSize = MIN([self maximumDisplayPixelSize], 640.0);
+#endif
 
     self.applyingFilter = YES;
     self.hasPendingFilter = NO;
@@ -768,32 +736,27 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
             RLVAssetDetailViewController *strongSelf = weakSelf;
             if (!strongSelf) return;
             NSError *error = nil;
-            NSFileManager *manager = [NSFileManager defaultManager];
             NSData *basePhotoData = cachedBasePhoto;
             if (!basePhotoData) {
                 basePhotoData = [NSData dataWithContentsOfURL:photoURL options:NSDataReadingUncached error:&error];
             }
-            NSURL *baseMotionURL = cachedBaseMotion;
-            if (error == nil && hasMotion && !baseMotionURL) {
-                NSString *name = [NSString stringWithFormat:@"RetroLiveFilterBase-%@.mov", assetId];
-                baseMotionURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
-                [manager removeItemAtURL:baseMotionURL error:NULL];
-                if (![manager copyItemAtURL:motionURL toURL:baseMotionURL error:&error]) {
-                    baseMotionURL = nil;
-                }
-            }
-            if (error == nil && (!basePhotoData || (hasMotion && !baseMotionURL))) {
+            if (error == nil && !basePhotoData) {
                 error = [strongSelf filterErrorWithDescription:NSLocalizedString(@"asset.filter.failed", nil)];
             }
 
-            // Show a bounded filtered still right away so picking a look feels
-            // immediate; photo/motion encoding and the store swap continue in
-            // the background before the asset is replaced.
-            if (error == nil && basePhotoData) {
-                UIImage *decoded = RLVFilterSourceImageFromData(basePhotoData, previewPixelSize * 1.5);
-                UIImage *presented = [strongSelf presentationImageFromImage:decoded
-                                                                      asset:asset
-                                                           maximumPixelSize:previewPixelSize];
+            // Show a bounded filtered still immediately from the cached base
+            // presentation (or the decoded base photo), before copying or
+            // re-encoding the Live motion file.
+            __block UIImage *previewBaseImage = cachedBasePreview;
+            if (error == nil) {
+                UIImage *presented = cachedBasePreview;
+                if (!presented) {
+                    UIImage *decoded = RLVFilterSourceImageFromData(basePhotoData, previewPixelSize * 1.5);
+                    presented = [strongSelf presentationImageFromImage:decoded
+                                                                  asset:asset
+                                                       maximumPixelSize:previewPixelSize];
+                    if (presented) previewBaseImage = presented;
+                }
                 UIImage *preview = presented;
                 if (presented && filter != RLVCameraFilterOriginal) {
                     preview = RLVFilterImageByApplyingFilter(presented, filter, previewPixelSize);
@@ -809,6 +772,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                 }
             }
 
+            __block NSURL *baseMotionURL = cachedBaseMotion;
             __block NSData *newPhotoData = nil;
             __block NSData *newMotionData = nil;
             __block NSError *photoError = nil;
@@ -837,6 +801,21 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
                         @autoreleasepool {
                             NSFileManager *motionManager = [NSFileManager defaultManager];
+                            if (!baseMotionURL) {
+                                NSString *name = [NSString stringWithFormat:@"RetroLiveFilterBase-%@.mov", assetId];
+                                NSURL *prepared = [NSURL fileURLWithPath:
+                                    [NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+                                [motionManager removeItemAtURL:prepared error:NULL];
+                                NSError *copyError = nil;
+                                if ([motionManager copyItemAtURL:motionURL toURL:prepared error:&copyError]) {
+                                    baseMotionURL = prepared;
+                                } else {
+                                    motionError = copyError ?: [strongSelf filterErrorWithDescription:
+                                        NSLocalizedString(@"asset.filter.failed", nil)];
+                                    dispatch_group_leave(group);
+                                    return;
+                                }
+                            }
                             if (filter == RLVCameraFilterOriginal) {
                                 NSError *readError = nil;
                                 NSData *data = [NSData dataWithContentsOfURL:baseMotionURL
@@ -887,6 +866,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
             }
             NSData *snapshotPhoto = basePhotoData;
             NSURL *snapshotMotion = baseMotionURL;
+            UIImage *snapshotPreview = previewBaseImage;
             dispatch_async(dispatch_get_main_queue(), ^{
                 RLVAssetDetailViewController *mainSelf = weakSelf;
                 if (!mainSelf) return;
@@ -894,10 +874,15 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                     [mainSelf clearFilterBaseSnapshot];
                     mainSelf.filterBaseAssetId = assetId;
                     mainSelf.filterBasePhotoData = snapshotPhoto;
+                    mainSelf.filterBasePreviewImage = snapshotPreview;
                     mainSelf.filterBaseMotionURL = snapshotMotion;
-                } else if ([mainSelf.filterBaseAssetId isEqualToString:assetId] &&
-                           snapshotMotion && !mainSelf.filterBaseMotionURL) {
-                    mainSelf.filterBaseMotionURL = snapshotMotion;
+                } else if ([mainSelf.filterBaseAssetId isEqualToString:assetId]) {
+                    if (snapshotPreview && !mainSelf.filterBasePreviewImage) {
+                        mainSelf.filterBasePreviewImage = snapshotPreview;
+                    }
+                    if (snapshotMotion && !mainSelf.filterBaseMotionURL) {
+                        mainSelf.filterBaseMotionURL = snapshotMotion;
+                    }
                 }
                 if (error) {
                     [mainSelf finishFilterApplyWithAsset:nil filter:filter error:error];
@@ -1113,10 +1098,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (self.selectedIndex == NSNotFound || self.selectedIndex >= [self.assets count]) return;
     [self tearDownPlayer];
     [self setFilterChooserVisible:NO animated:NO];
-    self.filterThumbnailGeneration++;
     self.filterPreviewShown = NO;
     self.hasPendingFilter = NO;
-    [self.filterChooserView setThumbnails:nil];
     [self clearFilterBaseSnapshot];
     self.detailFilter = RLVCameraFilterOriginal;
     self.asset = [self.assets objectAtIndex:self.selectedIndex];
@@ -1825,7 +1808,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize filterButton = _filterButton;
 @synthesize filterChooserView = _filterChooserView;
 @synthesize filterChooserVisible = _filterChooserVisible;
-@synthesize filterThumbnailGeneration = _filterThumbnailGeneration;
 @synthesize filterPreviewShown = _filterPreviewShown;
 @synthesize filterSpinner = _filterSpinner;
 @synthesize detailFilter = _detailFilter;
@@ -1834,6 +1816,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize applyingFilter = _applyingFilter;
 @synthesize filterBaseAssetId = _filterBaseAssetId;
 @synthesize filterBasePhotoData = _filterBasePhotoData;
+@synthesize filterBasePreviewImage = _filterBasePreviewImage;
 @synthesize filterBaseMotionURL = _filterBaseMotionURL;
 @synthesize player = _player;
 @synthesize playerLayer = _playerLayer;
