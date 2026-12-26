@@ -79,6 +79,10 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
                          aspectRatio:(NSString *)aspectRatio;
 /// Updates preview and rolling-video connections without changing control rotation.
 - (void)updateVideoOrientation:(AVCaptureVideoOrientation)videoOrientation;
+/// Delivers an unfiltered, downscaled source frame on the main queue for building
+/// filter chooser thumbnails. The CGImage reference is valid only for the callback;
+/// `image` is NULL when filters or a ready video frame are unavailable.
+- (void)requestFilterThumbnailSourceWithCompletion:(void (^)(CGImageRef image))completion;
 /// Switches between available front and rear cameras while preserving session ownership.
 - (void)switchCamera;
 /// Applies a supported flash mode to the active camera; unsupported modes are ignored.

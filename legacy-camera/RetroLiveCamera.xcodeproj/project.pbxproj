@@ -16,6 +16,8 @@
 		A000000000000000000023 /* RLVFilterPipeline.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000023 /* RLVFilterPipeline.m */; };
 		A000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000024 /* RLVFilteredPreviewRenderer.m */; };
 		A000000000000000000025 /* RLVVideoFilterRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000025 /* RLVVideoFilterRenderer.m */; };
+		A000000000000000000026 /* RLVFilterUI.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000026 /* RLVFilterUI.m */; };
+		A000000000000000000028 /* RLVFilterChooserView.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000028 /* RLVFilterChooserView.m */; };
 		A0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001A /* RLVFrameMovieRecorder.m */; };
 		A00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* RLVDeviceCapabilities.m */; };
 		A00000000000000000000009 /* RLVAsset.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000009 /* RLVAsset.m */; };
@@ -68,6 +70,8 @@
 		B000000000000000000023 /* RLVFilterPipeline.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000023 /* RLVFilterPipeline.m */; };
 		B000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000024 /* RLVFilteredPreviewRenderer.m */; };
 		B000000000000000000025 /* RLVVideoFilterRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000025 /* RLVVideoFilterRenderer.m */; };
+		B000000000000000000026 /* RLVFilterUI.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000026 /* RLVFilterUI.m */; };
+		B000000000000000000028 /* RLVFilterChooserView.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000028 /* RLVFilterChooserView.m */; };
 		B0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001A /* RLVFrameMovieRecorder.m */; };
 		B00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* RLVDeviceCapabilities.m */; };
 		B00000000000000000000009 /* RLVAsset.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000009 /* RLVAsset.m */; };
@@ -136,6 +140,8 @@
 		F000000000000000000023 /* RLVFilterPipeline.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilterPipeline.m; sourceTree = "<group>"; };
 		F000000000000000000024 /* RLVFilteredPreviewRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilteredPreviewRenderer.m; sourceTree = "<group>"; };
 		F000000000000000000025 /* RLVVideoFilterRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVVideoFilterRenderer.m; sourceTree = "<group>"; };
+		F000000000000000000026 /* RLVFilterUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilterUI.m; sourceTree = "<group>"; };
+		F000000000000000000028 /* RLVFilterChooserView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilterChooserView.m; sourceTree = "<group>"; };
 		F0000000000000000000001A /* RLVFrameMovieRecorder.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFrameMovieRecorder.m; sourceTree = "<group>"; };
 		F00000000000000000000008 /* RLVDeviceCapabilities.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVDeviceCapabilities.m; sourceTree = "<group>"; };
 		F00000000000000000000009 /* RLVAsset.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVAsset.m; sourceTree = "<group>"; };
@@ -187,6 +193,8 @@
 		F200000000000000000023 /* RLVFilterPipeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilterPipeline.h; sourceTree = "<group>"; };
 		F200000000000000000024 /* RLVFilteredPreviewRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilteredPreviewRenderer.h; sourceTree = "<group>"; };
 		F200000000000000000025 /* RLVVideoFilterRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVVideoFilterRenderer.h; sourceTree = "<group>"; };
+		F200000000000000000027 /* RLVFilterUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilterUI.h; sourceTree = "<group>"; };
+		F200000000000000000029 /* RLVFilterChooserView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilterChooserView.h; sourceTree = "<group>"; };
 		F20000000000000000000019 /* RLVFrameMovieRecorder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFrameMovieRecorder.h; sourceTree = "<group>"; };
 		F20000000000000000000007 /* RLVDeviceCapabilities.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVDeviceCapabilities.h; sourceTree = "<group>"; };
 		F20000000000000000000008 /* RLVAsset.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAsset.h; sourceTree = "<group>"; };
@@ -457,6 +465,10 @@
 			children = (
 				F2000000000000000000000C /* RLVBaseCameraViewController.h */,
 				F0000000000000000000000D /* RLVBaseCameraViewController.m */,
+				F200000000000000000027 /* RLVFilterUI.h */,
+				F000000000000000000026 /* RLVFilterUI.m */,
+				F200000000000000000029 /* RLVFilterChooserView.h */,
+				F000000000000000000028 /* RLVFilterChooserView.m */,
 				F2000000000000000000000B /* RLVShutterButton.h */,
 				F0000000000000000000000C /* RLVShutterButton.m */,
 				F20000000000000000000040 /* RLVFocusReticleView.h */,
@@ -721,6 +733,8 @@
 				A000000000000000000023 /* RLVFilterPipeline.m in Sources */,
 				A000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */,
 				A000000000000000000025 /* RLVVideoFilterRenderer.m in Sources */,
+				A000000000000000000026 /* RLVFilterUI.m in Sources */,
+				A000000000000000000028 /* RLVFilterChooserView.m in Sources */,
 				A0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */,
 				A00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */,
 				A00000000000000000000009 /* RLVAsset.m in Sources */,
@@ -763,6 +777,8 @@
 				B000000000000000000023 /* RLVFilterPipeline.m in Sources */,
 				B000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */,
 				B000000000000000000025 /* RLVVideoFilterRenderer.m in Sources */,
+				B000000000000000000026 /* RLVFilterUI.m in Sources */,
+				B000000000000000000028 /* RLVFilterChooserView.m in Sources */,
 				B0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */,
 				B00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */,
 				B00000000000000000000009 /* RLVAsset.m in Sources */,

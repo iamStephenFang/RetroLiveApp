@@ -21,6 +21,8 @@ typedef struct {
 } RLVFilterColorTransform;
 
 FOUNDATION_EXPORT BOOL RLVCameraFilterIsValid(RLVCameraFilter filter);
+/// Number of filters in the canonical enum order.
+FOUNDATION_EXPORT NSUInteger RLVCameraFilterCount(void);
 FOUNDATION_EXPORT RLVCameraFilter RLVCameraFilterFromIdentifier(NSString *identifier);
 FOUNDATION_EXPORT NSString *RLVCameraFilterIdentifier(RLVCameraFilter filter);
 FOUNDATION_EXPORT RLVCameraFilter RLVCameraFilterNext(RLVCameraFilter filter);

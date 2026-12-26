@@ -27,8 +27,8 @@
     [self.topChromeView addSubview:self.livePhotoButton];
     self.aspectRatioButton = [self flatButtonWithTitle:@"4:3" font:[UIFont boldSystemFontOfSize:12.0]];
     [self.topChromeView addSubview:self.aspectRatioButton];
-    self.filterButton = [self flatButtonWithTitle:RLVCameraFilterLocalizedName(RLVCameraFilterOriginal)
-                                             font:[UIFont boldSystemFontOfSize:12.0]];
+    self.filterButton = [self flatButtonWithTitle:nil font:[UIFont systemFontOfSize:12.0]];
+    self.filterButton.adjustsImageWhenHighlighted = NO;
     [self.topChromeView addSubview:self.filterButton];
     self.cameraSwitchButton = [self flatButtonWithTitle:nil font:[UIFont systemFontOfSize:25.0]];
     self.cameraSwitchButton.accessibilityLabel = NSLocalizedString(@"camera.switch", nil);

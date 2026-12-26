@@ -65,7 +65,7 @@ static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
             }
             CGImageRef image = NULL;
             if (generation == renderer.generation) {
-                image = [renderer createImageForSampleBuffer:sample filter:filter];
+                image = [renderer createImageForSampleBuffer:sample filter:filter maximumEdge:RLVPreviewMaximumEdge];
             }
             CFRelease(sample);
             @synchronized(renderer) {
@@ -85,14 +85,44 @@ static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
     });
 }
 
-- (CGImageRef)createImageForSampleBuffer:(CMSampleBufferRef)sample filter:(RLVCameraFilter)filter
+- (void)renderSourceImageForSampleBuffer:(CMSampleBufferRef)sample
+                            maximumEdge:(size_t)maximumEdge
+                             completion:(void (^)(CGImageRef))completion
+{
+    if (!completion) return;
+    if (!sample || maximumEdge < 8) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(NULL); });
+        return;
+    }
+    CFRetain(sample);
+    __weak RLVFilteredPreviewRenderer *weakSelf = self;
+    dispatch_async(self.renderQueue, ^{
+        @autoreleasepool {
+            RLVFilteredPreviewRenderer *renderer = weakSelf;
+            CGImageRef image = renderer
+                ? [renderer createImageForSampleBuffer:sample
+                                                filter:RLVCameraFilterOriginal
+                                           maximumEdge:maximumEdge]
+                : NULL;
+            CFRelease(sample);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(image);
+                if (image) CGImageRelease(image);
+            });
+        }
+    });
+}
+
+- (CGImageRef)createImageForSampleBuffer:(CMSampleBufferRef)sample
+                                  filter:(RLVCameraFilter)filter
+                             maximumEdge:(size_t)maximumEdge
 {
     CVPixelBufferRef pixelBuffer = CMSampleBufferGetImageBuffer(sample);
     if (!pixelBuffer) return NULL;
     size_t width = CVPixelBufferGetWidth(pixelBuffer);
     size_t height = CVPixelBufferGetHeight(pixelBuffer);
     if (width < 2 || height < 2) return NULL;
-    CGFloat scale = MIN(1.0, (CGFloat)RLVPreviewMaximumEdge / (CGFloat)MAX(width, height));
+    CGFloat scale = MIN(1.0, (CGFloat)maximumEdge / (CGFloat)MAX(width, height));
     size_t outputWidth = (size_t)llround((CGFloat)width * scale) & ~(size_t)1;
     size_t outputHeight = (size_t)llround((CGFloat)height * scale) & ~(size_t)1;
     if (outputWidth < 2) outputWidth = 2;

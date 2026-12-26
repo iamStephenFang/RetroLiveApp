@@ -1,0 +1,218 @@
+#import "RLVFilterChooserView.h"
+#import "RLVFilterUI.h"
+#import <QuartzCore/QuartzCore.h>
+
+static const CGFloat RLVFilterChooserTopInset = 8.0;
+static const CGFloat RLVFilterChooserSideInset = 10.0;
+static const CGFloat RLVFilterThumbnailSide = 58.0;
+static const CGFloat RLVFilterCellWidth = 66.0;
+static const CGFloat RLVFilterCellSpacing = 6.0;
+
+@interface RLVFilterChooserCell : UIControl
+@property (nonatomic, strong) UIImageView *thumbnailView;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, assign) RLVCameraFilter filter;
+@end
+
+@implementation RLVFilterChooserCell
+
+- (id)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+
+        _thumbnailView = [[UIImageView alloc] initWithFrame:CGRectZero];
+        _thumbnailView.backgroundColor = [UIColor colorWithWhite:0.20 alpha:1.0];
+        _thumbnailView.contentMode = UIViewContentModeScaleAspectFill;
+        _thumbnailView.clipsToBounds = YES;
+        _thumbnailView.userInteractionEnabled = NO;
+        _thumbnailView.layer.cornerRadius = 2.0;
+        _thumbnailView.layer.borderWidth = 1.0;
+        [self addSubview:_thumbnailView];
+
+        _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _titleLabel.backgroundColor = [UIColor clearColor];
+        _titleLabel.textAlignment = NSTextAlignmentCenter;
+        _titleLabel.font = [UIFont systemFontOfSize:11.0];
+        _titleLabel.adjustsFontSizeToFitWidth = YES;
+        _titleLabel.minimumScaleFactor = 0.75;
+        _titleLabel.userInteractionEnabled = NO;
+        [self addSubview:_titleLabel];
+    }
+    return self;
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+    CGFloat thumbX = floor((CGRectGetWidth(self.bounds) - RLVFilterThumbnailSide) * 0.5);
+    self.thumbnailView.frame = CGRectMake(thumbX, 2.0, RLVFilterThumbnailSide, RLVFilterThumbnailSide);
+    self.titleLabel.frame = CGRectMake(0.0, CGRectGetMaxY(self.thumbnailView.frame) + 4.0,
+                                       CGRectGetWidth(self.bounds), 14.0);
+}
+
+- (void)setHighlighted:(BOOL)highlighted
+{
+    [super setHighlighted:highlighted];
+    self.thumbnailView.alpha = highlighted ? 0.65 : 1.0;
+}
+
+@end
+
+@interface RLVFilterChooserView () <UIScrollViewDelegate>
+@property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, strong) NSMutableArray *cells;
+@end
+
+@implementation RLVFilterChooserView {
+    NSArray *_thumbnails;
+}
+
+- (id)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.95];
+        self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
+        self.clipsToBounds = YES;
+        _interactionEnabled = YES;
+        _selectedFilter = RLVCameraFilterOriginal;
+
+        UIView *separator = [[UIView alloc] initWithFrame:CGRectZero];
+        separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+        separator.userInteractionEnabled = NO;
+        separator.tag = 9001;
+        [self addSubview:separator];
+
+        _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
+        _scrollView.backgroundColor = [UIColor clearColor];
+        _scrollView.delegate = self;
+        _scrollView.showsHorizontalScrollIndicator = NO;
+        _scrollView.showsVerticalScrollIndicator = NO;
+        _scrollView.alwaysBounceHorizontal = YES;
+        _scrollView.alwaysBounceVertical = NO;
+        _scrollView.scrollsToTop = NO;
+        _scrollView.accessibilityLabel = NSLocalizedString(@"camera.filter.title", nil);
+        [self addSubview:_scrollView];
+
+        NSUInteger count = RLVCameraFilterCount();
+        _cells = [NSMutableArray arrayWithCapacity:count];
+        for (NSUInteger index = 0; index < count; index++) {
+            RLVCameraFilter filter = (RLVCameraFilter)index;
+            RLVFilterChooserCell *cell = [[RLVFilterChooserCell alloc] initWithFrame:CGRectZero];
+            cell.filter = filter;
+            cell.tag = (NSInteger)index;
+            NSString *name = RLVCameraFilterLocalizedName(filter);
+            cell.titleLabel.text = name;
+            cell.accessibilityLabel = name;
+            [cell addTarget:self action:@selector(cellTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [_scrollView addSubview:cell];
+            [_cells addObject:cell];
+        }
+        [self updateSelectionAppearance];
+    }
+    return self;
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+    CGFloat width = CGRectGetWidth(self.bounds);
+    CGFloat height = CGRectGetHeight(self.bounds);
+    UIView *separator = [self viewWithTag:9001];
+    CGFloat hairline = 1.0 / MAX(1.0, [[UIScreen mainScreen] scale]);
+    separator.frame = CGRectMake(0.0, 0.0, width, hairline);
+    self.scrollView.frame = CGRectMake(0.0, hairline, width, height - hairline);
+    CGFloat cellHeight = height - RLVFilterChooserTopInset - 6.0;
+    CGFloat x = RLVFilterChooserSideInset;
+    for (RLVFilterChooserCell *cell in self.cells) {
+        cell.frame = CGRectMake(x, RLVFilterChooserTopInset, RLVFilterCellWidth, cellHeight);
+        x += RLVFilterCellWidth + RLVFilterCellSpacing;
+    }
+    self.scrollView.contentSize = CGSizeMake(x + RLVFilterChooserSideInset - RLVFilterCellSpacing, height - hairline);
+}
+
+- (void)setThumbnails:(NSArray *)thumbnails
+{
+    _thumbnails = [thumbnails copy];
+    for (RLVFilterChooserCell *cell in self.cells) {
+        NSUInteger index = (NSUInteger)cell.filter;
+        UIImage *image = index < [_thumbnails count] ? [_thumbnails objectAtIndex:index] : nil;
+        if (![image isKindOfClass:[UIImage class]]) image = nil;
+        cell.thumbnailView.image = image;
+    }
+}
+
+- (NSArray *)thumbnails
+{
+    return _thumbnails;
+}
+
+- (void)setSelectedFilter:(RLVCameraFilter)selectedFilter
+{
+    if (!RLVCameraFilterIsValid(selectedFilter)) selectedFilter = RLVCameraFilterOriginal;
+    if (_selectedFilter == selectedFilter) {
+        [self updateSelectionAppearance];
+        return;
+    }
+    _selectedFilter = selectedFilter;
+    [self updateSelectionAppearance];
+}
+
+- (void)setInteractionEnabled:(BOOL)interactionEnabled
+{
+    _interactionEnabled = interactionEnabled;
+    self.scrollView.userInteractionEnabled = interactionEnabled;
+    for (RLVFilterChooserCell *cell in self.cells) cell.userInteractionEnabled = interactionEnabled;
+}
+
+- (void)updateSelectionAppearance
+{
+    UIColor *activeColor = [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0];
+    UIColor *idleBorder = [UIColor colorWithWhite:1.0 alpha:0.22];
+    for (RLVFilterChooserCell *cell in self.cells) {
+        BOOL selected = cell.filter == self.selectedFilter;
+        cell.thumbnailView.layer.borderColor = (selected ? activeColor : idleBorder).CGColor;
+        cell.thumbnailView.layer.borderWidth = selected ? 2.0 : 1.0;
+        cell.titleLabel.textColor = selected ? activeColor : [UIColor colorWithWhite:0.94 alpha:1.0];
+        cell.accessibilityTraits = UIAccessibilityTraitButton |
+            (selected ? UIAccessibilityTraitSelected : 0);
+    }
+    RLVFilterChooserCell *selectedCell = [self cellForFilter:self.selectedFilter];
+    if (selectedCell) {
+        CGRect visible = selectedCell.frame;
+        CGFloat minX = CGRectGetMinX(visible) - RLVFilterChooserSideInset;
+        CGFloat maxX = CGRectGetMaxX(visible) + RLVFilterChooserSideInset;
+        CGFloat offsetX = self.scrollView.contentOffset.x;
+        CGFloat visibleWidth = CGRectGetWidth(self.scrollView.bounds);
+        if (minX < offsetX) {
+            [self.scrollView setContentOffset:CGPointMake(MAX(0.0, minX), 0.0) animated:NO];
+        } else if (maxX > offsetX + visibleWidth) {
+            CGFloat maxOffset = MAX(0.0, self.scrollView.contentSize.width - visibleWidth);
+            [self.scrollView setContentOffset:CGPointMake(MIN(maxOffset, maxX - visibleWidth), 0.0) animated:NO];
+        }
+    }
+}
+
+- (RLVFilterChooserCell *)cellForFilter:(RLVCameraFilter)filter
+{
+    NSUInteger index = (NSUInteger)filter;
+    return index < [self.cells count] ? [self.cells objectAtIndex:index] : nil;
+}
+
+- (void)cellTapped:(id)sender
+{
+    if (!self.isInteractionEnabled) return;
+    if (![sender isKindOfClass:[RLVFilterChooserCell class]]) return;
+    RLVCameraFilter filter = [(RLVFilterChooserCell *)sender filter];
+    if (!RLVCameraFilterIsValid(filter)) return;
+    self.selectedFilter = filter;
+    if ([self.delegate respondsToSelector:@selector(filterChooserView:didSelectFilter:)]) {
+        [self.delegate filterChooserView:self didSelectFilter:filter];
+    }
+}
+
+@end

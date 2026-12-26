@@ -117,8 +117,8 @@ static UIBezierPath *RLVPreviewOpenIrisPath(CGRect bounds)
     self.aspectRatioButton = [self chromeButtonWithTitle:@"4:3"];
     self.aspectRatioButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
     [top addSubview:self.aspectRatioButton];
-    self.filterButton = [self chromeButtonWithTitle:RLVCameraFilterLocalizedName(RLVCameraFilterOriginal)];
-    self.filterButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    self.filterButton = [self chromeButtonWithTitle:nil];
+    self.filterButton.adjustsImageWhenHighlighted = NO;
     [top addSubview:self.filterButton];
 
     self.cameraSwitchButton = [self chromeButtonWithTitle:nil];

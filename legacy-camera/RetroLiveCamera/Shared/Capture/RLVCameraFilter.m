@@ -38,6 +38,11 @@ BOOL RLVCameraFilterIsValid(RLVCameraFilter filter)
     return filter >= RLVCameraFilterOriginal && filter < (RLVCameraFilter)RLVFilterDefinitionCount;
 }
 
+NSUInteger RLVCameraFilterCount(void)
+{
+    return RLVFilterDefinitionCount;
+}
+
 RLVCameraFilter RLVCameraFilterFromIdentifier(NSString *identifier)
 {
     if (![identifier isKindOfClass:[NSString class]]) return RLVCameraFilterOriginal;

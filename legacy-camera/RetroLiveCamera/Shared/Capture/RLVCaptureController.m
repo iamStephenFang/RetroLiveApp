@@ -728,6 +728,33 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     });
 }
 
+- (void)requestFilterThumbnailSourceWithCompletion:(void (^)(CGImageRef image))completion
+{
+    if (!completion) return;
+    if (![NSThread isMainThread]) {
+        __weak RLVCaptureController *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf requestFilterThumbnailSourceWithCompletion:completion];
+        });
+        return;
+    }
+    if (!self.supportsFilters) {
+        completion(NULL);
+        return;
+    }
+    RLVFilteredPreviewRenderer *renderer = self.filterPreviewRenderer;
+    dispatch_async(_sessionQueue, ^{
+        CMSampleBufferRef sample = _latestVideoSampleBuffer;
+        if (!sample || !CMSampleBufferDataIsReady(sample) || !renderer) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(NULL); });
+            return;
+        }
+        CFRetain(sample);
+        [renderer renderSourceImageForSampleBuffer:sample maximumEdge:240 completion:completion];
+        CFRelease(sample);
+    });
+}
+
 - (void)setMotionCaptureEnabled:(BOOL)motionCaptureEnabled
 {
     if (_motionCaptureEnabled == motionCaptureEnabled) return;
@@ -1208,6 +1235,14 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     }
 #if !RLV_CLASSIC
     if (captureOutput == self.videoDataOutput && CMSampleBufferDataIsReady(sample)) {
+        if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
+        _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
+    }
+#else
+    // Classic only needs the latest frame for chooser thumbnails; filtered
+    // stills still come from AVCaptureStillImageOutput's native JPEG path.
+    if (self.supportsFilters && captureOutput == self.videoDataOutput &&
+        CMSampleBufferDataIsReady(sample)) {
         if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
         _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
     }

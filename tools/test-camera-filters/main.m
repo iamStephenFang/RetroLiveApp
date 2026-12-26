@@ -64,9 +64,10 @@ int main(void)
         NSCAssert(RLVCameraFilterIsValid(RLVCameraFilterVivid), @"vivid valid");
         NSCAssert(!RLVCameraFilterIsValid((RLVCameraFilter)-1), @"negative invalid");
         NSCAssert(!RLVCameraFilterIsValid((RLVCameraFilter)99), @"too large invalid");
+        if (RLVCameraFilterCount() != 6) RLVFail(@"filter count must be 6");
 
         RLVCameraFilter filter = RLVCameraFilterOriginal;
-        for (int step = 0; step < 6; step++) {
+        for (NSUInteger step = 0; step < RLVCameraFilterCount(); step++) {
             NSString *identifier = RLVCameraFilterIdentifier(filter);
             if (RLVCameraFilterFromIdentifier(identifier) != filter) {
                 RLVFail([NSString stringWithFormat:@"identifier round trip %@", identifier]);
