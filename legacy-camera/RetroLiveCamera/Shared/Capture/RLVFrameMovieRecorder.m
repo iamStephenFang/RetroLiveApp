@@ -1,18 +1,10 @@
 #import "RLVFrameMovieRecorder.h"
+#import "RLVZoomMath.h"
 #import <Accelerate/Accelerate.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreVideo/CoreVideo.h>
 #import <math.h>
 #import <stdlib.h>
-
-static size_t RLVZoomedCropLength(size_t sourceLength, CGFloat factor)
-{
-    if (sourceLength == 0 || !isfinite(factor) || factor <= 1.0) return sourceLength;
-    double length = (double)sourceLength / factor;
-    if (length < 1.0) length = 1.0;
-    if (length > (double)sourceLength) length = (double)sourceLength;
-    return (size_t)floor(length + 0.5);
-}
 
 /// Crops a centered region and scales it back to the original plane size.
 /// vImage keeps the 4S frame path fast enough for real-time rolling capture.

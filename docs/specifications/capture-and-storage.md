@@ -22,21 +22,20 @@ does not copy captures into the system Camera Roll.
    position, mirroring state, flash mode, and selected aspect ratio before
    asynchronous JPEG completion.
 2. Capture `photo.jpg` independently at the shutter event; never substitute a
-   frame extracted from `motion.mov`. The Legacy iOS 6 video-frame fallback
-   below may encode the still directly from the live video frame at shutter;
-   that frame is not extracted from the finalized movie and supplies the
-   measured still-time marker for trimming.
+   frame extracted from `motion.mov`. The Legacy iOS 6 video-frame path below
+   encodes the still directly from the live video frame at shutter; that frame
+   is not extracted from the finalized movie and supplies the measured
+   still-time marker for trimming.
 3. Keep a bounded compressed rolling movie on disk and close it after the
-   configured post-roll window. Prefer the Photo preset with video and audio
-   sample outputs, encoded by `RLVFrameMovieRecorder`, to preserve the native
-   still resolution and framing. If that configuration is unsupported, use
-   the system movie output with a video-compatible preset. Where the Photo
-   preset leaves the audio data-output connection inactive (observed on iOS 6
-   iPhone 4S), capture audio through a dedicated audio-only capture session and
-   feed the same recorder so the movie still contains an audio track. On the
-   Legacy iOS 6 Live fallback, switch to the High preset while Live is enabled
-   so the rolling movie and frame-sourced still use 1080p video frames; switch
-   back to Photo when Live is disabled.
+   configured post-roll window. Classic prefers the Photo preset with video and
+   audio sample outputs, encoded by `RLVFrameMovieRecorder`, to preserve the
+   native still resolution and framing. If that configuration is unsupported,
+   Classic uses the system movie output with a video-compatible preset. Where
+   the Photo preset leaves the audio data-output connection inactive (observed
+   on iOS 6 iPhone 4S), Classic captures audio through a dedicated audio-only
+   capture session and feeds the same recorder so the movie still contains an
+   audio track. Legacy uses the unified High-preset frame pipeline described
+   below instead.
 4. Derive the JPEG's source-movie position from its sample-buffer presentation
    timestamp relative to the first recorded video frame or, with the system
    movie output, from a compatible capture-session clock.
@@ -52,10 +51,10 @@ does not copy captures into the system Camera Roll.
    After locking or returning from the Home screen, recover the preview when
    the capture session is available and re-enable the shutter after restart.
 
-## Legacy iOS 6 / iPhone 4S Live capture fallback
+## Legacy iOS 6 / iPhone 4S video-frame capture path
 
 Status: implemented in the Legacy target, pending physical-device acceptance.
-This is a compatibility fallback for the Legacy iOS 6 / iPhone 4S capture path;
+This is a compatibility path for the Legacy iOS 6 / iPhone 4S capture pipeline;
 the Classic target is not required to adopt it. Revisit the decision if a
 screenshot-based still capture path is later verified on the intended device.
 
@@ -73,41 +72,43 @@ screenshot-based still capture path is later verified on the intended device.
   ~2 seconds immediately after shutter. Shifting the window loses speech
   spoken right after shutter or breaks the still/motion alignment.
 
-### Fallback behavior
+### Legacy pipeline behavior
 
-1. While Live/motion capture is enabled and the video-frame pipeline is active,
-   use `AVCaptureSessionPresetHigh` so the rolling movie and fallback still are
-   encoded from 1080p video frames (1920x1080 on iPhone 4S).
-2. On shutter, do not call `AVCaptureStillImageOutput`. Encode `photo.jpg` from
-   the latest `AVCaptureVideoDataOutput` sample buffer, applying the capture
-   orientation, front-camera mirroring, software zoom crop, and GPS metadata.
-   Use that sample buffer's presentation timestamp as the still-time marker.
-   No system shutter sound is emitted and audio recording continues through the
-   shutter and post-roll.
-3. Keep the existing rolling recorder, bounded segment, and trim behavior
-   (currently 0.25 seconds pre-roll and 2.75 seconds post-roll), waiting for
-   both video and audio to reach the stop target before closing the segment.
-4. When Live is disabled on this fallback, switch back to
-   `AVCaptureSessionPresetPhoto` and capture the 8MP still through
-   `AVCaptureStillImageOutput`. That non-Live photo path still emits the system
-   shutter sound; it is acceptable only because no motion audio is requested
-   there unless the product later replaces it.
+1. The Legacy controller uses one `AVCaptureSessionPresetHigh` session with
+   `AVCaptureVideoDataOutput` and `AVCaptureAudioDataOutput`. It does not create
+   an `AVCaptureStillImageOutput`, switch between Photo and High presets, fall
+   back to `AVCaptureMovieFileOutput`, or move audio into a dedicated
+   microphone session. High-preset video stays active while the session runs,
+   and audio stays active whenever Live is enabled.
+2. On every shutter, Live enabled or not, encode `photo.jpg` from the latest
+   `AVCaptureVideoDataOutput` sample buffer (1920x1080 on iPhone 4S), applying
+   the capture orientation, front-camera mirroring, software zoom crop, and GPS
+   metadata. Use that sample buffer's presentation timestamp as the still-time
+   marker. No system shutter sound is emitted.
+3. With Live enabled, keep the rolling recorder, bounded segment, and trim
+   behavior (currently 0.5 seconds pre-roll and 2.5 seconds post-roll),
+   waiting for both video and audio to reach the stop target before closing
+   the segment. Audio recording continues through shutter and post-roll.
+4. When Live is disabled, stop rolling and disable the session audio
+   connection; photos still use the latest video frame. Re-enabling Live
+   re-enables audio and starts rolling again without changing presets.
 5. If no usable video frame is available or frame-to-JPEG encoding fails, apply
    the existing failure rules: do not fabricate motion, and preserve or report
    the still failure consistently.
 
 ### Known limits and validation targets
 
-- Live stills are limited to the video-frame resolution (1080p on iPhone 4S)
-  rather than 8MP, and are natively 16:9. The selected `aspectRatio` remains
-  presentation intent; cropping policy should be revisited before claiming
-  parity with the 8MP path.
+- Legacy stills are limited to the video-frame resolution (1080p on iPhone 4S)
+  rather than 8MP, and are natively 16:9, regardless of whether Live is enabled.
+  The selected `aspectRatio` remains presentation intent; cropping policy should
+  be revisited before claiming parity with the 8MP path.
 - The video-frame still path does not trigger the LED flash; verify the desired
   flash behavior in each mode.
 - Verify on device: no system shutter sound and no audio interruption around
   the shutter, complete speech immediately after shutter, yellow still marker
-  aligned to the chosen frame, rear/front orientation, zoom framing, Live-off
-  restoration of 8MP still, and clean preset switching in both directions.
+  aligned to the chosen frame, rear/front orientation, zoom framing, a
+  1080p frame-sourced still when Live is off, and audio resuming after toggling
+  Live off and back on.
 - Keep the system `photoShutter.caf` file unmodified during validation.
 
 ## Capture location
@@ -181,8 +182,8 @@ state, and app build.
    and Manifest orientation agreement for front and rear cameras.
 3. Exercise supported flash modes, camera switching, background/foreground,
    low storage, forced termination during staging, and relaunch recovery.
-4. For warmed motion captures, verify approximately 0.25 seconds of pre-roll and
-   2.75 seconds of post-roll, still-time error no greater than 200 ms, correct movie orientation,
+4. For warmed motion captures, verify approximately 0.5 seconds of pre-roll and
+   2.5 seconds of post-roll, still-time error no greater than 200 ms, correct movie orientation,
    and audio when permission and hardware allow it.
 5. Repeat near startup and a rolling-segment boundary; shortened motion must be
    reported accurately rather than padded or fabricated.
@@ -204,9 +205,10 @@ state, and app build.
     capture succeeds without coordinates and location updates stop off-camera.
 12. On Legacy iPhone 4S / iOS 6 with Live enabled, verify no system shutter
     sound, continuous audio immediately after shutter, a 1080p frame-sourced
-    still, and yellow still-time alignment. Toggle Live off and confirm the
-    Photo preset and 8MP still path return. Keep the system shutter-sound file
-    unmodified throughout the test.
+    still, and yellow still-time alignment. Toggle Live off and confirm stills
+    remain 1080p frame-sourced without shutter sound; toggle Live back on and
+    confirm audio returns. Keep the system shutter-sound file unmodified
+    throughout the test.
 
 Focus/exposure cases are owned by [Tap to Focus](tap-to-focus.md). Camera chrome
 comparison is owned by [Camera UI Measurements](camera-ui-measurements.md).

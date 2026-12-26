@@ -2,24 +2,30 @@
 #import "RLVFrameMovieRecorder.h"
 #import "RLVZoomMath.h"
 #import <CoreLocation/CoreLocation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <CoreVideo/CoreVideo.h>
 #import <ImageIO/ImageIO.h>
 #import <math.h>
 
 NSString * const RLVCaptureControllerErrorDomain = @"com.retrolive.capture";
 
-static const NSTimeInterval RLVTargetPreRollSeconds = 0.25;
-static const NSTimeInterval RLVTargetPostRollSeconds = 2.75;
+static const NSTimeInterval RLVTargetPreRollSeconds = 0.5;
+static const NSTimeInterval RLVTargetPostRollSeconds = 2.5;
 static const NSTimeInterval RLVMaximumRollingSegmentSeconds = 30.0;
 static const NSTimeInterval RLVPendingCaptureTimeoutSeconds = 6.0;
 static const CGFloat RLVMaximumUserZoomFactor = 3.0;
 static const NSTimeInterval RLVMaximumLocationAge = 60.0;
 static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 
-@interface RLVCaptureController () <AVCaptureFileOutputRecordingDelegate,
+@interface RLVCaptureController () <
+#if RLV_CLASSIC
+    AVCaptureFileOutputRecordingDelegate,
+#endif
     AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate,
     CLLocationManagerDelegate> {
     dispatch_queue_t _sessionQueue;
+    dispatch_queue_t _sampleBufferQueue;
+    CMSampleBufferRef _latestVideoSampleBuffer;
 }
 @property (nonatomic, assign, readwrite) RLVCaptureState state;
 @property (nonatomic, assign, readwrite, getter=isPreviewFrameReady) BOOL previewFrameReady;
@@ -28,11 +34,13 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 @property (nonatomic, assign) NSUInteger previewFrameRecoveryGeneration;
 @property (nonatomic, strong) AVCaptureSession *session;
 @property (nonatomic, strong) AVCaptureDeviceInput *videoInput;
+#if RLV_CLASSIC
 @property (nonatomic, strong) AVCaptureStillImageOutput *stillImageOutput;
 @property (nonatomic, strong) AVCaptureMovieFileOutput *movieFileOutput;
+@property (nonatomic, strong) AVCaptureSession *microphoneSession;
+#endif
 @property (nonatomic, strong) AVCaptureVideoDataOutput *videoDataOutput;
 @property (nonatomic, strong) AVCaptureAudioDataOutput *audioDataOutput;
-@property (nonatomic, strong) AVCaptureSession *microphoneSession;
 @property (atomic, strong) RLVFrameMovieRecorder *frameRecorder;
 @property (atomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
 @property (nonatomic, assign, readwrite) AVCaptureDevicePosition cameraPosition;
@@ -94,11 +102,122 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
                           requestGeneration:(NSUInteger)requestGeneration;
 - (void)drainPendingZoomUpdates;
 - (void)startFrameAudioIfNeeded;
+- (void)processSampleBuffer:(CMSampleBufferRef)sample fromOutput:(AVCaptureOutput *)captureOutput;
+- (void)clearLatestVideoSampleBuffer;
+#if !RLV_CLASSIC
+- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event location:(CLLocation *)location;
+#endif
+- (void)scheduleRollingStopTimeoutForEvent:(RLVCaptureEvent *)event;
 - (BOOL)usesSoftwareZoomForCurrentDevice;
 - (void)stopRollingRecording;
 - (void)maybeStopRollingRecordingForPendingCapture;
 - (void)finishRollingRecordingAtURL:(NSURL *)outputFileURL error:(NSError *)error;
 @end
+
+
+#if !RLV_CLASSIC
+static void RLVFreePixelBytes(void *info, const void *data, size_t size)
+{
+    (void)info;
+    (void)size;
+    free((void *)data);
+}
+
+static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
+                                                RLVCaptureOrientation orientation,
+                                                BOOL mirrored,
+                                                CGFloat zoomFactor,
+                                                NSDictionary *gps)
+{
+    if (!sample) return nil;
+    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sample);
+    if (!imageBuffer) return nil;
+    OSType format = CVPixelBufferGetPixelFormatType(imageBuffer);
+    BOOL fullRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
+    if (!fullRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) return nil;
+
+    size_t width = CVPixelBufferGetWidth(imageBuffer);
+    size_t height = CVPixelBufferGetHeight(imageBuffer);
+    if (width < 2 || height < 2) return nil;
+    CGFloat zoom = isfinite(zoomFactor) && zoomFactor > 1.0 ? zoomFactor : 1.0;
+    size_t cropWidth = RLVZoomedCropLength(width, zoom);
+    size_t cropHeight = RLVZoomedCropLength(height, zoom);
+    if (cropWidth < 2) cropWidth = 2;
+    if (cropHeight < 2) cropHeight = 2;
+    cropWidth &= ~(size_t)1;
+    cropHeight &= ~(size_t)1;
+    size_t cropX = ((width - cropWidth) / 2) & ~(size_t)1;
+    size_t cropY = ((height - cropHeight) / 2) & ~(size_t)1;
+
+    size_t rowLength = cropWidth * 4;
+    uint8_t *pixels = (uint8_t *)malloc(rowLength * cropHeight);
+    if (!pixels) return nil;
+
+    CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+    const uint8_t *luma = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 0);
+    const uint8_t *chroma = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 1);
+    size_t lumaStride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 0);
+    size_t chromaStride = CVPixelBufferGetBytesPerRowOfPlane(imageBuffer, 1);
+    if (!luma || !chroma) {
+        CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+        free(pixels);
+        return nil;
+    }
+    for (size_t y = 0; y < cropHeight; y++) {
+        const uint8_t *lumaRow = luma + (cropY + y) * lumaStride + cropX;
+        const uint8_t *chromaRow = chroma + ((cropY + y) / 2) * chromaStride + cropX;
+        uint8_t *destination = pixels + y * rowLength;
+        for (size_t x = 0; x < cropWidth; x++) {
+            size_t sourceX = mirrored ? cropWidth - 1 - x : x;
+            int yValue = lumaRow[sourceX];
+            size_t chromaIndex = (sourceX / 2) * 2;
+            int cb = (int)chromaRow[chromaIndex] - 128;
+            int cr = (int)chromaRow[chromaIndex + 1] - 128;
+            int luminance;
+            if (fullRange) {
+                luminance = yValue;
+            } else {
+                int scaled = (yValue - 16) * 255;
+                luminance = scaled <= 0 ? 0 : (scaled >= 219 * 255 ? 255 : scaled / 219);
+            }
+            int red = luminance + (cr * 1436) / 1024;
+            int green = luminance - (cb * 352) / 1024 - (cr * 731) / 1024;
+            int blue = luminance + (cb * 1814) / 1024;
+            destination[0] = (uint8_t)(red < 0 ? 0 : (red > 255 ? 255 : red));
+            destination[1] = (uint8_t)(green < 0 ? 0 : (green > 255 ? 255 : green));
+            destination[2] = (uint8_t)(blue < 0 ? 0 : (blue > 255 ? 255 : blue));
+            destination[3] = 255;
+            destination += 4;
+        }
+    }
+    CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, rowLength * cropHeight, RLVFreePixelBytes);
+    CGImageRef image = CGImageCreate(cropWidth, cropHeight, 8, 32, rowLength, colorSpace,
+                                     (CGBitmapInfo)kCGImageAlphaNoneSkipLast, provider, NULL, false, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    CGColorSpaceRelease(colorSpace);
+    if (!image) return nil;
+
+    NSMutableData *data = [NSMutableData data];
+    CGImageDestinationRef destination = CGImageDestinationCreateWithData(
+        (__bridge CFMutableDataRef)data, CFSTR("public.jpeg"), 1, NULL);
+    if (!destination) {
+        CGImageRelease(image);
+        return nil;
+    }
+    NSMutableDictionary *properties = [NSMutableDictionary dictionary];
+    [properties setObject:@(0.9) forKey:(id)kCGImageDestinationLossyCompressionQuality];
+    [properties setObject:@(orientation) forKey:(id)kCGImagePropertyOrientation];
+    if (gps) [properties setObject:gps forKey:(id)kCGImagePropertyGPSDictionary];
+    CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)properties);
+    BOOL finalized = CGImageDestinationFinalize(destination);
+    CFRelease(destination);
+    CGImageRelease(image);
+    return finalized ? [NSData dataWithData:data] : nil;
+}
+#endif
 
 @implementation RLVCaptureController
 
@@ -116,6 +235,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         _motionCaptureEnabled = YES;
         _rollingOrientation = AVCaptureVideoOrientationPortrait;
         _sessionQueue = dispatch_queue_create("com.retrolive.capture.session", DISPATCH_QUEUE_SERIAL);
+        _sampleBufferQueue = dispatch_queue_create("com.retrolive.capture.sample-buffers", DISPATCH_QUEUE_SERIAL);
         NSDate *cleanupCutoffDate = [NSDate date];
         __weak RLVCaptureController *controller = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
@@ -138,19 +258,21 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     dispatch_async(_sessionQueue, ^{
         NSError *error = nil;
         AVCaptureSession *session = [[AVCaptureSession alloc] init];
-        // Start with a video-compatible preset. Once the inputs and outputs are
-        // connected, prefer native photo capture with continuous video frames.
         if ([session canSetSessionPreset:AVCaptureSessionPresetHigh]) {
             session.sessionPreset = AVCaptureSessionPresetHigh;
+#if RLV_CLASSIC
         } else if ([session canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
             session.sessionPreset = AVCaptureSessionPresetPhoto;
+#endif
         }
 
         AVCaptureDevice *device = [self cameraWithPosition:AVCaptureDevicePositionBack];
         AVCaptureDeviceInput *input = device ? [AVCaptureDeviceInput deviceInputWithDevice:device error:&error] : nil;
+#if RLV_CLASSIC
         AVCaptureStillImageOutput *output = [[AVCaptureStillImageOutput alloc] init];
         output.outputSettings = [NSDictionary dictionaryWithObject:AVVideoCodecJPEG forKey:AVVideoCodecKey];
         AVCaptureMovieFileOutput *movieOutput = nil;
+#endif
         AVCaptureVideoDataOutput *videoDataOutput = nil;
         AVCaptureAudioDataOutput *audioDataOutput = nil;
         AVCaptureDevice *audioDevice = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
@@ -161,17 +283,27 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         } else if (error == nil) {
             error = [self errorWithCode:1 description:NSLocalizedString(@"capture.error.rear_camera", nil)];
         }
+#if RLV_CLASSIC
         if (error == nil && [session canAddOutput:output]) {
             [session addOutput:output];
         } else if (error == nil) {
             error = [self errorWithCode:2 description:NSLocalizedString(@"capture.error.still_output", nil)];
         }
+#endif
         if (error == nil && audioInput && [session canAddInput:audioInput]) {
             [session addInput:audioInput];
         }
         if (error == nil) {
-            // Photo plus video data output preserves the camera's native
-            // still-image resolution and field of view wherever supported.
+#if RLV_CLASSIC
+            // Classic keeps the native photo pipeline; Live rolling frames share
+            // the same session in the Photo preset.
+            NSString *videoPreset = AVCaptureSessionPresetPhoto;
+#else
+            // Legacy iOS 6 / iPhone 4S captures both Live stills and rolling
+            // motion from High-preset video frames. This avoids the system
+            // shutter sound and its ~2s microphone interruption entirely.
+            NSString *videoPreset = AVCaptureSessionPresetHigh;
+#endif
             AVCaptureVideoDataOutput *frames = [[AVCaptureVideoDataOutput alloc] init];
             frames.alwaysDiscardsLateVideoFrames = YES;
             if ([session canAddOutput:frames]) {
@@ -181,14 +313,14 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
                 if ([formats containsObject:videoRange]) {
                     frames.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey: videoRange};
                 }
-                if ([session canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
-                    session.sessionPreset = AVCaptureSessionPresetPhoto;
-                    [frames setSampleBufferDelegate:self queue:_sessionQueue];
+                if ([session canSetSessionPreset:videoPreset]) {
+                    session.sessionPreset = videoPreset;
+                    [frames setSampleBufferDelegate:self queue:_sampleBufferQueue];
                     videoDataOutput = frames;
                     AVCaptureAudioDataOutput *audioFrames = [[AVCaptureAudioDataOutput alloc] init];
                     if (audioInput && [session.inputs containsObject:audioInput] && [session canAddOutput:audioFrames]) {
                         [session addOutput:audioFrames];
-                        [audioFrames setSampleBufferDelegate:self queue:_sessionQueue];
+                        [audioFrames setSampleBufferDelegate:self queue:_sampleBufferQueue];
                         audioDataOutput = audioFrames;
                     }
                 } else {
@@ -197,25 +329,35 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
             }
         }
         if (error == nil && !videoDataOutput) {
+#if RLV_CLASSIC
             AVCaptureMovieFileOutput *movie = [[AVCaptureMovieFileOutput alloc] init];
             movie.maxRecordedDuration = CMTimeMakeWithSeconds(RLVMaximumRollingSegmentSeconds, 600);
             if ([session canAddOutput:movie]) {
                 [session addOutput:movie];
                 movieOutput = movie;
             }
+#else
+            error = [self errorWithCode:2 description:NSLocalizedString(@"capture.error.still_output", nil)];
+#endif
         }
         [session commitConfiguration];
+#if RLV_CLASSIC
         BOOL motionCaptureAvailable = videoDataOutput != nil || movieOutput != nil;
+#else
+        BOOL motionCaptureAvailable = videoDataOutput != nil;
+#endif
 
         if (error == nil) {
             self.session = session;
             self.videoInput = input;
-            self.stillImageOutput = output;
             self.videoDataOutput = videoDataOutput;
             self.audioDataOutput = audioDataOutput;
+#if RLV_CLASSIC
+            self.stillImageOutput = output;
+            self.movieFileOutput = movieOutput;
             [self.microphoneSession stopRunning];
             self.microphoneSession = nil;
-            self.movieFileOutput = movieOutput;
+#endif
             _motionCaptureEnabled = motionCaptureAvailable;
             self.cameraPosition = [device position];
             self.previewLayer = [AVCaptureVideoPreviewLayer layerWithSession:session];
@@ -376,7 +518,18 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 {
     if (generation != self.sessionRequestGeneration || !self.sessionStartPending) return;
     BOOL wasRunning = [self.session isRunning];
-    if (![self.session isInterrupted] && !wasRunning) [self.session startRunning];
+    if (!wasRunning || [self.session isInterrupted]) {
+        if (wasRunning) {
+            [self.session stopRunning];
+        }
+        if ([self.session isInterrupted]) {
+            // The library's AVPlayer can leave the shared audio session active
+            // after its player is torn down. Deactivate it before restarting so
+            // the capture session can reclaim the microphone.
+            [[AVAudioSession sharedInstance] setActive:NO error:NULL];
+        }
+        [self.session startRunning];
+    }
     if (generation != self.sessionRequestGeneration) return;
 
     BOOL interrupted = [self.session isInterrupted];
@@ -461,12 +614,17 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
         self.sessionStartPending = NO;
         self.sessionReady = NO;
         self.sessionReceivedVideoFrame = NO;
+        [self clearLatestVideoSampleBuffer];
         [self resetFocusAndExposureForDevice:self.videoInput.device];
         if (resetZoom) [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:zoomGeneration];
         [self stopRollingRecording];
+#if RLV_CLASSIC
         [self.microphoneSession stopRunning];
+#endif
         // An interrupted session can still have a pending start request in AVFoundation.
-        if ([self.session isRunning] || [self.session isInterrupted]) [self.session stopRunning];
+        if ([self.session isRunning] || [self.session isInterrupted]) {
+            [self.session stopRunning];
+        }
     });
     [self updateState:state];
 }
@@ -510,11 +668,17 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     if (_motionCaptureEnabled == motionCaptureEnabled) return;
     _motionCaptureEnabled = motionCaptureEnabled;
     dispatch_async(_sessionQueue, ^{
+        if (!motionCaptureEnabled) {
+            [self stopRollingRecording];
+#if RLV_CLASSIC
+            [self.microphoneSession stopRunning];
+#else
+            AVCaptureConnection *audioConnection = [self.audioDataOutput connectionWithMediaType:AVMediaTypeAudio];
+            if (audioConnection) audioConnection.enabled = NO;
+#endif
+        }
         if (motionCaptureEnabled) {
             [self startRollingRecording];
-        } else {
-            [self stopRollingRecording];
-            [self.microphoneSession stopRunning];
         }
     });
 }
@@ -555,9 +719,13 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     [self updateState:RLVCaptureStateCapturing];
 
     dispatch_async(_sessionQueue, ^{
+        if (!self.sessionReady || [self.session isInterrupted]) {
+            [self failPendingCapture:[self errorWithCode:6 description:NSLocalizedString(@"capture.error.still_connection", nil)]];
+            return;
+        }
+#if RLV_CLASSIC
         AVCaptureConnection *connection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
-        if (!self.sessionReady || [self.session isInterrupted] ||
-            connection == nil || ![connection isEnabled] || ![connection isActive]) {
+        if (connection == nil || ![connection isEnabled] || ![connection isActive]) {
             [self failPendingCapture:[self errorWithCode:6 description:NSLocalizedString(@"capture.error.still_connection", nil)]];
             return;
         }
@@ -596,23 +764,94 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
             });
         }];
         if (self.pendingMotionRequested && self.recordingURL) {
-            NSTimeInterval timeout = self.videoDataOutput ? RLVPendingCaptureTimeoutSeconds : RLVTargetPostRollSeconds;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), self->_sessionQueue, ^{
-                if (self.pendingEvent == event && self.recordingURL) {
-                    RLVPerfMark(event, @"stop_recording_requested");
-                    [self stopRollingRecording];
-                }
-            });
+            [self scheduleRollingStopTimeoutForEvent:event];
         } else {
             self.pendingMotionFinished = YES;
+        }
+#else
+        [self capturePhotoFromVideoFrameForEvent:event location:location];
+#endif
+    });
+}
+
+- (void)scheduleRollingStopTimeoutForEvent:(RLVCaptureEvent *)event
+{
+    NSTimeInterval timeout = self.videoDataOutput ? RLVPendingCaptureTimeoutSeconds : RLVTargetPostRollSeconds;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), _sessionQueue, ^{
+        if (self.pendingEvent == event && self.recordingURL) {
+            RLVPerfMark(event, @"stop_recording_requested");
+            [self stopRollingRecording];
         }
     });
 }
 
+- (void)clearLatestVideoSampleBuffer
+{
+    if (_latestVideoSampleBuffer) {
+        CFRelease(_latestVideoSampleBuffer);
+        _latestVideoSampleBuffer = NULL;
+    }
+}
+
+#if !RLV_CLASSIC
+- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event location:(CLLocation *)location
+{
+    CMSampleBufferRef sample = _latestVideoSampleBuffer;
+    if (!sample || !CMSampleBufferDataIsReady(sample)) {
+        [self failPendingCapture:[self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
+        return;
+    }
+    CMTime presentationTime = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (!CMTIME_IS_NUMERIC(presentationTime)) {
+        [self failPendingCapture:[self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
+        return;
+    }
+    // Anchor the Live window at shutter time, before JPEG encoding. Waiting for
+    // the JPEG callback delays the stop target by the encode time and clips
+    // post-roll audio on slower devices.
+    [self applyStillImagePresentationTime:presentationTime toEvent:event];
+    (void)CFRetain(sample);
+    NSDictionary *gps = location ? [self GPSMetadataForLocation:location] : nil;
+    RLVCaptureOrientation orientation = event.orientation;
+    BOOL mirrored = event.isMirrored;
+    CGFloat zoomFactor = ([self usesSoftwareZoomForCurrentDevice] && isfinite(self.zoomFactor))
+        ? self.zoomFactor : 1.0;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSData *data = RLVJPEGDataFromVideoSampleBuffer(sample, orientation, mirrored, zoomFactor, gps);
+        CFRelease(sample);
+        dispatch_async(self->_sessionQueue, ^{
+            if (self.pendingEvent != event) return;
+            if (!data) {
+                [self failPendingCapture:[self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
+                return;
+            }
+            RLVPerfMark(event, @"jpeg_ready");
+            self.pendingPhotoData = data;
+            [self beginPendingMotionExportIfReady];
+            if (self.pendingMotionFinished) {
+                [self completePendingCaptureWithMotionURL:nil];
+            }
+        });
+    });
+    if (self.pendingMotionRequested && self.recordingURL) {
+        [self scheduleRollingStopTimeoutForEvent:event];
+    } else {
+        self.pendingMotionFinished = YES;
+    }
+}
+#endif
+
+#if RLV_CLASSIC
 - (BOOL)isRecordingMotion
 {
     return self.videoDataOutput ? self.frameRecorder.isRecording : [self.movieFileOutput isRecording];
 }
+#else
+- (BOOL)isRecordingMotion
+{
+    return self.frameRecorder.isRecording;
+}
+#endif
 
 - (void)switchCamera
 {
@@ -693,12 +932,17 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 - (BOOL)usesSoftwareZoomForCurrentDevice
 {
     AVCaptureDevice *device = self.videoInput.device;
+#if RLV_CLASSIC
     return device != nil && self.videoDataOutput != nil &&
         ![device respondsToSelector:@selector(videoZoomFactor)];
+#else
+    return device != nil && ![device respondsToSelector:@selector(videoZoomFactor)];
+#endif
 }
 
 - (void)startFrameAudioIfNeeded
 {
+#if RLV_CLASSIC
     if (!self.audioDataOutput) return;
     if (!self.microphoneSession) {
         // Some Photo configurations leave the microphone connection enabled
@@ -731,6 +975,46 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     if (!self.microphoneSession.isRunning && !self.microphoneSession.isInterrupted) {
         [self.microphoneSession startRunning];
     }
+#else
+    // Legacy uses a single High-preset session with both video and audio
+    // outputs; the microphone connection stays active with the session.
+    AVCaptureConnection *mic = [self.audioDataOutput connectionWithMediaType:AVMediaTypeAudio];
+    if (mic && !mic.isEnabled) mic.enabled = YES;
+#endif
+}
+
+- (void)startFrameRecorderRollingWithURL:(NSURL *)url connection:(AVCaptureConnection *)connection
+{
+    // Keep the inexpensive native landscape buffers and rotate/mirror the
+    // movie using its track transform instead of rotating each pixel buffer.
+    if ([connection isVideoOrientationSupported]) connection.videoOrientation = AVCaptureVideoOrientationLandscapeRight;
+    if ([connection isVideoMirroringSupported]) {
+        connection.automaticallyAdjustsVideoMirroring = NO;
+        connection.videoMirrored = NO;
+    }
+    // Audio can become active after the first video frame. The writer
+    // must reserve its audio input before startWriting, even in that gap.
+    __weak RLVCaptureController *controller = self;
+    RLVFrameMovieRecorder *recorder = [[RLVFrameMovieRecorder alloc] initWithURL:url
+        orientation:self.rollingOrientation mirrored:self.cameraPosition == AVCaptureDevicePositionFront
+        audioEnabled:self.audioDataOutput != nil
+        maximumDuration:RLVMaximumRollingSegmentSeconds
+        completion:^(NSURL *outputURL, NSError *error) {
+            RLVCaptureController *strongController = controller;
+            if (!strongController) return;
+            dispatch_async(strongController->_sessionQueue, ^{
+                if (![outputURL isEqual:strongController.recordingURL]) {
+                    [[NSFileManager defaultManager] removeItemAtURL:outputURL error:NULL];
+                    return;
+                }
+                strongController.frameRecorder = nil;
+                [strongController finishRollingRecordingAtURL:outputURL error:error];
+            });
+        }];
+    if ([self usesSoftwareZoomForCurrentDevice]) {
+        recorder.softwareZoomFactor = self.zoomFactor;
+    }
+    self.frameRecorder = recorder;
 }
 
 - (void)startRollingRecording
@@ -738,13 +1022,28 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     if (!self.isMotionCaptureEnabled || !self.sessionReady ||
         self.sessionStartGeneration != self.sessionRequestGeneration ||
         ![self.session isRunning] || [self.session isInterrupted] ||
-        self.pendingEvent || self.recordingURL) return;
+        self.pendingEvent) return;
+    if (self.recordingURL) {
+        if (self.frameRecorder.isRecording) return;
+        // A previous segment may still be finalizing when the session restarts
+        // (for example after returning from the library or foreground). Detach
+        // it so rolling motion can resume immediately; its completion ignores
+        // the mismatched URL and removes the abandoned temporary file.
+        self.recordingURL = nil;
+        self.frameRecorder = nil;
+    }
+#if RLV_CLASSIC
     AVCaptureOutput *motionOutput = self.videoDataOutput ?: (AVCaptureOutput *)self.movieFileOutput;
+#else
+    AVCaptureOutput *motionOutput = self.videoDataOutput;
+#endif
     AVCaptureConnection *connection = [motionOutput connectionWithMediaType:AVMediaTypeVideo];
     if (connection == nil || ![connection isEnabled] || ![connection isActive]) {
+#if RLV_CLASSIC
         [self.microphoneSession stopRunning];
+#endif
         _motionCaptureEnabled = NO;
-        NSLog(@"RetroLive: disabling motion capture because the movie output connection is unavailable");
+        NSLog(@"RetroLive: disabling motion capture because the video output connection is unavailable");
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([self.delegate respondsToSelector:@selector(captureController:didChangeMotionCaptureEnabled:)]) {
                 [self.delegate captureController:self didChangeMotionCaptureEnabled:NO];
@@ -761,49 +1060,31 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     self.rollingLatestVideoSampleTime = -1.0;
     self.rollingLatestAudioSampleTime = -1.0;
     self.rollingStopTargetSourceTime = 0.0;
+#if RLV_CLASSIC
     if (self.videoDataOutput) {
-        // Keep the inexpensive native landscape buffers and rotate/mirror the
-        // movie using its track transform instead of rotating each pixel buffer.
-        if ([connection isVideoOrientationSupported]) connection.videoOrientation = AVCaptureVideoOrientationLandscapeRight;
-        if ([connection isVideoMirroringSupported]) {
-            connection.automaticallyAdjustsVideoMirroring = NO;
-            connection.videoMirrored = NO;
-        }
-        // Audio can become active after the first video frame. The writer
-        // must reserve its audio input before startWriting, even in that gap.
-        __weak RLVCaptureController *controller = self;
-        RLVFrameMovieRecorder *recorder = [[RLVFrameMovieRecorder alloc] initWithURL:url
-            orientation:self.rollingOrientation mirrored:self.cameraPosition == AVCaptureDevicePositionFront
-            audioEnabled:self.audioDataOutput != nil
-            maximumDuration:RLVMaximumRollingSegmentSeconds
-            completion:^(NSURL *outputURL, NSError *error) {
-                RLVCaptureController *strongController = controller;
-                if (!strongController) return;
-                dispatch_async(strongController->_sessionQueue, ^{
-                    if (![outputURL isEqual:strongController.recordingURL]) return;
-                    strongController.frameRecorder = nil;
-                    [strongController finishRollingRecordingAtURL:outputURL error:error];
-                });
-            }];
-        if ([self usesSoftwareZoomForCurrentDevice]) {
-            recorder.softwareZoomFactor = self.zoomFactor;
-        }
-        self.frameRecorder = recorder;
+        [self startFrameRecorderRollingWithURL:url connection:connection];
     } else {
         if ([connection isVideoOrientationSupported]) connection.videoOrientation = self.rollingOrientation;
         if ([connection isVideoMirroringSupported]) connection.videoMirrored = self.cameraPosition == AVCaptureDevicePositionFront;
         [self.movieFileOutput startRecordingToOutputFileURL:url recordingDelegate:self];
     }
+#else
+    [self startFrameRecorderRollingWithURL:url connection:connection];
+#endif
 }
 
 - (void)stopRollingRecording
 {
     self.rollingStopTargetSourceTime = 0.0;
+#if RLV_CLASSIC
     if (self.videoDataOutput) {
         [self.frameRecorder stopRecording];
     } else if ([self.movieFileOutput isRecording]) {
         [self.movieFileOutput stopRecording];
     }
+#else
+    [self.frameRecorder stopRecording];
+#endif
 }
 
 - (void)maybeStopRollingRecordingForPendingCapture
@@ -820,6 +1101,18 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
        fromConnection:(AVCaptureConnection *)connection
 {
     (void)connection;
+    if (!sample) return;
+    CFRetain(sample);
+    dispatch_async(_sessionQueue, ^{
+        if (self.sessionReady) {
+            [self processSampleBuffer:sample fromOutput:captureOutput];
+        }
+        CFRelease(sample);
+    });
+}
+
+- (void)processSampleBuffer:(CMSampleBufferRef)sample fromOutput:(AVCaptureOutput *)captureOutput
+{
     if (captureOutput == self.videoDataOutput && self.sessionReady && !self.sessionReceivedVideoFrame &&
         CMSampleBufferDataIsReady(sample)) {
         self.sessionReceivedVideoFrame = YES;
@@ -830,6 +1123,12 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
             }
         });
     }
+#if !RLV_CLASSIC
+    if (captureOutput == self.videoDataOutput && CMSampleBufferDataIsReady(sample)) {
+        if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
+        _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
+    }
+#endif
     if (!self.frameRecorder) return;
     if (captureOutput == self.videoDataOutput) {
         BOOL wasRecording = self.frameRecorder.isRecording;
@@ -861,6 +1160,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
     }
 }
 
+#if RLV_CLASSIC
 - (void)captureOutput:(AVCaptureFileOutput *)captureOutput
 didStartRecordingToOutputFileAtURL:(NSURL *)fileURL
       fromConnections:(NSArray *)connections
@@ -883,6 +1183,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
         [self finishRollingRecordingAtURL:outputFileURL error:error];
     });
 }
+#endif
 
 - (void)finishRollingRecordingAtURL:(NSURL *)outputFileURL error:(NSError *)error
 {
@@ -931,12 +1232,11 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
         if (!isfinite(sourceStillTime) || sourceStillTime < 0.0) return;
         self.pendingSourceStillImageTimeSeconds = sourceStillTime;
         event.stillImageTimeMeasured = YES;
-        if (self.pendingMotionRequested) {
-            self.rollingStopTargetSourceTime = sourceStillTime + RLVTargetPostRollSeconds;
-            [self maybeStopRollingRecordingForPendingCapture];
-        }
+        self.rollingStopTargetSourceTime = sourceStillTime + RLVTargetPostRollSeconds;
+        [self maybeStopRollingRecordingForPendingCapture];
         return;
     }
+#if RLV_CLASSIC
     if (![self.movieFileOutput isRecording] ||
         ![self.session respondsToSelector:@selector(masterClock)]) return;
 
@@ -958,6 +1258,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     self.pendingSourceStillImageTimeSeconds = sourceStillTime;
     event.stillImageTimeMeasured = YES;
     event.shutterTimestamp = [NSDate dateWithTimeIntervalSinceNow:-captureDelay];
+#endif
 }
 
 - (void)exportMotionFromRollingURL:(NSURL *)sourceURL startedAt:(NSDate *)startedAt event:(RLVCaptureEvent *)event
@@ -1213,10 +1514,10 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
     CGFloat maximum = 1.0;
     if ([device respondsToSelector:@selector(videoZoomFactor)]) {
         maximum = device.activeFormat.videoMaxZoomFactor;
+#if RLV_CLASSIC
     } else if (self.videoDataOutput) {
-        // iOS 6 has no device-wide zoom API. The still connection provides
-        // the supported range; preview and rolling frames are center-cropped
-        // in software to match it.
+        // Classic on iOS 6: the still connection bounds the shared preview,
+        // still, and rolling-frame crop factor.
         AVCaptureConnection *stillConnection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
         maximum = stillConnection ? stillConnection.videoMaxScaleAndCropFactor : 1.0;
     } else {
@@ -1234,6 +1535,12 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
             foundConnection = YES;
         }
         if (!foundConnection || maximum == CGFLOAT_MAX) maximum = 1.0;
+#else
+    } else {
+        // Legacy iOS 6 has no device-wide zoom API; preview and frame outputs
+        // are center-cropped in software across the full user zoom range.
+        maximum = RLVMaximumUserZoomFactor;
+#endif
     }
     if (!isfinite(maximum)) maximum = 1.0;
     return MAX(1.0, MIN(maximum, RLVMaximumUserZoomFactor));
@@ -1260,6 +1567,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
         }
         device.videoZoomFactor = clampedFactor;
         [device unlockForConfiguration];
+#if RLV_CLASSIC
     } else if (self.videoDataOutput) {
         AVCaptureConnection *stillConnection = [self.stillImageOutput connectionWithMediaType:AVMediaTypeVideo];
         if (stillConnection) {
@@ -1277,6 +1585,10 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
             AVCaptureConnection *connection = value;
             connection.videoScaleAndCropFactor = MIN(clampedFactor, connection.videoMaxScaleAndCropFactor);
         }
+#else
+    } else {
+        self.frameRecorder.softwareZoomFactor = clampedFactor;
+#endif
     }
     self.maximumZoomFactor = maximum;
     self.zoomFactor = clampedFactor;
@@ -1416,7 +1728,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 - (void)sessionWasInterrupted:(NSNotification *)notification
 {
     dispatch_async(_sessionQueue, ^{
-        if ([notification object] != self.session || ![self.session isInterrupted]) return;
+        if ([notification object] != self.session || ![self.session isInterrupted] || !self.wantsSessionRunning) return;
         [self markSessionInterruptedOnSessionQueue];
         [self beginSessionStartOnSessionQueue];
     });
@@ -1425,7 +1737,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 - (void)sessionInterruptionEnded:(NSNotification *)notification
 {
     dispatch_async(_sessionQueue, ^{
-        if ([notification object] != self.session || [self.session isInterrupted] || self.sessionReady) return;
+        if ([notification object] != self.session || self.sessionReady) return;
         if (self.sessionStartPending && self.wantsSessionRunning &&
             self.sessionStartGeneration == self.sessionRequestGeneration) {
             // The end notification can arrive well before the backoff timer.
@@ -1440,7 +1752,10 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 - (void)markSessionInterruptedOnSessionQueue
 {
     self.sessionReady = NO;
+    [self clearLatestVideoSampleBuffer];
+#if RLV_CLASSIC
     [self.microphoneSession stopRunning];
+#endif
     self.sessionReceivedVideoFrame = NO;
     NSUInteger generation = self.sessionStartGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1510,8 +1825,11 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
                 return;
             }
             camera.sessionReady = NO;
+            [camera clearLatestVideoSampleBuffer];
             [camera stopRollingRecording];
+#if RLV_CLASSIC
             [camera.microphoneSession stopRunning];
+#endif
             [camera.session stopRunning];
             camera.sessionStartPending = NO;
             [camera beginSessionStartOnSessionQueue];
@@ -1541,6 +1859,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 
 - (void)dealloc
 {
+    [self clearLatestVideoSampleBuffer];
     self.locationManager.delegate = nil;
     [self.locationManager stopUpdatingLocation];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
@@ -1550,8 +1869,10 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 @synthesize state = _state;
 @synthesize session = _session;
 @synthesize videoInput = _videoInput;
+#if RLV_CLASSIC
 @synthesize stillImageOutput = _stillImageOutput;
 @synthesize movieFileOutput = _movieFileOutput;
+#endif
 @synthesize previewLayer = _previewLayer;
 @synthesize previewVisibleFrame = _previewVisibleFrame;
 @synthesize cameraPosition = _cameraPosition;

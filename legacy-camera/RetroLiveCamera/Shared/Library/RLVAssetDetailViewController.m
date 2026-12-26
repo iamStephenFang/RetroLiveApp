@@ -978,6 +978,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self.playerLayer removeFromSuperlayer];
     self.playerLayer = nil;
     self.player = nil;
+    // AVPlayer can leave the shared audio session active after teardown; release
+    // it so the capture session can reclaim the microphone when the camera returns.
+    [[AVAudioSession sharedInstance] setActive:NO error:NULL];
 }
 
 - (void)startAutomaticPlaybackIfNeeded

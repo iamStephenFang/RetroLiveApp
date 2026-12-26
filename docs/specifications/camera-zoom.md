@@ -31,10 +31,10 @@ selected aspect ratio, or add fields to the Manifest.
   `videoScaleAndCropFactor` only for `AVCaptureStillImageOutput` connections.
   It is not a preview or movie zoom API. The compatibility path therefore
   combines three synchronized pieces:
-  1. apply the clamped factor to the still-image connection, which produces a
-     hardware center crop of the native JPEG; for the Legacy iOS 6 Live
-     video-frame fallback, apply the same software center-crop to the frame
-     used for `photo.jpg` instead;
+  1. for Classic, apply the clamped factor to the still-image connection,
+     which produces a hardware center crop of the native JPEG; for Legacy,
+     which captures `photo.jpg` from video frames, apply the same software
+     center-crop to the frame used for `photo.jpg` instead;
   2. center-crop and scale the preview layer in software inside a clipping view
      that is exactly the visible preview rectangle, so letterboxing stays black
      and preview hit-testing/focus conversion still uses the visible frame;
@@ -46,8 +46,9 @@ selected aspect ratio, or add fields to the Manifest.
 
 The app quality limit is `3.0x`. The effective maximum is the smaller of that
 limit and the active device/connection maximum (`videoMaxZoomFactor` on iOS 7+,
-`videoMaxScaleAndCropFactor` on the iOS 6 still connection). A device whose
-effective maximum is not greater than `1.0x` silently leaves pinch disabled.
+or `videoMaxScaleAndCropFactor` on the Classic iOS 6 still connection; Legacy
+software zoom uses the full `3.0x` quality limit). A device whose effective
+maximum is not greater than `1.0x` silently leaves pinch disabled.
 
 ## Interaction contract
 

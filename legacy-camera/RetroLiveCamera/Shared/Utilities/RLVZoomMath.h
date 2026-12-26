@@ -31,3 +31,13 @@ static inline BOOL RLVZoomFactorRequiresPersistentFeedback(CGFloat factor)
 {
     return isfinite(factor) && fabs(factor - 1.0) > 0.0001;
 }
+
+/// Length of the centered source region kept when zooming by `factor`.
+static inline size_t RLVZoomedCropLength(size_t sourceLength, CGFloat factor)
+{
+    if (sourceLength == 0 || !isfinite(factor) || factor <= 1.0) return sourceLength;
+    double length = (double)sourceLength / factor;
+    if (length < 1.0) length = 1.0;
+    if (length > (double)sourceLength) length = (double)sourceLength;
+    return (size_t)floor(length + 0.5);
+}
