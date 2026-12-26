@@ -116,6 +116,10 @@ actor ImportHistoryStore {
         try entriesByAssetId()[assetId]?.state == .submitting
     }
 
+    func unconfirmedAssetIds() throws -> Set<String> {
+        Set(try entriesByAssetId().values.filter { $0.state == .submitting }.map(\.assetId))
+    }
+
     func cancelSubmission(for assetId: String) throws {
         var entries = try entriesByAssetId()
         guard entries[assetId]?.state == .submitting else { return }

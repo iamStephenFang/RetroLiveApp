@@ -8,6 +8,15 @@ struct CachedAsset: Sendable {
     let motionURL: URL?
 }
 
+/// Storage occupied by one verified cached asset directory.
+struct CachedAssetStorageEntry: Equatable, Sendable {
+    let assetId: String
+    let bytes: Int64
+    let createdAt: Date?
+    let hasMotion: Bool
+    let photoURL: URL
+}
+
 enum DownloadStoreError: Error, LocalizedError, Equatable {
     case assetIdentifierMismatch
     case invalidStatus(Int)
@@ -170,17 +179,44 @@ actor DownloadStore {
         )
     }
 
-    func availableCapacity() throws -> Int64 {
+    /// Lists each verified cached asset directory with its allocated size and manifest metadata.
+    func verifiedAssetStorageEntries() throws -> [CachedAssetStorageEntry] {
+        var entries: [CachedAssetStorageEntry] = []
+        for directory in try childDirectories(at: assetsURL) {
+            let assetId = directory.lastPathComponent
+            guard UUID(uuidString: assetId) != nil else { continue }
+            let bytes = try directorySize(directory)
+            let manifestURL = directory.appendingPathComponent("manifest.json")
+            let manifest = (try? Data(contentsOf: manifestURL)).flatMap { try? parser.parse($0) }
+            entries.append(
+                CachedAssetStorageEntry(
+                    assetId: assetId,
+                    bytes: bytes,
+                    createdAt: manifest?.createdAt,
+                    hasMotion: manifest?.motion != nil,
+                    photoURL: directory.appendingPathComponent("photo.jpg")
+                )
+            )
+        }
+        return entries
+    }
+
+    func capacityOverview() throws -> (total: Int64, available: Int64) {
         let probe = rootURL.deletingLastPathComponent()
         try fileManager.createDirectory(at: probe, withIntermediateDirectories: true)
         let values = try probe.resourceValues(forKeys: [
+            .volumeTotalCapacityKey,
             .volumeAvailableCapacityForImportantUsageKey,
             .volumeAvailableCapacityKey
         ])
-        if let capacity = values.volumeAvailableCapacityForImportantUsage {
-            return capacity
-        }
-        return Int64(values.volumeAvailableCapacity ?? 0)
+        let total = Int64(values.volumeTotalCapacity ?? 0)
+        let available = values.volumeAvailableCapacityForImportantUsage
+            ?? Int64(values.volumeAvailableCapacity ?? 0)
+        return (max(total, 0), max(available, 0))
+    }
+
+    func availableCapacity() throws -> Int64 {
+        try capacityOverview().available
     }
 
     func cachedResourceBytes(assetId: String) throws -> Int64? {

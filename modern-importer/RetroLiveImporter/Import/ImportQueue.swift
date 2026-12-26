@@ -115,7 +115,51 @@ actor ImportQueueStore {
 }
 
 struct ImportStorageOverview: Equatable, Sendable {
+    /// Size of the RetroLive Importer app bundle itself.
+    let appBytes: Int64
+    /// RetroLive's combined cache (downloaded, prepared, and temporary files).
     let managedBytes: Int64
+    /// Total capacity of the device volume; zero when the volume could not be read.
+    let totalBytes: Int64
+    /// Capacity the system reports as available for important usage.
+    let availableBytes: Int64
+
+    var isDeviceCapacityKnown: Bool {
+        totalBytes > 0
+    }
+
+    /// App bundle plus cache: the storage RetroLive itself accounts for.
+    var retroLiveBytes: Int64 {
+        ImportStoragePreflight.clampedAdd(appBytes, managedBytes)
+    }
+
+    var usedBytes: Int64 {
+        guard totalBytes > 0 else { return 0 }
+        return min(totalBytes, max(0, totalBytes - availableBytes))
+    }
+
+    var otherBytes: Int64 {
+        max(0, usedBytes - retroLiveBytes)
+    }
+
+    var freeBytes: Int64 {
+        guard totalBytes > 0 else { return 0 }
+        return max(0, min(totalBytes, availableBytes))
+    }
+}
+
+/// One photo's files currently kept in the RetroLive cache.
+struct ImportPhotoStorageItem: Identifiable, Equatable, Sendable {
+    let assetId: String
+    let date: Date?
+    let totalBytes: Int64
+    let hasMotion: Bool
+    let photoURL: URL?
+    let pairedPhotoURL: URL?
+    let pairedVideoURL: URL?
+    let isInActiveQueue: Bool
+
+    var id: String { assetId }
 }
 
 struct ImportStoragePreflight: Equatable, Sendable {

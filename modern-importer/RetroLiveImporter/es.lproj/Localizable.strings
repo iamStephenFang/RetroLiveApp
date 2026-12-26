@@ -64,7 +64,14 @@
 "queue.unknown_error" = "No se pudo completar el elemento.";
 "storage.title" = "Almacenamiento";
 "storage.usage" = "Uso";
-"storage.cache" = "Caché de RetroLive";
+"storage.overview.used" = "Usado: %@ / %@";
+"storage.overview.other" = "Otros";
+"storage.overview.free" = "Disponible";
+"storage.overview.app" = "Aplicación";
+"storage.overview.cache" = "Caché";
+"storage.items.header" = "Fotos en caché";
+"storage.items.footer" = "Cada fila muestra la caché total conservada para una foto; toca para previsualizarla y desliza a la izquierda para eliminarla. Los archivos temporales se incluyen en la caché de RetroLive.";
+"storage.items.empty" = "No hay fotos en caché";
 "storage.cache.note" = "Archivos de vista previa e importación. Al borrarlos se conservan los enlaces y todas las fotos.";
 "storage.cleanup.action" = "Borrar caché";
 "storage.cleanup.confirm.title" = "¿Borrar la caché de RetroLive?";

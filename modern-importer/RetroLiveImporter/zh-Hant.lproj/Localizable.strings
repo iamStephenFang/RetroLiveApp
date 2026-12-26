@@ -64,7 +64,14 @@
 "queue.unknown_error" = "該項目未能完成。";
 "storage.title" = "儲存空間";
 "storage.usage" = "空間用量";
-"storage.cache" = "RetroLive 快取";
+"storage.overview.used" = "已使用 %@ / %@";
+"storage.overview.other" = "其他";
+"storage.overview.free" = "可用";
+"storage.overview.app" = "本體";
+"storage.overview.cache" = "快取";
+"storage.items.header" = "照片快取佔用";
+"storage.items.footer" = "每列顯示該照片佔用的快取總量，點按可預覽，往左滑可單獨刪除；暫存檔案計入 RetroLive 快取。";
+"storage.items.empty" = "暫無快取照片";
 "storage.cache.note" = "預覽與匯入檔案。清理快取會保留配對記錄及所有相片。";
 "storage.cleanup.action" = "清理快取";
 "storage.cleanup.confirm.title" = "清理 RetroLive 快取？";

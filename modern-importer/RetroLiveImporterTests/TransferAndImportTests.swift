@@ -372,6 +372,12 @@ final class TransferAndImportTests: XCTestCase {
         )
         XCTAssertEqual(try Data(contentsOf: cached.photoURL), photo)
         XCTAssertNil(cached.motionURL)
+        let storageEntries = try await store.verifiedAssetStorageEntries()
+        let downloadUsage = try await store.storageUsage()
+        XCTAssertEqual(storageEntries.map(\.assetId), [assetId])
+        XCTAssertEqual(storageEntries.first?.bytes, downloadUsage.verified)
+        XCTAssertEqual(storageEntries.first?.hasMotion, false)
+        XCTAssertNotNil(storageEntries.first?.createdAt)
         let caption = try await client.caption(assetId: assetId)
         XCTAssertEqual(caption, "照片说明 • Caption")
         let unsupportedCaption = try await client.caption(assetId: UUID().uuidString)
@@ -397,6 +403,10 @@ final class TransferAndImportTests: XCTestCase {
         try await history.save(replacement)
         let records = try await history.allRecords()
         XCTAssertEqual(records, [replacement])
+
+        try await store.removeCachedAsset(assetId: assetId)
+        let remainingEntries = try await store.verifiedAssetStorageEntries()
+        XCTAssertTrue(remainingEntries.isEmpty)
     }
 
     func testImportJournalPersistsUnconfirmedSubmissionAndMigratesLegacyHistory() async throws {
@@ -494,6 +504,10 @@ final class TransferAndImportTests: XCTestCase {
         let reused = try await assembler.assemble(cached)
         XCTAssertEqual(reused.photoURL, assembled.photoURL)
         XCTAssertEqual(reused.pairedVideoURL, assembled.pairedVideoURL)
+        let assemblyUsage = try await assembler.committedAssemblyStorageUsage()
+        let committedUsage = try await assembler.storageUsage()
+        XCTAssertEqual(assemblyUsage[manifest.assetId]?.bytes, committedUsage.committed)
+        XCTAssertGreaterThan(assemblyUsage[manifest.assetId]?.bytes ?? 0, 0)
 
         let photoSource = try XCTUnwrap(CGImageSourceCreateWithURL(assembled.photoURL as CFURL, nil))
         let properties = try XCTUnwrap(
@@ -521,6 +535,10 @@ final class TransferAndImportTests: XCTestCase {
             .applying(try await track.load(.preferredTransform))
         XCTAssertEqual(abs(bounds.width), 480, accuracy: 1)
         XCTAssertEqual(abs(bounds.height), 360, accuracy: 1)
+
+        try await assembler.removeCommittedAssembly(assetId: manifest.assetId)
+        let remainingUsage = try await assembler.committedAssemblyStorageUsage()
+        XCTAssertNil(remainingUsage[manifest.assetId])
     }
 
     func testPhotoOnlyAssemblyRetainsGPSAndOlderPhotosHaveNoLocation() async throws {

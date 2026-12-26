@@ -8,6 +8,7 @@ enum RetroPalette {
     static let destructive = Color(uiColor: .systemRed)
     static let success = Color(uiColor: .systemGreen)
     static let mustard = Color(red: 0.95, green: 0.65, blue: 0.12)
+    static let cacheBlue = Color(red: 0.35, green: 0.56, blue: 0.88)
 }
 
 struct ImporterPrimaryButtonStyle: ButtonStyle {

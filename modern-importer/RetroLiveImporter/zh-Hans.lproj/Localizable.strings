@@ -64,7 +64,14 @@
 "queue.unknown_error" = "该项目未能完成。";
 "storage.title" = "存储空间";
 "storage.usage" = "空间占用";
-"storage.cache" = "RetroLive 缓存";
+"storage.overview.used" = "已使用 %@ / %@";
+"storage.overview.other" = "其他";
+"storage.overview.free" = "可用";
+"storage.overview.app" = "本体";
+"storage.overview.cache" = "缓存";
+"storage.items.header" = "照片缓存占用";
+"storage.items.footer" = "每行显示该照片占用的缓存总量，点击可预览，左滑可单独删除；临时文件计入 RetroLive 缓存。";
+"storage.items.empty" = "暂无缓存照片";
 "storage.cache.note" = "预览与导入文件。清理缓存会保留配对记录和所有照片。";
 "storage.cleanup.action" = "清理缓存";
 "storage.cleanup.confirm.title" = "清理 RetroLive 缓存？";

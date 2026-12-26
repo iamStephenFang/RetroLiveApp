@@ -11,7 +11,7 @@ struct ImporterSettingsView: View {
                     ImporterStorageSettingsView(model: model)
                 } label: {
                     LabeledContent {
-                        cacheUsageValue(model.storageOverview)
+                        retroLiveUsageValue(model.storageOverview)
                     } label: {
                         settingLabel("storage.title", icon: "internaldrive.fill")
                     }
@@ -86,18 +86,58 @@ private struct ImporterStorageSettingsView: View {
                 }
             }
 
-            Section {
-                LabeledContent {
-                    cacheUsageValue(model.storageOverview)
-                } label: {
-                    settingLabel("storage.cache", icon: "internaldrive.fill")
+            if let storage = model.storageOverview, storage.isDeviceCapacityKnown {
+                Section {
+                    StorageOverviewCard(storage: storage)
                 }
+            }
 
+            Section {
                 Button(role: .destructive) {
                     confirmsCacheCleanup = true
                 } label: {
-                    settingLabel("storage.cleanup.action", icon: "trash.fill")
+                    settingLabel(
+                        "storage.cleanup.action",
+                        icon: "trash.fill",
+                        tint: RetroPalette.destructive
+                    )
+                    .foregroundStyle(RetroPalette.destructive)
                 }
+            }
+
+            Section {
+                if model.photoStorageItems.isEmpty {
+                    Text(L10n.text("storage.items.empty"))
+                        .foregroundStyle(RetroPalette.secondaryInk)
+                } else {
+                    ForEach(model.photoStorageItems) { item in
+                        NavigationLink {
+                            StorageAssetPreviewView(
+                                model: model,
+                                item: item,
+                                thumbnail: model.storageThumbnailImages[item.assetId]
+                            )
+                        } label: {
+                            photoStorageRow(item)
+                        }
+                        .deleteDisabled(item.isInActiveQueue)
+                    }
+                    .onDelete { offsets in
+                        let current = model.photoStorageItems
+                        let targets = offsets.compactMap { index in
+                            current.indices.contains(index) ? current[index] : nil
+                        }
+                        Task {
+                            for item in targets {
+                                await model.deletePhotoStorageItem(item)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text(L10n.text("storage.items.header"))
+            } footer: {
+                Text(L10n.text("storage.items.footer"))
             }
         }
         .listStyle(.insetGrouped)
@@ -116,6 +156,62 @@ private struct ImporterStorageSettingsView: View {
         } message: {
             Text(L10n.text("storage.cleanup.confirm.message"))
         }
+    }
+}
+
+private extension ImporterStorageSettingsView {
+    @ViewBuilder
+    func photoStorageRow(_ item: ImportPhotoStorageItem) -> some View {
+        HStack(spacing: 12) {
+            photoStorageThumbnail(item)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Self.photoStorageDateText(item))
+                    .foregroundStyle(RetroPalette.ink)
+                    .lineLimit(1)
+                Text(L10n.text(item.hasMotion ? "asset.kind.live_photo" : "asset.kind.photo"))
+                    .font(.caption)
+                    .foregroundStyle(RetroPalette.secondaryInk)
+            }
+            Spacer(minLength: 8)
+            Text(Self.formattedBytes(item.totalBytes))
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(RetroPalette.ink)
+        }
+        .padding(.vertical, 2)
+        .task(id: item.id) {
+            await model.loadStorageThumbnail(for: item)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    func photoStorageThumbnail(_ item: ImportPhotoStorageItem) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemFill))
+            if let image = model.storageThumbnailImages[item.assetId] {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: item.hasMotion ? "livephoto" : "photo")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(RetroPalette.secondaryInk)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    static func photoStorageDateText(_ item: ImportPhotoStorageItem) -> String {
+        guard let date = item.date else { return String(item.assetId.prefix(8)) }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    static func formattedBytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }
 
@@ -157,7 +253,12 @@ private struct ImporterDeviceSettingsView: View {
                     Button(role: .destructive) {
                         confirmsForgettingDevices = true
                     } label: {
-                        settingLabel("devices.forget_all.action", icon: "trash.fill")
+                        settingLabel(
+                            "devices.forget_all.action",
+                            icon: "trash.fill",
+                            tint: RetroPalette.destructive
+                        )
+                        .foregroundStyle(RetroPalette.destructive)
                     }
                 } footer: {
                     Text(L10n.text("devices.remembered.note"))
@@ -389,28 +490,209 @@ private func settingExternalRow(_ key: String, icon: String) -> some View {
     .foregroundStyle(RetroPalette.ink)
 }
 
+private struct StorageOverviewCard: View {
+    let storage: ImportStorageOverview
+
+    private static let freeTrackColor = Color(uiColor: .systemFill)
+    private static let otherColor = Color(uiColor: .systemGray)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    deviceName
+                    Spacer(minLength: 8)
+                    usageSummary
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    deviceName
+                    usageSummary
+                }
+            }
+
+            StorageUsageBar(
+                segments: [
+                    StorageUsageBar.Segment(
+                        id: "app",
+                        color: RetroPalette.mustard,
+                        bytes: storage.appBytes
+                    ),
+                    StorageUsageBar.Segment(
+                        id: "cache",
+                        color: RetroPalette.cacheBlue,
+                        bytes: storage.managedBytes
+                    ),
+                    StorageUsageBar.Segment(
+                        id: "other",
+                        color: Self.otherColor,
+                        bytes: storage.otherBytes
+                    )
+                ],
+                freeBytes: storage.freeBytes,
+                freeLabel: Self.bytes(storage.freeBytes)
+            )
+
+            HStack(alignment: .top, spacing: 24) {
+                breakdownItem(titleKey: "storage.overview.app", value: Self.bytes(storage.appBytes))
+                breakdownItem(titleKey: "storage.overview.cache", value: Self.bytes(storage.managedBytes))
+                Spacer(minLength: 0)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { legendItems }
+                VStack(alignment: .leading, spacing: 6) { legendItems }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var deviceName: some View {
+        Text(UIDevice.current.model)
+            .font(.body.weight(.medium))
+            .foregroundStyle(RetroPalette.ink)
+    }
+
+    private var usageSummary: some View {
+        Text(L10n.format(
+            "storage.overview.used",
+            Self.bytes(storage.usedBytes),
+            Self.bytes(storage.totalBytes)
+        ))
+        .font(.subheadline)
+        .foregroundStyle(RetroPalette.secondaryInk)
+        .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private var legendItems: some View {
+        legendItem("storage.overview.app", color: RetroPalette.mustard)
+        legendItem("storage.overview.cache", color: RetroPalette.cacheBlue)
+        legendItem("storage.overview.other", color: Self.otherColor)
+        legendItem("storage.overview.free", color: Self.freeTrackColor)
+    }
+
+    private func breakdownItem(titleKey: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(L10n.text(titleKey))
+                .font(.caption2)
+                .foregroundStyle(RetroPalette.secondaryInk)
+            Text(value)
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(RetroPalette.ink)
+        }
+    }
+
+    private func legendItem(_ key: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(L10n.text(key))
+                .font(.caption)
+                .foregroundStyle(RetroPalette.secondaryInk)
+        }
+    }
+
+    private static func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+    }
+}
+
+private struct StorageUsageBar: View {
+    struct Segment: Identifiable {
+        let id: String
+        let color: Color
+        let bytes: Int64
+    }
+
+    let segments: [Segment]
+    let freeBytes: Int64
+    let freeLabel: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            let positive = segments.filter { $0.bytes > 0 }
+            let showsFree = freeBytes > 0
+            let itemCount = positive.count + (showsFree ? 1 : 0)
+            let spacing: CGFloat = itemCount > 1 ? 2 : 0
+            let total = positive.reduce(Int64(0)) { $0 + $1.bytes } + (showsFree ? freeBytes : 0)
+            let availableWidth = max(proxy.size.width - spacing * CGFloat(max(itemCount - 1, 0)), 0)
+            // Keep every non-zero slice visible even when it is a tiny fraction of the device.
+            let minimumWidth = itemCount > 0 ? min(3, availableWidth / CGFloat(itemCount)) : 0
+            let distributable = max(availableWidth - minimumWidth * CGFloat(itemCount), 0)
+
+            HStack(spacing: spacing) {
+                ForEach(positive) { segment in
+                    segmentShape(segment.color)
+                        .frame(width: segmentWidth(segment.bytes, total: total, available: distributable, minimum: minimumWidth))
+                }
+                if showsFree {
+                    let freeWidth = segmentWidth(freeBytes, total: total, available: distributable, minimum: minimumWidth)
+                    ZStack {
+                        segmentShape(Color(uiColor: .systemFill))
+                        if freeWidth >= 56 {
+                            Text(freeLabel)
+                                .font(.caption2.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(RetroPalette.secondaryInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .padding(.horizontal, 3)
+                        }
+                    }
+                    .frame(width: freeWidth)
+                }
+            }
+        }
+        .frame(height: 16)
+        .accessibilityHidden(true)
+    }
+
+    private func segmentShape(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(color)
+    }
+
+    private func segmentWidth(
+        _ bytes: Int64,
+        total: Int64,
+        available: CGFloat,
+        minimum: CGFloat
+    ) -> CGFloat {
+        guard total > 0 else { return 0 }
+        return minimum + available * CGFloat(Double(bytes) / Double(total))
+    }
+}
+
 @ViewBuilder
-private func cacheUsageValue(_ storage: ImportStorageOverview?) -> some View {
+private func retroLiveUsageValue(_ storage: ImportStorageOverview?) -> some View {
     if let storage {
-        Text(ByteCountFormatter.string(fromByteCount: storage.managedBytes, countStyle: .file))
+        Text(ByteCountFormatter.string(fromByteCount: storage.retroLiveBytes, countStyle: .file))
             .foregroundStyle(.secondary)
     } else {
         ProgressView()
     }
 }
 
-private func settingLabel(_ key: String, icon: String) -> some View {
+private func settingLabel(
+    _ key: String,
+    icon: String,
+    tint: Color = RetroPalette.ink
+) -> some View {
     Label {
         Text(L10n.text(key))
     } icon: {
-        settingsIcon(icon)
+        settingsIcon(icon, tint: tint)
     }
 }
 
-private func settingsIcon(_ symbol: String) -> some View {
+private func settingsIcon(_ symbol: String, tint: Color = RetroPalette.ink) -> some View {
     Image(systemName: symbol)
         .font(.system(size: 17, weight: .regular))
-        .foregroundStyle(RetroPalette.ink)
+        .foregroundStyle(tint)
         .frame(width: 24, height: 24)
         .accessibilityHidden(true)
 }
