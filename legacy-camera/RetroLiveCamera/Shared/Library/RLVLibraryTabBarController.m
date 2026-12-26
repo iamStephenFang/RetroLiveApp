@@ -137,6 +137,18 @@ static UIImage *RLVSettingsTabImage(void)
     return self;
 }
 
+- (NSUInteger)supportedInterfaceOrientations
+{
+    return UIInterfaceOrientationMaskAllButUpsideDown;
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    // The camera may already be held sideways when it presents the library.
+    [UIViewController attemptRotationToDeviceOrientation];
+}
+
 - (void)viewWillAppear:(BOOL)animated
 {
     [super viewWillAppear:animated];

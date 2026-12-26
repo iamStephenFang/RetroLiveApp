@@ -54,7 +54,6 @@ static void *RLVPlayerItemStatusContext = &RLVPlayerItemStatusContext;
     self = [super initWithFrame:frame];
     if (self) {
         _scrollView = [[UIScrollView alloc] initWithFrame:self.bounds];
-        _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         _scrollView.delegate = self;
         _scrollView.minimumZoomScale = 1.0;
         _scrollView.maximumZoomScale = RLVMaximumPhotoZoomScale;
@@ -81,8 +80,29 @@ static void *RLVPlayerItemStatusContext = &RLVPlayerItemStatusContext;
 - (void)layoutSubviews
 {
     [super layoutSubviews];
-    if (![self isZoomed]) [self layoutImageAtMinimumZoom];
-    else [self centerZoomedImage];
+    if (!CGSizeEqualToSize(self.scrollView.bounds.size, self.bounds.size) && [self isZoomed]) {
+        // Refit at the new size, keeping the same detail under the viewport center.
+        UIScrollView *scroll = self.scrollView;
+        CGFloat scale = scroll.zoomScale;
+        CGPoint center = CGPointMake(CGRectGetMidX(scroll.bounds), CGRectGetMidY(scroll.bounds));
+        CGPoint focus = [self.imageView convertPoint:center fromView:scroll];
+        CGFloat x = focus.x / MAX(1.0, CGRectGetWidth(self.imageView.bounds));
+        CGFloat y = focus.y / MAX(1.0, CGRectGetHeight(self.imageView.bounds));
+        [scroll setZoomScale:scroll.minimumZoomScale animated:NO];
+        scroll.frame = self.bounds;
+        [self layoutImageAtMinimumZoom];
+        [scroll setZoomScale:scale animated:NO];
+        [self centerZoomedImage];
+        CGSize image = self.imageView.frame.size;
+        CGSize viewport = scroll.bounds.size;
+        scroll.contentOffset = CGPointMake(
+            MAX(0.0, MIN(image.width - viewport.width, image.width * x - viewport.width * 0.5)),
+            MAX(0.0, MIN(image.height - viewport.height, image.height * y - viewport.height * 0.5)));
+    } else {
+        self.scrollView.frame = self.bounds;
+        if ([self isZoomed]) [self centerZoomedImage];
+        else [self layoutImageAtMinimumZoom];
+    }
     [self.delegate zoomingImagePageDidLayout:self];
 }
 
@@ -460,10 +480,18 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     CGRect bounds = self.view.bounds;
     bounds.size.height = MAX(0.0, CGRectGetHeight(bounds) -
         (self.isFullScreenPreview ? 0.0 : CGRectGetHeight(self.toolbar.frame)));
-    CGFloat infoHeight = self.metadataView.hidden ? 0.0 : MIN(320.0, floor(CGRectGetHeight(bounds) * 0.60));
-    self.metadataView.frame = CGRectMake(0.0, CGRectGetHeight(bounds) - infoHeight,
-        CGRectGetWidth(bounds), infoHeight);
-    bounds.size.height -= infoHeight;
+    if (self.metadataView.hidden) {
+        self.metadataView.frame = CGRectZero;
+    } else if (CGRectGetWidth(bounds) > CGRectGetHeight(self.view.bounds)) {
+        // Leave enough height for the photo and Live control on 320pt screens.
+        CGFloat infoWidth = MIN(320.0, floor(CGRectGetWidth(bounds) * 0.50));
+        bounds.size.width -= infoWidth;
+        self.metadataView.frame = CGRectMake(CGRectGetMaxX(bounds), 0.0, infoWidth, CGRectGetHeight(bounds));
+    } else {
+        CGFloat infoHeight = MIN(320.0, floor(CGRectGetHeight(bounds) * 0.60));
+        bounds.size.height -= infoHeight;
+        self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
+    }
     self.pagingScrollView.frame = bounds;
     [self updatePagingGeometry];
     [CATransaction begin];

@@ -221,8 +221,17 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
 {
     [super viewDidLayoutSubviews];
     CGFloat width = CGRectGetWidth(self.collectionView.bounds);
-    CGFloat item = floor((width - 8.0) / 3.0);
-    self.flowLayout.itemSize = CGSizeMake(item, item);
+    if (width <= 0.0) return;
+    // Match the portrait tile width even when the navigation bars are hidden.
+    CGFloat shortSide = MIN(CGRectGetWidth(self.tabBarController.view.bounds),
+        CGRectGetHeight(self.tabBarController.view.bounds));
+    NSUInteger columns = shortSide > 0.0 ? MAX(3.0, floor(width * 3.0 / shortSide)) : 3;
+    CGFloat spacing = self.flowLayout.minimumInteritemSpacing;
+    UIEdgeInsets inset = self.flowLayout.sectionInset;
+    CGFloat item = floor((width - inset.left - inset.right - spacing * (columns - 1)) / columns);
+    if (self.flowLayout.itemSize.width != item) {
+        self.flowLayout.itemSize = CGSizeMake(item, item);
+    }
     if (self.isSelectingAssets) [self updateSelectionToolbarAnimated:NO];
 }
 

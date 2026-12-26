@@ -338,6 +338,11 @@ static UIColor *RLVOnboardingInkColor(void)
     self.contentScrollView.contentSize = CGSizeMake(width, featureY);
 }
 
+- (NSUInteger)supportedInterfaceOrientations
+{
+    return UIInterfaceOrientationMaskPortrait;
+}
+
 - (BOOL)shouldAutorotate
 {
     return NO;
