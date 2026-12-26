@@ -117,6 +117,9 @@ static UIBezierPath *RLVPreviewOpenIrisPath(CGRect bounds)
     self.aspectRatioButton = [self chromeButtonWithTitle:@"4:3"];
     self.aspectRatioButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
     [top addSubview:self.aspectRatioButton];
+    self.filterButton = [self chromeButtonWithTitle:RLVCameraFilterLocalizedName(RLVCameraFilterOriginal)];
+    self.filterButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    [top addSubview:self.filterButton];
 
     self.cameraSwitchButton = [self chromeButtonWithTitle:nil];
     self.cameraSwitchButton.accessibilityLabel = NSLocalizedString(@"camera.switch", nil);
@@ -139,11 +142,11 @@ static UIBezierPath *RLVPreviewOpenIrisPath(CGRect bounds)
     CGFloat sideControlSize = compactCameraChrome ? 34.0 : 48.0;
     if (compactCameraChrome) self.thumbnailButton.layer.cornerRadius = 1.0;
     self.cameraLayout = RLVInstallCameraLayout(root, self.previewView, top, bottom, self.flashButton,
-        self.livePhotoButton, self.aspectRatioButton, self.thumbnailButton, self.shutterButton,
-        shutterSize, bottomHeight, sideControlSize, self.cameraSwitchButton);
+        self.livePhotoButton, self.aspectRatioButton, self.filterButton, self.thumbnailButton,
+        self.shutterButton, shutterSize, bottomHeight, sideControlSize, self.cameraSwitchButton);
 
     self.rotatingControls = [NSArray arrayWithObjects:self.flashButton, self.livePhotoButton, self.aspectRatioButton,
-        self.cameraSwitchButton, self.thumbnailButton, nil];
+        self.filterButton, self.cameraSwitchButton, self.thumbnailButton, nil];
     self.view = root;
 }
 

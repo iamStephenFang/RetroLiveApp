@@ -1,0 +1,179 @@
+#import "RLVCameraFilter.h"
+#import <Foundation/Foundation.h>
+#import <math.h>
+
+static void RLVFail(NSString *message)
+{
+    NSLog(@"FAIL %@", message);
+    exit(1);
+}
+
+static void RLVAssertClose(double actual, double expected, double tolerance, NSString *name)
+{
+    if (!isfinite(actual) || fabs(actual - expected) > tolerance) {
+        RLVFail([NSString stringWithFormat:@"%@: expected %.2f, got %.2f", name, expected, actual]);
+    }
+}
+
+static void RLVReferenceRGBFromYCbCr(const double input[3], BOOL fullRange, double output[3])
+{
+    double y = input[0];
+    double cb = input[1] - 128.0;
+    double cr = input[2] - 128.0;
+    if (fullRange) {
+        output[0] = y + 1.402 * cr;
+        output[1] = y - 0.344136 * cb - 0.714136 * cr;
+        output[2] = y + 1.772 * cb;
+    } else {
+        double luma = (y - 16.0) * 255.0 / 219.0;
+        double chroma = 255.0 / 224.0;
+        output[0] = luma + 1.402 * chroma * cr;
+        output[1] = luma - (0.344136 * cb + 0.714136 * cr) * chroma;
+        output[2] = luma + 1.772 * chroma * cb;
+    }
+}
+
+static double RLVClampByte(double value)
+{
+    if (value < 0.0) return 0.0;
+    if (value > 255.0) return 255.0;
+    return floor(value + 0.5);
+}
+
+static int RLVApplyFixedMatrix(const int16_t *matrix, const int32_t *postBias,
+                               int inputs, int outputs, int32_t divisor,
+                               const double *input, double *output)
+{
+    for (int row = 0; row < outputs; row++) {
+        long sum = postBias[row];
+        for (int column = 0; column < inputs; column++) {
+            // vImage matrix layout is [source * outputs + destination].
+            sum += (long)matrix[column * outputs + row] * (long)lround(input[column]);
+        }
+        double value = (double)sum / (double)divisor;
+        output[row] = RLVClampByte(value);
+    }
+    return 0;
+}
+
+int main(void)
+{
+    @autoreleasepool {
+        NSCAssert(RLVCameraFilterIsValid(RLVCameraFilterOriginal), @"original valid");
+        NSCAssert(RLVCameraFilterIsValid(RLVCameraFilterVivid), @"vivid valid");
+        NSCAssert(!RLVCameraFilterIsValid((RLVCameraFilter)-1), @"negative invalid");
+        NSCAssert(!RLVCameraFilterIsValid((RLVCameraFilter)99), @"too large invalid");
+
+        RLVCameraFilter filter = RLVCameraFilterOriginal;
+        for (int step = 0; step < 6; step++) {
+            NSString *identifier = RLVCameraFilterIdentifier(filter);
+            if (RLVCameraFilterFromIdentifier(identifier) != filter) {
+                RLVFail([NSString stringWithFormat:@"identifier round trip %@", identifier]);
+            }
+            NSString *localizedName = RLVCameraFilterLocalizedName(filter);
+            if (!localizedName.length) RLVFail(@"missing localized filter name");
+            filter = RLVCameraFilterNext(filter);
+        }
+        if (filter != RLVCameraFilterOriginal) RLVFail(@"cycle must wrap to original");
+        if (RLVCameraFilterFromIdentifier(nil) != RLVCameraFilterOriginal) RLVFail(@"nil identifier falls back");
+        if (RLVCameraFilterFromIdentifier(@"unknown") != RLVCameraFilterOriginal) RLVFail(@"unknown identifier falls back");
+        if (RLVCameraFilterFromIdentifier(@"") != RLVCameraFilterOriginal) RLVFail(@"empty identifier falls back");
+        if (RLVCameraFilterNext((RLVCameraFilter)99) != RLVCameraFilterOriginal) RLVFail(@"invalid cycle falls back");
+        if (![RLVCameraFilterIdentifier((RLVCameraFilter)99) isEqualToString:@"original"]) RLVFail(@"invalid identifier falls back");
+
+        RLVFilterColorTransform identity = RLVFilterColorTransformForFilter(RLVCameraFilterOriginal);
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                RLVAssertClose(identity.matrix[row][column], row == column ? 1.0 : 0.0, 1e-9, @"identity matrix");
+            }
+            RLVAssertClose(identity.bias[row], 0.0, 1e-9, @"identity bias");
+        }
+
+        double midGray[3] = { 128.0, 128.0, 128.0 };
+        uint8_t mono[3], sepia[3], warm[3], cool[3];
+        RLVFilterApplyRGB(RLVCameraFilterMono, midGray, mono);
+        RLVFilterApplyRGB(RLVCameraFilterSepia, midGray, sepia);
+        RLVFilterApplyRGB(RLVCameraFilterWarm, midGray, warm);
+        RLVFilterApplyRGB(RLVCameraFilterCool, midGray, cool);
+        if (!(mono[0] == mono[1] && mono[1] == mono[2])) RLVFail(@"mono must desaturate");
+        if (!(sepia[0] > sepia[1] && sepia[1] > sepia[2])) RLVFail(@"sepia must warm gray");
+        if (!(warm[0] > warm[1] && warm[1] > warm[2])) RLVFail(@"warm must warm gray");
+        if (!(cool[2] > cool[1] && cool[1] > cool[0])) RLVFail(@"cool must cool gray");
+
+        double saturated[3] = { 210.0, 90.0, 70.0 };
+        uint8_t originalSaturated[3], vividSaturated[3];
+        RLVFilterApplyRGB(RLVCameraFilterOriginal, saturated, originalSaturated);
+        RLVFilterApplyRGB(RLVCameraFilterVivid, saturated, vividSaturated);
+        int beforeSpread = abs((int)originalSaturated[0] - (int)originalSaturated[2]);
+        int afterSpread = abs((int)vividSaturated[0] - (int)vividSaturated[2]);
+        if (!(afterSpread > beforeSpread)) RLVFail(@"vivid must increase saturation");
+
+        double extremes[4][3] = { {0,0,0}, {255,255,255}, {300,-20,128}, {1,254,64} };
+        for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
+             sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
+            for (int index = 0; index < 4; index++) {
+                uint8_t out[3];
+                RLVFilterApplyRGB(sampleFilter, extremes[index], out);
+                for (int channel = 0; channel < 3; channel++) {
+                    if (out[channel] > 255) RLVFail(@"channel overflow");
+                }
+            }
+        }
+
+        double yccSamples[6][3] = {
+            {16, 128, 128}, {235, 128, 128}, {128, 128, 128},
+            {81, 90, 240}, {145, 54, 34}, {41, 240, 110}
+        };
+        int checks = 0;
+        for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
+             sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
+            for (int rangeIndex = 0; rangeIndex < 2; rangeIndex++) {
+                BOOL fullRange = rangeIndex == 1;
+                int16_t matrix[9];
+                int32_t postBias[3];
+                if (!RLVFilterBuildYCbCrMatrix(sampleFilter, fullRange, matrix, postBias, 1024)) {
+                    RLVFail(@"YCbCr matrix build failed");
+                }
+                for (int sampleIndex = 0; sampleIndex < 6; sampleIndex++) {
+                    double rgb[3];
+                    RLVReferenceRGBFromYCbCr(yccSamples[sampleIndex], fullRange, rgb);
+                    if (fullRange == NO) {
+                        /* Clamp the conversion result before applying the look. */
+                        for (int channel = 0; channel < 3; channel++) {
+                            rgb[channel] = RLVClampByte(rgb[channel]);
+                        }
+                    }
+                    double expectedRGB[3] = { fmin(255.0, fmax(0.0, rgb[0])),
+                        fmin(255.0, fmax(0.0, rgb[1])), fmin(255.0, fmax(0.0, rgb[2])) };
+                    uint8_t expected[3];
+                    RLVFilterApplyRGB(sampleFilter, expectedRGB, expected);
+                    double fixedOutput[3];
+                    RLVApplyFixedMatrix(matrix, postBias, 3, 3, 1024, yccSamples[sampleIndex], fixedOutput);
+                    for (int channel = 0; channel < 3; channel++) {
+                        RLVAssertClose(fixedOutput[channel], expected[channel], 2.0,
+                            [NSString stringWithFormat:@"YCbCr fixed matrix filter %@ range %d sample %d channel %d",
+                             RLVCameraFilterIdentifier(sampleFilter), rangeIndex, sampleIndex, channel]);
+                        checks++;
+                    }
+                }
+            }
+
+            int16_t rgbaMatrix[16];
+            int32_t rgbaBias[4];
+            if (!RLVFilterBuildRGBAMatrix(sampleFilter, rgbaMatrix, rgbaBias, 1024)) {
+                RLVFail(@"RGBA matrix build failed");
+            }
+            double rgbaInput[4] = { 180, 90, 210, 255 };
+            uint8_t rgReference[3];
+            RLVFilterApplyRGB(sampleFilter, rgbaInput, rgReference);
+            double rgbaFixed[4];
+            RLVApplyFixedMatrix(rgbaMatrix, rgbaBias, 4, 4, 1024, rgbaInput, rgbaFixed);
+            for (int channel = 0; channel < 3; channel++) {
+                RLVAssertClose(rgbaFixed[channel], rgReference[channel], 2.0, @"RGBA matrix parity");
+            }
+            RLVAssertClose(rgbaFixed[3], 255.0, 0.01, @"RGBA alpha preserved");
+        }
+        NSLog(@"Camera filters: %d matrix checks and catalogue checks passed", checks);
+    }
+    return 0;
+}

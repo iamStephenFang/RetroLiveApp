@@ -128,3 +128,11 @@
 "settings.about.privacy" = "隐私政策";
 "settings.about.website" = "官方网站";
 "settings.about.version" = "RetroLive %@（%@）";
+"camera.filter.title" = "滤镜";
+"camera.filter.value" = "滤镜，%@";
+"camera.filter.original" = "原图";
+"camera.filter.mono" = "黑白";
+"camera.filter.sepia" = "棕褐";
+"camera.filter.warm" = "暖阳";
+"camera.filter.cool" = "清冷";
+"camera.filter.vivid" = "鲜明";

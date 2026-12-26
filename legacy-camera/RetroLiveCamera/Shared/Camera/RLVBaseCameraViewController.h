@@ -32,6 +32,7 @@
 @property (nonatomic, strong) UIButton *livePhotoButton;
 @property (nonatomic, strong) UIButton *cameraSwitchButton;
 @property (nonatomic, strong) UIButton *aspectRatioButton;
+@property (nonatomic, strong) UIButton *filterButton;
 /// Chrome controls that follow controlTransform; the preview and thumbnail use separate orientation rules.
 @property (nonatomic, strong) NSArray *rotatingControls;
 /// Layout constraints whose corner-control order follows the current landscape direction.

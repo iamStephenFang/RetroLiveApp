@@ -12,6 +12,9 @@
 		A00000000000000000000005 /* RLVCaptureEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000005 /* RLVCaptureEvent.m */; };
 		A00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */; };
 		A00000000000000000000007 /* RLVCaptureController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000007 /* RLVCaptureController.m */; };
+		A000000000000000000022 /* RLVCameraFilter.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000022 /* RLVCameraFilter.m */; };
+		A000000000000000000023 /* RLVFilterPipeline.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000023 /* RLVFilterPipeline.m */; };
+		A000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000024 /* RLVFilteredPreviewRenderer.m */; };
 		A0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001A /* RLVFrameMovieRecorder.m */; };
 		A00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* RLVDeviceCapabilities.m */; };
 		A00000000000000000000009 /* RLVAsset.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000009 /* RLVAsset.m */; };
@@ -60,6 +63,9 @@
 		B00000000000000000000005 /* RLVCaptureEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000005 /* RLVCaptureEvent.m */; };
 		B00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */; };
 		B00000000000000000000007 /* RLVCaptureController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000007 /* RLVCaptureController.m */; };
+		B000000000000000000022 /* RLVCameraFilter.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000022 /* RLVCameraFilter.m */; };
+		B000000000000000000023 /* RLVFilterPipeline.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000023 /* RLVFilterPipeline.m */; };
+		B000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = F000000000000000000024 /* RLVFilteredPreviewRenderer.m */; };
 		B0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000001A /* RLVFrameMovieRecorder.m */; };
 		B00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* RLVDeviceCapabilities.m */; };
 		B00000000000000000000009 /* RLVAsset.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000009 /* RLVAsset.m */; };
@@ -124,6 +130,9 @@
 		F00000000000000000000005 /* RLVCaptureEvent.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCaptureEvent.m; sourceTree = "<group>"; };
 		F00000000000000000000006 /* RLVCameraOrientationCoordinator.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCameraOrientationCoordinator.m; sourceTree = "<group>"; };
 		F00000000000000000000007 /* RLVCaptureController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCaptureController.m; sourceTree = "<group>"; };
+		F000000000000000000022 /* RLVCameraFilter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVCameraFilter.m; sourceTree = "<group>"; };
+		F000000000000000000023 /* RLVFilterPipeline.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilterPipeline.m; sourceTree = "<group>"; };
+		F000000000000000000024 /* RLVFilteredPreviewRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFilteredPreviewRenderer.m; sourceTree = "<group>"; };
 		F0000000000000000000001A /* RLVFrameMovieRecorder.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVFrameMovieRecorder.m; sourceTree = "<group>"; };
 		F00000000000000000000008 /* RLVDeviceCapabilities.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVDeviceCapabilities.m; sourceTree = "<group>"; };
 		F00000000000000000000009 /* RLVAsset.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVAsset.m; sourceTree = "<group>"; };
@@ -171,6 +180,9 @@
 		F20000000000000000000004 /* RLVCaptureEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureEvent.h; sourceTree = "<group>"; };
 		F20000000000000000000005 /* RLVCameraOrientationCoordinator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCameraOrientationCoordinator.h; sourceTree = "<group>"; };
 		F20000000000000000000006 /* RLVCaptureController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCaptureController.h; sourceTree = "<group>"; };
+		F200000000000000000022 /* RLVCameraFilter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVCameraFilter.h; sourceTree = "<group>"; };
+		F200000000000000000023 /* RLVFilterPipeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilterPipeline.h; sourceTree = "<group>"; };
+		F200000000000000000024 /* RLVFilteredPreviewRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFilteredPreviewRenderer.h; sourceTree = "<group>"; };
 		F20000000000000000000019 /* RLVFrameMovieRecorder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVFrameMovieRecorder.h; sourceTree = "<group>"; };
 		F20000000000000000000007 /* RLVDeviceCapabilities.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVDeviceCapabilities.h; sourceTree = "<group>"; };
 		F20000000000000000000008 /* RLVAsset.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVAsset.h; sourceTree = "<group>"; };
@@ -376,6 +388,12 @@
 			children = (
 				F20000000000000000000006 /* RLVCaptureController.h */,
 				F00000000000000000000007 /* RLVCaptureController.m */,
+				F200000000000000000022 /* RLVCameraFilter.h */,
+				F000000000000000000022 /* RLVCameraFilter.m */,
+				F200000000000000000023 /* RLVFilterPipeline.h */,
+				F000000000000000000023 /* RLVFilterPipeline.m */,
+				F200000000000000000024 /* RLVFilteredPreviewRenderer.h */,
+				F000000000000000000024 /* RLVFilteredPreviewRenderer.m */,
 				F20000000000000000000019 /* RLVFrameMovieRecorder.h */,
 				F0000000000000000000001A /* RLVFrameMovieRecorder.m */,
 				F20000000000000000000004 /* RLVCaptureEvent.h */,
@@ -693,6 +711,9 @@
 				A00000000000000000000005 /* RLVCaptureEvent.m in Sources */,
 				A00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */,
 				A00000000000000000000007 /* RLVCaptureController.m in Sources */,
+				A000000000000000000022 /* RLVCameraFilter.m in Sources */,
+				A000000000000000000023 /* RLVFilterPipeline.m in Sources */,
+				A000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */,
 				A0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */,
 				A00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */,
 				A00000000000000000000009 /* RLVAsset.m in Sources */,
@@ -731,6 +752,9 @@
 				B00000000000000000000005 /* RLVCaptureEvent.m in Sources */,
 				B00000000000000000000006 /* RLVCameraOrientationCoordinator.m in Sources */,
 				B00000000000000000000007 /* RLVCaptureController.m in Sources */,
+				B000000000000000000022 /* RLVCameraFilter.m in Sources */,
+				B000000000000000000023 /* RLVFilterPipeline.m in Sources */,
+				B000000000000000000024 /* RLVFilteredPreviewRenderer.m in Sources */,
 				B0000000000000000000001A /* RLVFrameMovieRecorder.m in Sources */,
 				B00000000000000000000008 /* RLVDeviceCapabilities.m in Sources */,
 				B00000000000000000000009 /* RLVAsset.m in Sources */,

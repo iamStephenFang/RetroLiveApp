@@ -29,5 +29,5 @@ FOUNDATION_EXPORT UIButton *RLVCreateMetalButton(void);
 /// Installs the complete camera chrome layout using measured control sizes.
 FOUNDATION_EXPORT RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
     UIView *topChromeView, UIView *bottomChromeView, UIView *flashButton, UIView *livePhotoButton,
-    UIView *aspectRatioButton, UIView *thumbnailButton, UIView *shutterButton, CGSize shutterSize,
-    CGFloat bottomHeight, CGFloat sideControlSize, UIView *cameraSwitchButton);
+    UIView *aspectRatioButton, UIView *filterButton, UIView *thumbnailButton, UIView *shutterButton,
+    CGSize shutterSize, CGFloat bottomHeight, CGFloat sideControlSize, UIView *cameraSwitchButton);

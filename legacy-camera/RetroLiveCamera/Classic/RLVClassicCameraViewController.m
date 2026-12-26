@@ -27,6 +27,9 @@
     [self.topChromeView addSubview:self.livePhotoButton];
     self.aspectRatioButton = [self flatButtonWithTitle:@"4:3" font:[UIFont boldSystemFontOfSize:12.0]];
     [self.topChromeView addSubview:self.aspectRatioButton];
+    self.filterButton = [self flatButtonWithTitle:RLVCameraFilterLocalizedName(RLVCameraFilterOriginal)
+                                             font:[UIFont boldSystemFontOfSize:12.0]];
+    [self.topChromeView addSubview:self.filterButton];
     self.cameraSwitchButton = [self flatButtonWithTitle:nil font:[UIFont systemFontOfSize:25.0]];
     self.cameraSwitchButton.accessibilityLabel = NSLocalizedString(@"camera.switch", nil);
     [self.bottomChromeView addSubview:self.cameraSwitchButton];
@@ -40,11 +43,11 @@
 
     self.cameraLayout = RLVInstallCameraLayout(root, self.previewView, self.topChromeView,
         self.bottomChromeView, self.flashButton, self.livePhotoButton, self.aspectRatioButton,
-        self.thumbnailButton, self.shutterButton, CGSizeMake(76.0, 76.0), 96.0, 48.0,
+        self.filterButton, self.thumbnailButton, self.shutterButton, CGSizeMake(76.0, 76.0), 96.0, 48.0,
         self.cameraSwitchButton);
 
     self.rotatingControls = [NSArray arrayWithObjects:self.flashButton, self.livePhotoButton, self.aspectRatioButton,
-        self.cameraSwitchButton, self.thumbnailButton, nil];
+        self.filterButton, self.cameraSwitchButton, self.thumbnailButton, nil];
     self.view = root;
 }
 

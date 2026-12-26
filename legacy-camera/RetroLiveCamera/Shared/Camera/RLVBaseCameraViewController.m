@@ -33,6 +33,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) RLVCameraOrientationCoordinator *orientationCoordinator;
 @property (nonatomic, strong, readwrite) RLVDeviceCapabilities *capabilities;
 @property (nonatomic, strong) UIView *previewClipView;
+@property (nonatomic, strong) UIView *filterPreviewView;
+@property (nonatomic, strong) CALayer *filterPreviewLayer;
+@property (nonatomic, assign) BOOL displayingFilteredPreview;
 @property (nonatomic, strong) UIView *shutterOverlay;
 @property (nonatomic, strong) RLVLiveCaptureIndicatorView *liveCaptureIndicator;
 @property (nonatomic, strong) RLVFocusReticleView *focusReticleView;
@@ -40,6 +43,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @property (nonatomic, strong) RLVPreviewInteractionController *previewInteraction;
 @property (nonatomic, assign, getter=isViewVisible) BOOL viewVisible;
 @property (nonatomic, copy) NSString *activeAspectRatio;
+@property (nonatomic, assign) RLVCameraFilter activeFilter;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
 @property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
 #if RLV_PERFORMANCE_DIAGNOSTICS
@@ -51,6 +55,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 - (void)attachPreviewLayerIfNeeded;
 - (void)updatePreviewFrame;
 - (void)updatePreviewLayerZoom;
+- (void)updateFilteredPreviewLayout;
+- (void)resetFilteredPreviewPresentation;
+- (void)updateFilterButton;
 - (void)updateLiveCaptureIndicatorLayout;
 - (void)updateZoomIndicatorLayout;
 - (void)configureCameraActions;
@@ -77,6 +84,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     NSString *savedAspectRatio = [[NSUserDefaults standardUserDefaults] stringForKey:RLVAspectRatioDefaultsKey];
     if (![@[@"4:3", @"1:1", @"16:9"] containsObject:savedAspectRatio]) savedAspectRatio = @"4:3";
     self.activeAspectRatio = savedAspectRatio;
+    NSString *savedFilter = [[NSUserDefaults standardUserDefaults] stringForKey:RLVCameraFilterDefaultsKey];
+    self.activeFilter = RLVCameraFilterFromIdentifier(savedFilter);
+    self.captureController.filter = self.activeFilter;
     [self configureCameraActions];
     [self configureThumbnailBusyIndicator];
     [self updateCameraControls];
@@ -86,6 +96,19 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.previewClipView.clipsToBounds = YES;
     self.previewClipView.userInteractionEnabled = NO;
     [self.previewView insertSubview:self.previewClipView atIndex:0];
+
+    self.filterPreviewView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.filterPreviewView.backgroundColor = [UIColor clearColor];
+    self.filterPreviewView.clipsToBounds = YES;
+    self.filterPreviewView.userInteractionEnabled = NO;
+    self.filterPreviewView.hidden = YES;
+    self.filterPreviewLayer = [CALayer layer];
+    self.filterPreviewLayer.anchorPoint = CGPointMake(0.5, 0.5);
+    self.filterPreviewLayer.contentsGravity = kCAGravityResize;
+    self.filterPreviewLayer.magnificationFilter = kCAFilterLinear;
+    self.filterPreviewLayer.contentsScale = [[UIScreen mainScreen] scale];
+    [self.filterPreviewView.layer addSublayer:self.filterPreviewLayer];
+    [self.previewView insertSubview:self.filterPreviewView aboveSubview:self.previewClipView];
 
     self.shutterOverlay = [[UIView alloc] initWithFrame:self.previewView.bounds];
     self.shutterOverlay.backgroundColor = [UIColor blackColor];
@@ -97,6 +120,15 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 
     __weak RLVBaseCameraViewController *controller = self;
     [self.captureController prepareWithCompletion:^(NSError *error) {
+        if (!controller) return;
+        if (!error && !controller.captureController.supportsFilters &&
+            controller.activeFilter != RLVCameraFilterOriginal) {
+            controller.activeFilter = RLVCameraFilterOriginal;
+            [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(RLVCameraFilterOriginal)
+                                                      forKey:RLVCameraFilterDefaultsKey];
+            [[NSUserDefaults standardUserDefaults] synchronize];
+        }
+        [controller updateFilterButton];
         if (!error && controller.isViewVisible &&
             [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive) {
             [controller attachPreviewLayerIfNeeded];
@@ -142,6 +174,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
     [self.previewInteraction cancelPendingFeedback];
+    [self resetFilteredPreviewPresentation];
     [self.captureController stopRunning];
 }
 
@@ -189,8 +222,10 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         CGRectGetMidX(bounds) - width * 0.5, CGRectGetMidY(bounds) - height * 0.5, width, height));
     self.captureController.previewVisibleFrame = previewFrame;
     self.previewClipView.frame = previewFrame;
+    self.filterPreviewView.frame = previewFrame;
     self.focusReticleView.frame = previewFrame;
     [self updatePreviewLayerZoom];
+    [self updateFilteredPreviewLayout];
 }
 
 - (void)updatePreviewLayerZoom
@@ -204,6 +239,43 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     }
     previewLayer.bounds = CGRectMake(0.0, 0.0, visibleSize.width * factor, visibleSize.height * factor);
     previewLayer.position = CGPointMake(visibleSize.width * 0.5, visibleSize.height * 0.5);
+    [self updateFilteredPreviewLayout];
+}
+
+- (void)updateFilteredPreviewLayout
+{
+    if (!self.filterPreviewLayer) return;
+    id contents = self.filterPreviewLayer.contents;
+    if (!contents) return;
+    CGImageRef image = (__bridge CGImageRef)contents;
+    CGFloat imageWidth = (CGFloat)CGImageGetWidth(image);
+    CGFloat imageHeight = (CGFloat)CGImageGetHeight(image);
+    CGSize visibleSize = self.filterPreviewView.bounds.size;
+    if (imageWidth <= 0.0 || imageHeight <= 0.0 || visibleSize.width <= 0.0 || visibleSize.height <= 0.0) return;
+
+    // Match the native preview layer: the preview connection stays portrait,
+    // front camera frames are mirrored, and ResizeAspectFill covers the preview
+    // frame. iOS 6 software zoom scales the same surface around its center.
+    CGFloat zoom = 1.0;
+    if (self.captureController.usesSoftwareZoom) {
+        zoom = MAX(1.0, self.captureController.zoomFactor);
+    }
+    CGAffineTransform transform = CGAffineTransformMakeRotation((CGFloat)M_PI_2);
+    if (self.captureController.cameraPosition == AVCaptureDevicePositionFront) {
+        transform = CGAffineTransformConcat(transform, CGAffineTransformMakeScale(-1.0, 1.0));
+    }
+    CGFloat scale = MAX(visibleSize.width * zoom / imageHeight, visibleSize.height * zoom / imageWidth);
+    self.filterPreviewLayer.transform = CATransform3DMakeAffineTransform(transform);
+    self.filterPreviewLayer.bounds = CGRectMake(0.0, 0.0, imageWidth * scale, imageHeight * scale);
+    self.filterPreviewLayer.position = CGPointMake(visibleSize.width * 0.5, visibleSize.height * 0.5);
+}
+
+- (void)resetFilteredPreviewPresentation
+{
+    self.displayingFilteredPreview = NO;
+    self.filterPreviewView.hidden = YES;
+    self.filterPreviewLayer.contents = nil;
+    self.captureController.previewLayer.hidden = NO;
 }
 
 - (void)attachPreviewLayerIfNeeded
@@ -244,6 +316,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self.cameraSwitchButton addTarget:self action:@selector(cameraSwitchPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.flashButton addTarget:self action:@selector(flashPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.aspectRatioButton addTarget:self action:@selector(aspectRatioPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.cameraSwitchButton setTitle:nil forState:UIControlStateNormal];
     [self.cameraSwitchButton setImage:[UIImage imageNamed:@"InterfaceIcons/RLVSwitchCamera"]
                              forState:UIControlStateNormal];
@@ -253,6 +326,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     [self updateFlashButton];
     [self updateLivePhotoButton];
     [self updateAspectRatioButton];
+    [self updateFilterButton];
     self.previewView.isAccessibilityElement = YES;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton;
     self.previewView.accessibilityLabel = NSLocalizedString(@"camera.preview", nil);
@@ -322,6 +396,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
     self.aspectRatioButton.enabled = available;
+    self.filterButton.enabled = available && self.captureController.supportsFilters;
     self.previewInteraction.enabled = available;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton |
         (available ? 0 : UIAccessibilityTraitNotEnabled);
@@ -435,6 +510,42 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         NSLocalizedString(@"camera.aspect.value", nil), self.activeAspectRatio];
 }
 
+- (void)filterPressed:(id)sender
+{
+    (void)sender;
+    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters) return;
+    RLVCameraFilter next = RLVCameraFilterNext(self.activeFilter);
+    self.activeFilter = next;
+    [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(next)
+                                              forKey:RLVCameraFilterDefaultsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self.captureController setFilter:next];
+    [self.previewInteraction cancelFocusFeedback];
+    [self updateFilterButton];
+    if (next == RLVCameraFilterOriginal) {
+        [self resetFilteredPreviewPresentation];
+    }
+}
+
+- (void)updateFilterButton
+{
+    BOOL supported = self.captureController.supportsFilters;
+    self.filterButton.hidden = !supported;
+    RLVCameraFilter filter = self.activeFilter;
+    [self.filterButton setTitle:RLVCameraFilterLocalizedName(filter) forState:UIControlStateNormal];
+    self.filterButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+    self.filterButton.titleLabel.minimumScaleFactor = 0.65;
+    BOOL active = supported && filter != RLVCameraFilterOriginal;
+    UIColor *normalColor = active ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
+                                  : [UIColor colorWithWhite:0.9 alpha:1.0];
+    [self.filterButton setTitleColor:normalColor forState:UIControlStateNormal];
+    [self.filterButton setTitleColor:(active ? [normalColor colorWithAlphaComponent:0.62]
+                                             : [UIColor colorWithWhite:0.58 alpha:1.0])
+                            forState:UIControlStateHighlighted];
+    self.filterButton.accessibilityLabel = [NSString stringWithFormat:
+        NSLocalizedString(@"camera.filter.value", nil), RLVCameraFilterLocalizedName(filter)];
+}
+
 - (void)thumbnailPressed:(id)sender
 {
     (void)sender;
@@ -530,7 +641,22 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
     (void)controller;
     self.flashButton.hidden = position != AVCaptureDevicePositionBack || !self.capabilities.supportsFlash;
     [self updateFlashButton];
+    [self updateFilteredPreviewLayout];
     [self updateCameraControls];
+}
+
+- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(CGImageRef)image
+{
+    if (self.activeFilter == RLVCameraFilterOriginal || !image) return;
+    AVCaptureVideoPreviewLayer *previewLayer = controller.previewLayer;
+    if (!previewLayer || previewLayer.superlayer != self.previewClipView.layer) return;
+    self.filterPreviewLayer.contents = (__bridge id)image;
+    [self updateFilteredPreviewLayout];
+    if (!self.displayingFilteredPreview) {
+        self.filterPreviewView.hidden = NO;
+        previewLayer.hidden = YES;
+        self.displayingFilteredPreview = YES;
+    }
 }
 
 - (void)captureController:(RLVCaptureController *)controller didChangeMotionCaptureEnabled:(BOOL)enabled
@@ -568,6 +694,9 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
         [self attachPreviewLayerIfNeeded];
     }
     self.shutterButton.capturing = state == RLVCaptureStateCapturing;
+    if (state != RLVCaptureStateRunning && state != RLVCaptureStateCapturing) {
+        [self resetFilteredPreviewPresentation];
+    }
     [self updateCameraControls];
     if (state != RLVCaptureStateRunning) [self.previewInteraction cancelFocusFeedback];
     if (state == RLVCaptureStateCapturing) {
@@ -727,6 +856,8 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 @synthesize livePhotoButton = _livePhotoButton;
 @synthesize cameraSwitchButton = _cameraSwitchButton;
 @synthesize aspectRatioButton = _aspectRatioButton;
+@synthesize filterButton = _filterButton;
+@synthesize activeFilter = _activeFilter;
 @synthesize rotatingControls = _rotatingControls;
 @synthesize capabilities = _capabilities;
 @synthesize captureController = _captureController;

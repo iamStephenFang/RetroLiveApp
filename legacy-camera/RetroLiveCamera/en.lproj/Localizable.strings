@@ -128,3 +128,11 @@
 "settings.about.privacy" = "Privacy Policy";
 "settings.about.website" = "Official Website";
 "settings.about.version" = "RetroLive %@ (%@)";
+"camera.filter.title" = "Filter";
+"camera.filter.value" = "Filter, %@";
+"camera.filter.original" = "Original";
+"camera.filter.mono" = "Mono";
+"camera.filter.sepia" = "Sepia";
+"camera.filter.warm" = "Warm";
+"camera.filter.cool" = "Cool";
+"camera.filter.vivid" = "Vivid";
