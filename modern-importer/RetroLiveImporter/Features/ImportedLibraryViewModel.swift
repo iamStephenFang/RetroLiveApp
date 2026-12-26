@@ -10,6 +10,7 @@ struct ImportedLibraryItem: Identifiable, Equatable, Hashable {
     let importedAt: Date
     let creationDate: Date?
     let caption: String?
+    let aspectRatio: ManifestV1.AspectRatio?
 
     var id: String { localIdentifier }
 }
@@ -96,15 +97,18 @@ final class ImportedLibraryViewModel: ObservableObject {
 
     private let history: ImportHistoryStore
     private let imageManager: PHCachingImageManager
+    private let downloadStore: DownloadStore
     private var loadingThumbnailIds: Set<String> = []
     private var assetsByIdentifier: [String: PHAsset] = [:]
 
     init(
         history: ImportHistoryStore = ImportHistoryStore(),
-        imageManager: PHCachingImageManager = PHCachingImageManager()
+        imageManager: PHCachingImageManager = PHCachingImageManager(),
+        downloadStore: DownloadStore = DownloadStore()
     ) {
         self.history = history
         self.imageManager = imageManager
+        self.downloadStore = downloadStore
         access = Self.mapAuthorization(PHPhotoLibrary.authorizationStatus(for: .readWrite))
     }
 
@@ -148,7 +152,8 @@ final class ImportedLibraryViewModel: ObservableObject {
                     kind: record.kind,
                     importedAt: record.importedAt,
                     creationDate: asset.creationDate,
-                    caption: record.caption
+                    caption: record.caption,
+                    aspectRatio: record.aspectRatio
                 )
             }
             let visibleIds = Set(items.map(\.id))
@@ -189,7 +194,7 @@ final class ImportedLibraryViewModel: ObservableObject {
         options.resizeMode = .none
         options.isNetworkAccessAllowed = true
         let manager = imageManager
-        return try await withCheckedThrowingContinuation { continuation in
+        let image: UIImage = try await withCheckedThrowingContinuation { continuation in
             let gate = PhotoRequestGate()
             manager.requestImage(
                 for: asset,
@@ -206,6 +211,18 @@ final class ImportedLibraryViewModel: ObservableObject {
                 }
             }
         }
+        guard let aspectRatio = await aspectRatio(for: item) else { return image }
+        return await Task.detached(priority: .userInitiated) {
+            ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
+        }.value
+    }
+
+    private func aspectRatio(for item: ImportedLibraryItem) async -> ManifestV1.AspectRatio? {
+        if let aspectRatio = item.aspectRatio { return aspectRatio }
+        guard let cached = try? await downloadStore.cachedAsset(assetId: item.assetId) else {
+            return nil
+        }
+        return cached.manifest.aspectRatio
     }
 
     func livePhoto(for item: ImportedLibraryItem) async throws -> PHLivePhoto? {

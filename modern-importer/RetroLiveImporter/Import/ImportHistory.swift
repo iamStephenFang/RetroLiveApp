@@ -11,13 +11,22 @@ struct ImportRecord: Codable, Equatable, Sendable {
     let kind: ImportedAssetKind
     let importedAt: Date
     let caption: String?
+    let aspectRatio: ManifestV1.AspectRatio?
 
-    init(assetId: String, localIdentifier: String, kind: ImportedAssetKind, importedAt: Date, caption: String? = nil) {
+    init(
+        assetId: String,
+        localIdentifier: String,
+        kind: ImportedAssetKind,
+        importedAt: Date,
+        caption: String? = nil,
+        aspectRatio: ManifestV1.AspectRatio? = nil
+    ) {
         self.assetId = assetId
         self.localIdentifier = localIdentifier
         self.kind = kind
         self.importedAt = importedAt
         self.caption = caption
+        self.aspectRatio = aspectRatio
     }
 }
 
@@ -34,6 +43,7 @@ private struct ImportJournalEntry: Codable {
     let startedAt: Date
     var importedAt: Date?
     var caption: String?
+    var aspectRatio: ManifestV1.AspectRatio?
 }
 
 actor ImportHistoryStore {
@@ -62,7 +72,8 @@ actor ImportHistoryStore {
             localIdentifier: localIdentifier,
             kind: entry.kind,
             importedAt: importedAt,
-            caption: entry.caption
+            caption: entry.caption,
+            aspectRatio: entry.aspectRatio
         )
     }
 
@@ -78,7 +89,8 @@ actor ImportHistoryStore {
                 localIdentifier: localIdentifier,
                 kind: entry.kind,
                 importedAt: importedAt,
-                caption: entry.caption
+                caption: entry.caption,
+                aspectRatio: entry.aspectRatio
             )
         }.sorted { $0.importedAt > $1.importedAt }
     }
@@ -92,7 +104,8 @@ actor ImportHistoryStore {
             kind: record.kind,
             startedAt: record.importedAt,
             importedAt: record.importedAt,
-            caption: record.caption
+            caption: record.caption,
+            aspectRatio: record.aspectRatio
         )
         try persist(entries)
     }
@@ -106,7 +119,8 @@ actor ImportHistoryStore {
             localIdentifier: nil,
             kind: kind,
             startedAt: date,
-            importedAt: nil
+            importedAt: nil,
+            aspectRatio: nil
         )
         try persist(entries)
         return true
@@ -166,7 +180,8 @@ actor ImportHistoryStore {
                         kind: record.kind,
                         startedAt: record.importedAt,
                         importedAt: record.importedAt,
-                        caption: record.caption
+                        caption: record.caption,
+                        aspectRatio: record.aspectRatio
                     )
                 )
             },
