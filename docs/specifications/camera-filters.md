@@ -9,7 +9,7 @@ type: specification
 | Scope | Value |
 | --- | --- |
 | Targets | `RetroLiveCamera` (iOS 6) and `RetroLiveClassic` (iOS 7/8) |
-| Owner boundary | Shared camera UI, `RLVCameraFilter`, `RLVFilterPipeline`, `RLVFilteredPreviewRenderer`, `RLVCaptureController`, and `RLVFrameMovieRecorder` |
+| Owner boundary | Shared camera and library UI, `RLVCameraFilter`, `RLVFilterPipeline`, `RLVFilteredPreviewRenderer`, `RLVVideoFilterRenderer`, `RLVCaptureController`, `RLVFrameMovieRecorder`, and `RLVAssetStore` |
 
 ## Outcome
 
@@ -20,9 +20,13 @@ rolling motion companion. Original is the default and leaves every existing
 pipeline byte-for-byte on its current path.
 
 A capture always uses the filter that was selected when the shutter was pressed.
-Changing the filter afterwards does not recolor an in-flight or stored asset.
-The Manifest, transfer protocol, asset layout, and Importer do not change: the
-filter is applied to the media pixels before the camera commits an asset.
+Changing the capture filter afterwards does not recolor an already in-flight
+capture. Committed assets can be refiltered from the library detail screen: one
+text control in the detail toolbar cycles the same filter set and bakes the
+selected transform into the stored still and, when present, the Live motion
+video. The Manifest schema, transfer protocol, asset layout, and Importer do not
+change: filters are always applied to media pixels before the media is committed
+or replaced.
 
 ## Compatibility decision
 
@@ -131,13 +135,73 @@ selected filter; reopening the camera restores it before capture preparation.
 7. Filters do not change the selected aspect ratio, zoom factor, orientation
    metadata, flash mode, or Manifest fields.
 
+## Asset detail adjustment contract
+
+1. `RLVAssetDetailViewController` adds one text control to its bottom toolbar,
+   64 × 32 points, showing the current detail filter's localized name. Its
+   accessibility label uses `camera.filter.value` with that name. A tap cycles
+   through the same canonical filter order as capture and is disabled while an
+   adjustment is running or when no asset is selected.
+2. Adjusting is destructive at the media level but atomic at the asset level.
+   The detail controller reads the currently displayed asset's photo and
+   optional motion video, applies the selected filter on a background queue,
+   and asks `RLVAssetStore` to replace the asset with new `photo.jpg`,
+   `thumbnail.jpg`, optional `motion.mov`, and updated Manifest lengths and
+   SHA-256 hashes. The caption, asset ID, creation time, dimensions, motion
+   duration, and still-image time are preserved.
+3. During the detail-view session, the first adjustment captures an in-memory
+   photo snapshot and a temporary copy of the original motion video
+   (`RetroLiveFilterBase-<assetId>.mov`). Further filter changes in the same
+   session are always computed from that base, so cycling filters does not
+   compound transforms and selecting Original restores the pre-adjustment
+   bytes. Paging to another asset or leaving the detail controller clears the
+   base. Reopening an already-adjusted asset later treats the stored media as
+   the new base, so later adjustments are cumulative and Original cannot recover
+   pixels discarded in an earlier session.
+4. Stills are filtered with `RLVFilterJPEGDataPreservingMetadata`. Motion videos
+   are rewritten by `RLVVideoFilterRenderer` with AVAssetReader/AVAssetWriter:
+   each decoded frame is converted to 32BGRA, filtered in place, and re-encoded
+   as H.264 at the source dimensions with the source `preferredTransform`; the
+   source audio track is passed through with its format description. If any
+   stage fails, the destination is removed and the store update is not started.
+5. The asset replacement is a recoverable directory transaction: the new
+   directory is staged under `Temporary/<assetId>`, the previous directory is
+   moved to `Temporary/backup.<assetId>`, the staged directory is moved into
+   place, and the backup is removed only after the swap succeeds. Startup
+   recovery restores `backup.<assetId>` when the final directory is missing and
+   discards it when the final directory exists. The store performs the swap on
+   its serial file queue, clears its cache, and posts
+   `RLVAssetStoreDidChangeNotification` on the main thread.
+6. While an adjustment runs, playback is torn down, the spinner is shown over
+   the preview, toolbar buttons, live badge, Done, paging, and the active page
+   are disabled. On success the controller replaces the in-memory asset,
+   clears preview cache entries, reloads the visible page, and restarts
+   playback according to the saved playback mode. On failure it shows the
+   localized `asset.filter.failed` alert and restores interaction.
+7. Because motion is re-encoded with the shared filter matrix, the detail
+   screen's filtered still and Live video match the same look as the capture
+   screen. Original in the same session restores the original bytes without
+   re-encoding.
+
+## Code boundaries
 ## Code boundaries
 
 - `RLVCameraFilter` owns the enum, identifiers, canonical cycle, localized
   names, and pure RGB/YCbCr matrix construction shared by model tests.
 - `RLVFilterPipeline` owns the vImage frame transform, the JPEG metadata-
-  preserving filter, and the RGBA in-place matrix helper. It has no camera
-  session or UIKit state.
+  preserving filter, the RGBA in-place matrix helper, and the 32BGRA in-place
+  matrix helper. It has no camera session or UIKit state.
+- `RLVCameraFilter` also builds the standalone 3×3 RGB matrix used by the
+  BGRA detail-pipeline path so capture and detail adjustment share coefficients.
+- `RLVVideoFilterRenderer` owns synchronous photo/motion re-encoding for detail
+  adjustments: AVAssetReader decode, BGRA filtering, H.264 encode, transform
+  preservation, and audio pass-through.
+- `RLVAssetStore` owns the atomic `updateAsset:withPhotoData:motionData:completion:`
+  transaction, thumbnail regeneration, hash/length repair, backup recovery, and
+  change notification for adjusted assets.
+- `RLVAssetDetailViewController` owns the detail toolbar filter control,
+  spinner, base snapshot lifetime, background apply, and refreshing the current
+  asset after replacement.
 - `RLVFilteredPreviewRenderer` owns the preview render queue, frame dropping,
   scratch buffers, and CGImage creation. It does not touch views or
   AVFoundation capture outputs.
@@ -145,8 +209,8 @@ selected filter; reopening the camera restores it before capture preparation.
   detection, shutter-time snapshot, rolling-segment restart, and forwarding
   rendered preview images to the delegate on the main thread.
 - `RLVFrameMovieRecorder` owns applying the filter to exported rolling frames.
-- `RLVBaseCameraViewController` owns the filter button state, preference
-  persistence, preview surface swap, and layer transform geometry.
+- `RLVBaseCameraViewController` owns the capture-screen filter button state,
+  preference persistence, preview surface swap, and layer transform geometry.
 
 ## Acceptance
 
@@ -155,11 +219,19 @@ selected filter; reopening the camera restores it before capture preparation.
 - Both camera schemes compile without raising either deployment target or
   introducing APIs newer than iOS 6.
 - `tools/test-camera-filters/run.sh` covers identifier round-trip, cycle wrap,
-  invalid input fallback, identity for Original, and agreement between the
+  invalid input fallback, identity for Original, the standalone 3×3 RGB matrix,
+  BGRA in-place pixel output for every filter, and agreement between the
   fixed-point composed YCbCr matrix and the double-precision RGB reference for
   every filter in video and full range.
-- Existing manifest, asset-store, transfer-router, localization, and
-  `git diff --check` gates still pass.
+- `tools/test-video-filter-renderer/run.sh` synthesizes a transformed source
+  movie, runs `RLVVideoFilterRenderer`, and verifies the output frame count,
+  preferred transform, and filtered pixels.
+- `tools/test-asset-store` covers adjusted asset transactions for motion and
+  photo-only assets, preserving manifest fields and captions while updating
+  hashes, lengths, and thumbnail data, plus abandoned-staging recovery and
+  backup recovery.
+- Existing manifest, transfer-router, localization (139 camera keys × 9
+  languages), and `git diff --check` gates still pass.
 - No Manifest schema, OpenAPI, or Importer resource changes are introduced.
 
 ### Physical-device checks
@@ -185,6 +257,23 @@ selected filter; reopening the camera restores it before capture preparation.
 - Confirm landscape-left and landscape-right control rotation keeps the filter
   control beside the aspect control and readable in English, Simplified
   Chinese, and Traditional Chinese.
+- On Legacy iPhone 4S / iOS 6 and Classic hardware, open a captured photo and a
+  captured Live asset in the library detail screen, cycle every filter, and
+  confirm the preview updates, the toolbar title matches the filter, and the
+  library thumbnail and shared/exported file reflect the applied look.
+- In one detail-view session, cycle Original → Mono → Sepia → Original and
+  confirm Original restores the exact pre-adjustment image and video without
+  accumulating transforms. Then leave and reopen the asset and confirm the
+  documented cumulative behavior is intentional.
+- On a Live asset in detail view, confirm audio remains present and in sync
+  after a video filter rewrite, playback works after the asset directory swap,
+  and a failed rewrite shows `asset.filter.failed` without losing the old asset.
+- Force an app termination (or simulate a leftover `Temporary/backup.<assetId>`)
+  and confirm startup recovery restores the previous asset when the final
+  directory is missing, and removes the backup when the final directory exists.
+- Measure detail filtering memory on iPhone 4S for a maximum-length Live motion
+  asset and confirm no memory termination or idle spinner hang.
 
 Current-SDK and archived-toolchain builds prove source integration only; they do
-not prove preview frame pacing, memory, or visual parity on period hardware.
+not prove preview frame pacing, memory, directory-swap durability, or visual
+parity on period hardware.
