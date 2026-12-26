@@ -27,6 +27,7 @@ This file separates current implementation metrics from pixel-accepted measureme
 | Classic shutter visual frame | n/a | 78 | 78 |
 | Classic thumbnail | n/a | 48 | 48 |
 | Aspect control | 52 × 44 | 52 × 44 | 52 × 44 |
+| Filter control | 48 × 44 | 48 × 44 | 48 × 44 |
 
 All values are points and **provisional**. Visual sizes are distinct from their surrounding control frames/hit regions.
 
