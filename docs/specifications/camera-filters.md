@@ -64,18 +64,22 @@ selected filter; reopening the camera restores it before capture preparation.
 
 ## Interaction contract
 
-1. The camera top chrome places one icon control beside the aspect-ratio
-   control, sized 48 × 44 points like the other chrome buttons and included in
-   `rotatingControls`. It follows the aspect control when landscape right
-   mirrors the corner controls. The icon is a three-circle filter glyph drawn
-   by `RLVFilterUI` rather than a filter name; non-Original selections and an
-   open chooser use the active yellow tint, otherwise white.
+1. The camera top chrome places one 44 × 44 point icon control alongside the
+   flash, Live, and aspect-ratio controls, and includes it in
+   `rotatingControls`. The four top controls share equal edge-to-edge gaps
+   across the portrait width (and in mirrored landscape-right order) through
+   equal-width layout spacers. The icon is a three-circle filter glyph drawn by
+   `RLVFilterUI` rather than a filter name; non-Original selections and an open
+   chooser use the active yellow tint, otherwise white.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
    96-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally
    scrollable cell per filter (filtered square thumbnail plus localized name).
    Tapping a cell selects that filter directly; there is no cycle-through
-   interaction. The selected cell uses a yellow border and label.
+   interaction. The selected cell uses a yellow border and label. Each cell
+   applies the camera chrome `controlTransform` so thumbnails and labels stay
+   upright in portrait and landscape while the strip stays anchored to the
+   physical shutter edge; cell spacing accounts for the quarter-turn bounds.
 3. Opening the chooser requests one unfiltered, downscaled source frame from
    the capture controller and renders six thumbnails on a background queue
    using the shared filter matrix. The upright portrait preview orientation and
@@ -238,12 +242,17 @@ selected filter; reopening the camera restores it before capture preparation.
 - `RLVAssetStore` owns the atomic `updateAsset:withPhotoData:motionData:completion:`
   transaction, thumbnail regeneration, hash/length repair, backup recovery, and
   change notification for adjusted assets.
+- `RLVFilterPipeline` converts biplanar YCbCr frames to filtered BGRX by
+  upsampling Cb/Cr to the full output dimensions so all three planes passed to
+  `vImageMatrixMultiply_Planar8` share one size; shorter chroma planes fail the
+  matrix call and otherwise leave the preview and chooser thumbnails blank.
 - `RLVFilterUI` owns the shared three-circle glyph, upright camera thumbnail
   source conversion, bounded filtered image/thumbnail rendering, and decoded
   source helper. It has no camera session state.
 - `RLVFilterChooserView` owns the horizontal iOS 7-style thumbnail strip,
-  selected-cell styling, scrolling, interaction enablement, and delegate
-  callback shared by the camera and asset detail screens.
+  selected-cell styling, scrolling, control-transform cell rotation,
+  interaction enablement, and delegate callback shared by the camera and asset
+  detail screens.
 - `RLVAssetDetailViewController` owns the detail toolbar filter icon, chooser
   presentation, thumbnail generation, immediate preview image, spinner, base
   snapshot lifetime, background apply, and refreshing the current asset after
@@ -289,12 +298,17 @@ selected filter; reopening the camera restores it before capture preparation.
 - Verify framing, orientation, mirroring, aspect ratio (4:3, 1:1, 16:9), and
   pinch zoom stay aligned between preview, filtered still, and motion at 1.0x
   and the maximum factor.
-- Tap the filter icon and confirm the chooser strip opens with six filtered
-  thumbnails, scrolls horizontally on a 320-point screen, highlights the
-  selected cell in yellow, and shows thumbnails in the same upright/mirrored
-  orientation as the live preview on rear and front cameras.
-- Select filters directly from the chooser without cycling, close the chooser
-  with the filter icon, and confirm it closes when opening the library,
+- In portrait and both landscape orientations, confirm the four top controls
+  (flash, Live, filter, aspect ratio) keep equal gaps between adjacent
+  controls with the filter icon centered between Live and aspect ratio.
+- Tap the filter icon and confirm the chooser strip opens with six visibly
+  distinct filtered thumbnails, scrolls horizontally on a 320-point screen,
+  highlights the selected cell in yellow, shows thumbnails in the same
+  upright/mirrored orientation as the live preview on rear and front cameras,
+  and keeps thumbnail and label text upright when opened in landscape.
+- Select filters directly from the chooser without cycling, confirm the live
+  preview changes to each selected look within a frame or two, close the
+  chooser with the filter icon, and confirm it closes when opening the library,
   leaving the screen, rotating the device, or losing camera availability.
   Rapidly change filters, then press the shutter immediately; confirm the
   captured asset uses the shutter-time filter and that a filter change

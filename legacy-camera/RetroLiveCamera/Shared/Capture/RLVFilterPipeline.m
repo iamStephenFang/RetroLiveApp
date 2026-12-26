@@ -83,17 +83,16 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
     int32_t postBias[3];
     if (!RLVFilterBuildYCbCrMatrix(filter, fullRange, matrix, postBias, RLVFilterFixedDivisor)) return NO;
 
-    size_t outputChromaWidth = outputWidth / 2u;
-    size_t outputChromaHeight = outputHeight / 2u;
     size_t sourceChromaPlaneSize = cropChromaWidth * cropChromaHeight;
     size_t scaledLumaSize = outputWidth * outputHeight;
-    size_t scaledChromaPlaneSize = outputChromaWidth * outputChromaHeight;
     size_t offsetCb = RLVAlignScratchOffset(0);
     size_t offsetCr = RLVAlignScratchOffset(offsetCb + sourceChromaPlaneSize);
     size_t offsetY = RLVAlignScratchOffset(offsetCr + sourceChromaPlaneSize);
+    // vImageMatrixMultiply_Planar8 requires every plane to share the same
+    // dimensions, so upsample chroma to the full output size as well.
     size_t offsetScaledCb = RLVAlignScratchOffset(offsetY + scaledLumaSize);
-    size_t offsetScaledCr = RLVAlignScratchOffset(offsetScaledCb + scaledChromaPlaneSize);
-    size_t offsetR = RLVAlignScratchOffset(offsetScaledCr + scaledChromaPlaneSize);
+    size_t offsetScaledCr = RLVAlignScratchOffset(offsetScaledCb + scaledLumaSize);
+    size_t offsetR = RLVAlignScratchOffset(offsetScaledCr + scaledLumaSize);
     size_t offsetG = RLVAlignScratchOffset(offsetR + scaledLumaSize);
     size_t offsetB = RLVAlignScratchOffset(offsetG + scaledLumaSize);
     size_t totalScratch = RLVAlignScratchOffset(offsetB + scaledLumaSize);
@@ -103,8 +102,8 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
     vImage_Buffer sourceChromaCb = { scratchBytes + offsetCb, cropChromaHeight, cropChromaWidth, cropChromaWidth };
     vImage_Buffer sourceChromaCr = { scratchBytes + offsetCr, cropChromaHeight, cropChromaWidth, cropChromaWidth };
     vImage_Buffer scaledY = { scratchBytes + offsetY, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer scaledCb = { scratchBytes + offsetScaledCb, outputChromaHeight, outputChromaWidth, outputChromaWidth };
-    vImage_Buffer scaledCr = { scratchBytes + offsetScaledCr, outputChromaHeight, outputChromaWidth, outputChromaWidth };
+    vImage_Buffer scaledCb = { scratchBytes + offsetScaledCb, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer scaledCr = { scratchBytes + offsetScaledCr, outputHeight, outputWidth, outputWidth };
     vImage_Buffer redPlane = { scratchBytes + offsetR, outputHeight, outputWidth, outputWidth };
     vImage_Buffer greenPlane = { scratchBytes + offsetG, outputHeight, outputWidth, outputWidth };
     vImage_Buffer bluePlane = { scratchBytes + offsetB, outputHeight, outputWidth, outputWidth };

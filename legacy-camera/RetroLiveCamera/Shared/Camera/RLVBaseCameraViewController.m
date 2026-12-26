@@ -893,6 +893,7 @@ static NSString * const RLVAspectRatioDefaultsKey = @"RLVCameraAspectRatio";
 {
     [self.previewInteraction cancelFocusFeedback];
     [self setFilterChooserVisible:NO animated:NO];
+    self.filterChooserView.controlTransform = transform;
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
     // Landscape right mirrors the portrait corner order so the aspect control stays
     // against the top edge of the screen, matching the accepted landscape left layout.

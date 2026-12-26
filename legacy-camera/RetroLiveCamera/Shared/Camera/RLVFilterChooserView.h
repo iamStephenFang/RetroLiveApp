@@ -18,5 +18,8 @@
 @property (nonatomic, assign, getter=isInteractionEnabled) BOOL interactionEnabled;
 /// Array indexed by RLVCameraFilter; entries may be UIImage or NSNull.
 @property (nonatomic, copy) NSArray *thumbnails;
+/// Matches the camera chrome controls' device-orientation transform so cell
+/// thumbnails and labels stay upright while the interface remains portrait-locked.
+@property (nonatomic, assign) CGAffineTransform controlTransform;
 
 @end

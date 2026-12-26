@@ -1,6 +1,7 @@
 #import "RLVCameraFilter.h"
 #import "RLVFilterPipeline.h"
 #import <Foundation/Foundation.h>
+#import <CoreVideo/CoreVideo.h>
 #import <math.h>
 
 static void RLVFail(NSString *message)
@@ -224,6 +225,62 @@ int main(void)
                 checks++;
             }
         }
+        CVPixelBufferRef biPlanar = NULL;
+        NSDictionary *bufferAttributes = @{
+            (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+            (id)kCVPixelBufferWidthKey: @64,
+            (id)kCVPixelBufferHeightKey: @48,
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+        };
+        if (CVPixelBufferCreate(kCFAllocatorDefault, 64, 48,
+                                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                (__bridge CFDictionaryRef)bufferAttributes, &biPlanar) != kCVReturnSuccess || !biPlanar) {
+            RLVFail(@"could not create biplanar fixture");
+        }
+        CVPixelBufferLockBaseAddress(biPlanar, 0);
+        uint8_t *luma = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(biPlanar, 0);
+        uint8_t *chroma = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(biPlanar, 1);
+        size_t lumaStride = CVPixelBufferGetBytesPerRowOfPlane(biPlanar, 0);
+        size_t chromaStride = CVPixelBufferGetBytesPerRowOfPlane(biPlanar, 1);
+        for (size_t row = 0; row < 48; row++) memset(luma + row * lumaStride, 120, 64);
+        for (size_t row = 0; row < 24; row++) {
+            for (size_t column = 0; column < 32; column++) {
+                chroma[row * chromaStride + column * 2] = 128;
+                chroma[row * chromaStride + column * 2 + 1] = 128;
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(biPlanar, 0);
+        const size_t previewWidth = 48;
+        const size_t previewHeight = 36;
+        const size_t previewStride = previewWidth * 4;
+        uint8_t *previewPixels = (uint8_t *)malloc(previewStride * previewHeight);
+        if (!previewPixels) RLVFail(@"could not allocate preview fixture");
+        for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
+             sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
+            RLVFilterScratch scratch = { NULL, 0 };
+            if (!RLVFilterRenderBiPlanarToBGRX(biPlanar, 1.0, previewWidth, previewHeight,
+                                               sampleFilter, previewPixels, previewStride, &scratch)) {
+                RLVFail([NSString stringWithFormat:@"biplanar preview filter %@ failed",
+                    RLVCameraFilterIdentifier(sampleFilter)]);
+            }
+            RLVFilterScratchReset(&scratch);
+            uint8_t b = previewPixels[0], g = previewPixels[1], r = previewPixels[2];
+            if (r == 0 && g == 0 && b == 0) RLVFail(@"biplanar preview returned empty black frame");
+            if (sampleFilter == RLVCameraFilterMono &&
+                (abs((int)r - (int)g) > 2 || abs((int)g - (int)b) > 2)) {
+                RLVFail(@"biplanar mono output is not neutral");
+            }
+            if (sampleFilter == RLVCameraFilterWarm && (int)r <= (int)b + 8) {
+                RLVFail(@"biplanar warm output lost warmth");
+            }
+            if (sampleFilter == RLVCameraFilterCool && (int)b <= (int)r + 8) {
+                RLVFail(@"biplanar cool output lost coolness");
+            }
+            checks++;
+        }
+        free(previewPixels);
+        CFRelease(biPlanar);
+
         NSLog(@"Camera filters: %d matrix and pixel checks plus catalogue checks passed", checks);
     }
     return 0;

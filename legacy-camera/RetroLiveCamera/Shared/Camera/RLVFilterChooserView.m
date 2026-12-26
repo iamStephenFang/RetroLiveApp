@@ -1,6 +1,7 @@
 #import "RLVFilterChooserView.h"
 #import "RLVFilterUI.h"
 #import <QuartzCore/QuartzCore.h>
+#import <math.h>
 
 static const CGFloat RLVFilterChooserTopInset = 8.0;
 static const CGFloat RLVFilterChooserSideInset = 10.0;
@@ -117,6 +118,13 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     return self;
 }
 
+- (void)setControlTransform:(CGAffineTransform)controlTransform
+{
+    if (CGAffineTransformEqualToTransform(_controlTransform, controlTransform)) return;
+    _controlTransform = controlTransform;
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews
 {
     [super layoutSubviews];
@@ -125,14 +133,22 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     UIView *separator = [self viewWithTag:9001];
     CGFloat hairline = 1.0 / MAX(1.0, [[UIScreen mainScreen] scale]);
     separator.frame = CGRectMake(0.0, 0.0, width, hairline);
-    self.scrollView.frame = CGRectMake(0.0, hairline, width, height - hairline);
+    CGFloat contentHeight = height - hairline;
+    self.scrollView.frame = CGRectMake(0.0, hairline, width, contentHeight);
     CGFloat cellHeight = height - RLVFilterChooserTopInset - 6.0;
+    BOOL sideways = fabs(self.controlTransform.b) > 0.5 || fabs(self.controlTransform.c) > 0.5;
+    CGFloat visualWidth = sideways ? cellHeight : RLVFilterCellWidth;
+    CGFloat centerY = sideways ? contentHeight * 0.5
+                               : RLVFilterChooserTopInset + cellHeight * 0.5;
     CGFloat x = RLVFilterChooserSideInset;
     for (RLVFilterChooserCell *cell in self.cells) {
-        cell.frame = CGRectMake(x, RLVFilterChooserTopInset, RLVFilterCellWidth, cellHeight);
-        x += RLVFilterCellWidth + RLVFilterCellSpacing;
+        cell.bounds = CGRectMake(0.0, 0.0, RLVFilterCellWidth, cellHeight);
+        cell.transform = self.controlTransform;
+        cell.center = CGPointMake(x + visualWidth * 0.5, centerY);
+        x += visualWidth + RLVFilterCellSpacing;
     }
-    self.scrollView.contentSize = CGSizeMake(x + RLVFilterChooserSideInset - RLVFilterCellSpacing, height - hairline);
+    CGFloat contentWidth = x - RLVFilterCellSpacing + RLVFilterChooserSideInset;
+    self.scrollView.contentSize = CGSizeMake(MAX(width, contentWidth), contentHeight);
 }
 
 - (void)setThumbnails:(NSArray *)thumbnails

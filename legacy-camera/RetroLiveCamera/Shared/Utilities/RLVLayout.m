@@ -177,8 +177,14 @@ UIButton *RLVCreateMetalButton(void)
 @property (nonatomic, strong) NSLayoutConstraint *flashTrailingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *aspectLeadingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *aspectTrailingConstraint;
-@property (nonatomic, strong) NSLayoutConstraint *filterLeadingConstraint;
-@property (nonatomic, strong) NSLayoutConstraint *filterTrailingConstraint;
+@property (nonatomic, weak) UIView *flashButton;
+@property (nonatomic, weak) UIView *livePhotoButton;
+@property (nonatomic, weak) UIView *aspectRatioButton;
+@property (nonatomic, weak) UIView *filterButton;
+@property (nonatomic, strong) UIView *distributionSpacer1;
+@property (nonatomic, strong) UIView *distributionSpacer2;
+@property (nonatomic, strong) UIView *distributionSpacer3;
+@property (nonatomic, strong) NSArray *distributionConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailLeadingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailTrailingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *switchLeadingConstraint;
@@ -188,6 +194,33 @@ UIButton *RLVCreateMetalButton(void)
 
 @implementation RLVCameraLayout
 
+- (NSArray *)controlDistributionConstraintsForMirrored:(BOOL)mirrored
+{
+    NSArray *sequence = mirrored
+        ? @[self.aspectRatioButton, self.distributionSpacer1, self.filterButton,
+            self.distributionSpacer2, self.livePhotoButton, self.distributionSpacer3, self.flashButton]
+        : @[self.flashButton, self.distributionSpacer1, self.livePhotoButton,
+            self.distributionSpacer2, self.filterButton, self.distributionSpacer3, self.aspectRatioButton];
+    NSMutableArray *constraints = [NSMutableArray array];
+    for (NSUInteger index = 0; index + 2 < [sequence count]; index += 2) {
+        UIView *leadingView = [sequence objectAtIndex:index];
+        UIView *spacer = [sequence objectAtIndex:index + 1];
+        UIView *trailingView = [sequence objectAtIndex:index + 2];
+        [constraints addObject:[NSLayoutConstraint constraintWithItem:spacer
+            attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:leadingView
+            attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:0.0]];
+        [constraints addObject:[NSLayoutConstraint constraintWithItem:trailingView
+            attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:spacer
+            attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:0.0]];
+        if (index > 0) {
+            [constraints addObject:[NSLayoutConstraint constraintWithItem:spacer
+                attribute:NSLayoutAttributeWidth relatedBy:NSLayoutRelationEqual toItem:self.distributionSpacer1
+                attribute:NSLayoutAttributeWidth multiplier:1.0 constant:0.0]];
+        }
+    }
+    return constraints;
+}
+
 - (void)setCornerControlsMirrored:(BOOL)mirrored
 {
     if (_cornerControlsMirrored == mirrored) return;
@@ -196,13 +229,15 @@ UIButton *RLVCreateMetalButton(void)
     UIView *bottom = self.bottomChromeView;
     if (!top || !bottom) return;
     [top removeConstraints:@[self.flashLeadingConstraint, self.flashTrailingConstraint,
-        self.aspectLeadingConstraint, self.aspectTrailingConstraint,
-        self.filterLeadingConstraint, self.filterTrailingConstraint]];
+        self.aspectLeadingConstraint, self.aspectTrailingConstraint]];
+    if (self.distributionConstraints) [top removeConstraints:self.distributionConstraints];
     [bottom removeConstraints:@[self.thumbnailLeadingConstraint, self.thumbnailTrailingConstraint,
         self.switchLeadingConstraint, self.switchTrailingConstraint]];
     [top addConstraints:mirrored
-        ? @[self.flashTrailingConstraint, self.aspectLeadingConstraint, self.filterLeadingConstraint]
-        : @[self.flashLeadingConstraint, self.aspectTrailingConstraint, self.filterTrailingConstraint]];
+        ? @[self.flashTrailingConstraint, self.aspectLeadingConstraint]
+        : @[self.flashLeadingConstraint, self.aspectTrailingConstraint]];
+    self.distributionConstraints = [self controlDistributionConstraintsForMirrored:mirrored];
+    [top addConstraints:self.distributionConstraints];
     [bottom addConstraints:mirrored
         ? @[self.thumbnailTrailingConstraint, self.switchLeadingConstraint]
         : @[self.thumbnailLeadingConstraint, self.switchTrailingConstraint]];
@@ -244,7 +279,7 @@ RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
             multiplier:1.0 constant:44.0],
         [NSLayoutConstraint constraintWithItem:filterButton attribute:NSLayoutAttributeWidth
             relatedBy:NSLayoutRelationEqual toItem:nil attribute:NSLayoutAttributeNotAnAttribute
-            multiplier:1.0 constant:48.0],
+            multiplier:1.0 constant:44.0],
         [NSLayoutConstraint constraintWithItem:filterButton attribute:NSLayoutAttributeHeight
             relatedBy:NSLayoutRelationEqual toItem:nil attribute:NSLayoutAttributeNotAnAttribute
             multiplier:1.0 constant:44.0]]];
@@ -252,7 +287,23 @@ RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
     RLVAlignViews(topChromeView, livePhotoButton, NSLayoutAttributeCenterY, topChromeView, NSLayoutAttributeCenterY);
     RLVAlignViews(topChromeView, aspectRatioButton, NSLayoutAttributeCenterY, topChromeView, NSLayoutAttributeCenterY);
     RLVAlignViews(topChromeView, filterButton, NSLayoutAttributeCenterY, topChromeView, NSLayoutAttributeCenterY);
-    RLVAlignViews(topChromeView, livePhotoButton, NSLayoutAttributeCenterX, topChromeView, NSLayoutAttributeCenterX);
+    NSArray *spacers = @[
+        [[UIView alloc] initWithFrame:CGRectZero],
+        [[UIView alloc] initWithFrame:CGRectZero],
+        [[UIView alloc] initWithFrame:CGRectZero]
+    ];
+    for (UIView *spacer in spacers) {
+        spacer.backgroundColor = [UIColor clearColor];
+        spacer.userInteractionEnabled = NO;
+        spacer.hidden = YES;
+        RLVPrepareViewsForAutoLayout(@[spacer]);
+        [topChromeView addSubview:spacer];
+        [topChromeView addConstraint:[NSLayoutConstraint constraintWithItem:spacer
+            attribute:NSLayoutAttributeHeight relatedBy:NSLayoutRelationEqual toItem:nil
+            attribute:NSLayoutAttributeNotAnAttribute multiplier:1.0 constant:1.0]];
+        RLVAlignViews(topChromeView, spacer, NSLayoutAttributeCenterY,
+            topChromeView, NSLayoutAttributeCenterY);
+    }
     RLVAddVisualConstraints(bottomChromeView,
         @{@"thumbnail": thumbnailButton, @"shutter": shutterButton, @"switch": cameraSwitchButton},
         @[[NSString stringWithFormat:@"V:[thumbnail(%.0f)]", sideControlSize],
@@ -280,12 +331,13 @@ RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
     cameraLayout.aspectTrailingConstraint = [NSLayoutConstraint constraintWithItem:aspectRatioButton
         attribute:NSLayoutAttributeTrailing relatedBy:NSLayoutRelationEqual toItem:topChromeView
         attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:-topInset];
-    cameraLayout.filterTrailingConstraint = [NSLayoutConstraint constraintWithItem:filterButton
-        attribute:NSLayoutAttributeTrailing relatedBy:NSLayoutRelationEqual toItem:aspectRatioButton
-        attribute:NSLayoutAttributeLeading multiplier:1.0 constant:-4.0];
-    cameraLayout.filterLeadingConstraint = [NSLayoutConstraint constraintWithItem:filterButton
-        attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:aspectRatioButton
-        attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:4.0];
+    cameraLayout.flashButton = flashButton;
+    cameraLayout.livePhotoButton = livePhotoButton;
+    cameraLayout.aspectRatioButton = aspectRatioButton;
+    cameraLayout.filterButton = filterButton;
+    cameraLayout.distributionSpacer1 = [spacers objectAtIndex:0];
+    cameraLayout.distributionSpacer2 = [spacers objectAtIndex:1];
+    cameraLayout.distributionSpacer3 = [spacers objectAtIndex:2];
     cameraLayout.thumbnailLeadingConstraint = [NSLayoutConstraint constraintWithItem:thumbnailButton
         attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
         attribute:NSLayoutAttributeLeading multiplier:1.0 constant:14.0];
@@ -299,7 +351,9 @@ RLVCameraLayout *RLVInstallCameraLayout(UIView *rootView, UIView *previewView,
         attribute:NSLayoutAttributeTrailing relatedBy:NSLayoutRelationEqual toItem:bottomChromeView
         attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:-14.0];
     [topChromeView addConstraints:@[cameraLayout.flashLeadingConstraint,
-        cameraLayout.aspectTrailingConstraint, cameraLayout.filterTrailingConstraint]];
+        cameraLayout.aspectTrailingConstraint]];
+    cameraLayout.distributionConstraints = [cameraLayout controlDistributionConstraintsForMirrored:NO];
+    [topChromeView addConstraints:cameraLayout.distributionConstraints];
     [bottomChromeView addConstraints:@[cameraLayout.thumbnailLeadingConstraint,
         cameraLayout.switchTrailingConstraint]];
     [bottomChromeView addConstraint:[NSLayoutConstraint constraintWithItem:shutterButton
