@@ -56,6 +56,7 @@ Feature behavior, implementation boundaries, and acceptance criteria:
 - [`capture-and-storage.md`](specifications/capture-and-storage.md)
 - [`tap-to-focus.md`](specifications/tap-to-focus.md)
 - [`asset-preview-paging.md`](specifications/asset-preview-paging.md)
+- [`storage-overview-bar.md`](specifications/storage-overview-bar.md)
 - [`lan-transfer.md`](specifications/lan-transfer.md)
 - [`modern-import-workflow.md`](specifications/modern-import-workflow.md)
 

@@ -106,6 +106,17 @@
 "onboarding.camera.denied.title" = "Accès à la caméra désactivé";
 "onboarding.camera.denied.message" = "RetroLive a besoin de la caméra pour prendre des photos. Autorisez-la dans Réglages > Confidentialité > Appareil photo, puis revenez ici.";
 "settings.title" = "Réglages";
+"settings.section.storage" = "Stockage";
+"storage.used" = "Utilisé : %@ / %@";
+"storage.retrolive" = "RetroLive";
+"storage.other" = "Autre";
+"storage.free" = "Disponible";
+"storage.breakdown" = "Application %@ · Photos %@";
+"storage.assets.header" = "Espace des photos";
+"storage.assets.footer" = "L’espace de chaque photo comprend l’image d’origine, la vidéo Live Photo, la miniature et le manifeste. Balayez vers la gauche pour supprimer une photo.";
+"storage.assets.empty" = "Aucune photo";
+"storage.kind.live_photo" = "Live Photo";
+"storage.kind.photo" = "Photo";
 "settings.section.library" = "Photothèque";
 "settings.section.live" = "Live Photos";
 "settings.section.about" = "À propos";

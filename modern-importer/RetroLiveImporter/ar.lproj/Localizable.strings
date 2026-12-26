@@ -64,7 +64,14 @@
 "queue.unknown_error" = "تعذرت معالجة العنصر.";
 "storage.title" = "التخزين";
 "storage.usage" = "الاستخدام";
-"storage.cache" = "ذاكرة RetroLive المؤقتة";
+"storage.overview.used" = "المستخدم %@ / %@";
+"storage.overview.other" = "أخرى";
+"storage.overview.free" = "متاح";
+"storage.overview.app" = "التطبيق";
+"storage.overview.cache" = "التخزين المؤقت";
+"storage.items.header" = "الصور المخزنة مؤقتًا";
+"storage.items.footer" = "يعرض كل صف إجمالي التخزين المؤقت المحفوظ لصورة؛ اضغط للمعاينة واسحب لليسار للحذف. وتُحتسب الملفات المؤقتة ضمن تخزين RetroLive المؤقت.";
+"storage.items.empty" = "لا توجد صور مخزنة مؤقتًا";
 "storage.cache.note" = "ملفات المعاينة والاستيراد. يؤدي مسحها إلى الاحتفاظ بالاقترانات وجميع الصور.";
 "storage.cleanup.action" = "مسح الذاكرة المؤقتة";
 "storage.cleanup.confirm.title" = "هل تريد مسح ذاكرة RetroLive المؤقتة؟";

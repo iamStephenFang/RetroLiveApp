@@ -65,6 +65,20 @@ private enum ImportQueueProcessingError: LocalizedError {
     }
 }
 
+private enum CachedPhotoImportError: LocalizedError {
+    case unconfirmedSubmission
+    case missingFiles
+
+    var errorDescription: String? {
+        switch self {
+        case .unconfirmedSubmission:
+            L10n.text("asset.state.needs_confirmation")
+        case .missingFiles:
+            L10n.text("preview.unavailable")
+        }
+    }
+}
+
 struct RemoteLivePhotoPreview {
     let image: UIImage
     let livePhoto: PHLivePhoto
@@ -94,6 +108,10 @@ final class ImporterViewModel: ObservableObject {
     @Published private(set) var activeQueueItemId: UUID?
     @Published private(set) var isPreparingBatch = false
     @Published private(set) var storageOverview: ImportStorageOverview?
+    @Published private(set) var photoStorageItems: [ImportPhotoStorageItem] = []
+    @Published private(set) var storageThumbnailImages: [String: UIImage] = [:]
+    @Published private(set) var importedStorageAssetIds: Set<String> = []
+    @Published private(set) var unconfirmedStorageAssetIds: Set<String> = []
     @Published private(set) var lastPreflight: ImportStoragePreflight?
     @Published private(set) var rememberedDevices: [RememberedDeviceSummary] = []
 
@@ -964,15 +982,240 @@ final class ImporterViewModel: ObservableObject {
         do {
             let downloads = try await downloadStore.storageUsage()
             let assembly = try await assembler.storageUsage()
+            let capacity = try await downloadStore.capacityOverview()
+            let cachedEntries = try await downloadStore.verifiedAssetStorageEntries()
+            let assembledUsage = try await assembler.committedAssemblyStorageUsage()
+            let importedIds = Set(try await history.allRecords().map(\.assetId))
+            let unconfirmedIds = try await history.unconfirmedAssetIds()
+            let bundleURL = Bundle.main.bundleURL
+            let appBytes = await Task.detached(priority: .utility) {
+                Self.allocatedStorageBytes(at: bundleURL)
+            }.value
+            let queueDates = Dictionary(
+                queueItems.map { ($0.summary.assetId, $0.summary.createdAt) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let activeIds = activeQueueAssetIds
+            var itemsById: [String: ImportPhotoStorageItem] = [:]
+            for entry in cachedEntries {
+                let assembled = assembledUsage[entry.assetId]
+                itemsById[entry.assetId] = ImportPhotoStorageItem(
+                    assetId: entry.assetId,
+                    date: entry.createdAt
+                        ?? queueDates[entry.assetId].flatMap(RetroLiveISO8601.date(from:)),
+                    totalBytes: ImportStoragePreflight.clampedAdd(
+                        entry.bytes,
+                        assembled?.bytes ?? 0
+                    ),
+                    hasMotion: entry.hasMotion || assembled != nil,
+                    photoURL: entry.photoURL,
+                    pairedPhotoURL: assembled?.photoURL,
+                    pairedVideoURL: assembled?.pairedVideoURL,
+                    isInActiveQueue: activeIds.contains(entry.assetId)
+                )
+            }
+            for (assetId, entry) in assembledUsage where itemsById[assetId] == nil {
+                itemsById[assetId] = ImportPhotoStorageItem(
+                    assetId: assetId,
+                    date: queueDates[assetId].flatMap(RetroLiveISO8601.date(from:)),
+                    totalBytes: entry.bytes,
+                    hasMotion: true,
+                    photoURL: entry.photoURL,
+                    pairedPhotoURL: entry.photoURL,
+                    pairedVideoURL: entry.pairedVideoURL,
+                    isInActiveQueue: activeIds.contains(assetId)
+                )
+            }
+            photoStorageItems = itemsById.values.sorted { lhs, rhs in
+                if lhs.date != rhs.date { return (lhs.date ?? .distantPast) > (rhs.date ?? .distantPast) }
+                return lhs.assetId < rhs.assetId
+            }
+            importedStorageAssetIds = importedIds
+            unconfirmedStorageAssetIds = unconfirmedIds
+            let presentIds = Set(itemsById.keys)
+            storageThumbnailImages = storageThumbnailImages.filter { presentIds.contains($0.key) }
             storageOverview = ImportStorageOverview(
+                appBytes: appBytes,
                 managedBytes: ImportStoragePreflight.clampedAdd(
                     downloads.verified,
                     assembly.committed,
                     downloads.temporary,
                     assembly.temporary
-                )
+                ),
+                totalBytes: capacity.total,
+                availableBytes: capacity.available
             )
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    private nonisolated static func allocatedStorageBytes(at directory: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .fileAllocatedSizeKey,
+                .totalFileAllocatedSizeKey
+            ],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .fileAllocatedSizeKey,
+                .totalFileAllocatedSizeKey
+            ])
+            guard values?.isRegularFile == true else { continue }
+            total += Int64(
+                values?.totalFileAllocatedSize ??
+                values?.fileAllocatedSize ??
+                values?.fileSize ?? 0
+            )
+        }
+        return total
+    }
+
+    func loadStorageThumbnail(for item: ImportPhotoStorageItem) async {
+        guard storageThumbnailImages[item.assetId] == nil,
+              let photoURL = item.photoURL else { return }
+        let image = await Task.detached(priority: .utility) {
+            guard let data = try? Data(contentsOf: photoURL, options: .mappedIfSafe) else {
+                return nil as UIImage?
+            }
+            return Self.downsampledThumbnail(from: data)
+        }.value
+        if let image { storageThumbnailImages[item.assetId] = image }
+    }
+
+    /// Imports one photo straight from its cached files, without downloading it from the camera again.
+    func importCachedPhoto(_ item: ImportPhotoStorageItem) async throws {
+        let assetId = item.assetId
+        guard !activeQueueAssetIds.contains(assetId) else { return }
+        if try await history.record(for: assetId) != nil {
+            assetStates[assetId] = .imported
+            await refreshStorageOverview()
+            return
+        }
+        guard try await history.hasUnconfirmedSubmission(for: assetId) == false else {
+            assetStates[assetId] = .needsConfirmation
+            await refreshStorageOverview()
+            throw CachedPhotoImportError.unconfirmedSubmission
+        }
+
+        let cached = try? await downloadStore.cachedAsset(assetId: assetId)
+        let committed: AssembledAsset?
+        if let cached {
+            committed = await assembler.committedAssembly(
+                assetId: assetId,
+                deviceModelIdentifier: cached.manifest.deviceModelIdentifier
+            )
+        } else {
+            committed = await assembler.committedAssembly(assetId: assetId)
+        }
+
+        let kind: ImportedAssetKind
+        let photoURL: URL
+        let pairedVideoURL: URL?
+        let captureDate: Date
+        if let cached {
+            captureDate = cached.manifest.createdAt
+            if cached.motionURL != nil {
+                let assembled = try await preparedAssembly(for: cached)
+                guard let videoURL = assembled.pairedVideoURL else {
+                    throw LivePhotoAssemblyError.missingVideoTrack
+                }
+                kind = .livePhoto
+                photoURL = assembled.photoURL
+                pairedVideoURL = videoURL
+            } else {
+                kind = .photo
+                photoURL = cached.photoURL
+                pairedVideoURL = nil
+            }
+        } else if let committed, let videoURL = committed.pairedVideoURL {
+            captureDate = item.date ?? Date()
+            kind = .livePhoto
+            photoURL = committed.photoURL
+            pairedVideoURL = videoURL
+        } else {
+            throw CachedPhotoImportError.missingFiles
+        }
+
+        try await photoImporter.authorizeForAdditions()
+        let caption: String?
+        if let api {
+            caption = try? await api.caption(assetId: assetId)
+        } else {
+            caption = nil
+        }
+
+        guard try await history.beginSubmission(assetId: assetId, kind: kind) else {
+            if try await history.record(for: assetId) != nil {
+                assetStates[assetId] = .imported
+            } else {
+                assetStates[assetId] = .needsConfirmation
+            }
+            await refreshStorageOverview()
+            return
+        }
+
+        assetStates[assetId] = .importing
+        do {
+            let localIdentifier: String
+            if let pairedVideoURL {
+                localIdentifier = try await photoImporter.importLivePhoto(
+                    photoURL: photoURL,
+                    pairedVideoURL: pairedVideoURL,
+                    captureDate: captureDate,
+                    caption: caption
+                )
+            } else {
+                localIdentifier = try await photoImporter.importPhoto(
+                    photoURL: photoURL,
+                    captureDate: captureDate,
+                    caption: caption
+                )
+            }
+            do {
+                try await history.save(ImportRecord(
+                    assetId: assetId,
+                    localIdentifier: localIdentifier,
+                    kind: kind,
+                    importedAt: Date(),
+                    caption: caption
+                ))
+            } catch {
+                assetStates[assetId] = .needsConfirmation
+                await refreshStorageOverview()
+                throw error
+            }
+            assetStates[assetId] = .imported
+        } catch let error as PhotoLibraryImportError {
+            switch error {
+            case .permissionDenied, .photoKitFailed:
+                try? await history.cancelSubmission(for: assetId)
+                assetStates[assetId] = .cached
+            case .missingPlaceholder:
+                assetStates[assetId] = .needsConfirmation
+            }
+            await refreshStorageOverview()
+            throw error
+        } catch {
+            assetStates[assetId] = .needsConfirmation
+            await refreshStorageOverview()
+            throw error
+        }
+        await refreshStorageOverview()
+    }
+
+    func deletePhotoStorageItem(_ item: ImportPhotoStorageItem) async {
+        guard !activeQueueAssetIds.contains(item.assetId) else { return }
+        await performCleanup {
+            try await assembler.removeCommittedAssembly(assetId: item.assetId)
+            try await downloadStore.removeCachedAsset(assetId: item.assetId)
+        }
     }
 
     func cleanCachedData() {

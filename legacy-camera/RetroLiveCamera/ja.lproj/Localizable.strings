@@ -106,6 +106,17 @@
 "onboarding.camera.denied.title" = "カメラへのアクセスがオフです";
 "onboarding.camera.denied.message" = "RetroLiveで写真を撮るにはカメラが必要です。「設定」＞「プライバシー」＞「カメラ」で許可してから、ここに戻ってください。";
 "settings.title" = "設定";
+"settings.section.storage" = "ストレージ";
+"storage.used" = "%@ / %@ を使用中";
+"storage.retrolive" = "RetroLive";
+"storage.other" = "その他";
+"storage.free" = "空き";
+"storage.breakdown" = "アプリ本体 %@ · 写真 %@";
+"storage.assets.header" = "写真の使用量";
+"storage.assets.footer" = "各写真の使用量には、原画像、Live Photo の映像、サムネイル、マニフェストが含まれます。左にスワイプすると個別に削除できます。";
+"storage.assets.empty" = "写真はありません";
+"storage.kind.live_photo" = "Live Photo";
+"storage.kind.photo" = "写真";
 "settings.section.library" = "ライブラリ";
 "settings.section.live" = "Live Photos";
 "settings.section.about" = "このアプリについて";

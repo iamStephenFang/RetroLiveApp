@@ -64,7 +64,14 @@
 "queue.unknown_error" = "The item could not be completed.";
 "storage.title" = "Storage";
 "storage.usage" = "Usage";
-"storage.cache" = "RetroLive Cache";
+"storage.overview.used" = "Used %@ / %@";
+"storage.overview.other" = "Other";
+"storage.overview.free" = "Available";
+"storage.overview.app" = "App";
+"storage.overview.cache" = "Cache";
+"storage.items.header" = "Cached Photos";
+"storage.items.footer" = "Each row shows the total cache kept for one photo; tap to preview, swipe left to delete. Temporary files are included in RetroLive Cache.";
+"storage.items.empty" = "No Cached Photos";
 "storage.cache.note" = "Preview and import files. Clearing keeps pairings and all photos.";
 "storage.cleanup.action" = "Clear Cache";
 "storage.cleanup.confirm.title" = "Clear RetroLive Cache?";

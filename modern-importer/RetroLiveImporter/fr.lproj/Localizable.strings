@@ -64,7 +64,14 @@
 "queue.unknown_error" = "L’élément n’a pas pu être traité.";
 "storage.title" = "Stockage";
 "storage.usage" = "Utilisation";
-"storage.cache" = "Cache RetroLive";
+"storage.overview.used" = "Utilisé : %@ / %@";
+"storage.overview.other" = "Autre";
+"storage.overview.free" = "Disponible";
+"storage.overview.app" = "Application";
+"storage.overview.cache" = "Cache";
+"storage.items.header" = "Photos en cache";
+"storage.items.footer" = "Chaque ligne indique le cache total conservé pour une photo ; touchez pour l’afficher, balayez vers la gauche pour la supprimer. Les fichiers temporaires sont inclus dans le cache RetroLive.";
+"storage.items.empty" = "Aucune photo en cache";
 "storage.cache.note" = "Fichiers d’aperçu et d’importation. Vider le cache conserve les jumelages et toutes les photos.";
 "storage.cleanup.action" = "Vider le cache";
 "storage.cleanup.confirm.title" = "Vider le cache RetroLive ?";

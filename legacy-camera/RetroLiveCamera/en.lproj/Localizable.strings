@@ -106,6 +106,17 @@
 "onboarding.camera.denied.title" = "Camera Access Is Off";
 "onboarding.camera.denied.message" = "RetroLive needs the camera to take photos. Turn it on in Settings > Privacy > Camera, then return here.";
 "settings.title" = "Settings";
+"settings.section.storage" = "Storage";
+"storage.used" = "Used %@ / %@";
+"storage.retrolive" = "RetroLive";
+"storage.other" = "Other";
+"storage.free" = "Available";
+"storage.breakdown" = "App %@ · Photos %@";
+"storage.assets.header" = "Photo Usage";
+"storage.assets.footer" = "Each photo's total includes its full-size image, Live Photo video, thumbnail, and manifest. Swipe left to delete a photo.";
+"storage.assets.empty" = "No Photos";
+"storage.kind.live_photo" = "Live Photo";
+"storage.kind.photo" = "Photo";
 "settings.section.library" = "Library";
 "settings.section.live" = "Live Photos";
 "settings.section.about" = "About";

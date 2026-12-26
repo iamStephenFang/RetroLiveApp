@@ -6,6 +6,22 @@ NSString * const RLVAssetStoreDidChangeNotification = @"RLVAssetStoreDidChangeNo
 NSString * const RLVAssetStoreErrorDomain = @"com.retrolive.asset-store";
 static void *RLVAssetStoreFileQueueKey = &RLVAssetStoreFileQueueKey;
 
+static unsigned long long RLVDirectoryRegularFileBytes(NSString *rootPath)
+{
+    if ([rootPath length] == 0) return 0;
+    NSFileManager *manager = [NSFileManager defaultManager];
+    unsigned long long total = 0;
+    NSDirectoryEnumerator *enumerator = [manager enumeratorAtPath:rootPath];
+    NSString *relativePath = nil;
+    while ((relativePath = [enumerator nextObject]) != nil) {
+        NSDictionary *attributes = [enumerator fileAttributes];
+        if (![attributes isKindOfClass:[NSDictionary class]]) continue;
+        if (![[attributes objectForKey:NSFileType] isEqualToString:NSFileTypeRegular]) continue;
+        total += [[attributes objectForKey:NSFileSize] unsignedLongLongValue];
+    }
+    return total;
+}
+
 static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHash)
 {
     NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:[url path] error:NULL];
@@ -170,6 +186,18 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     }
     if (error) *error = loadError;
     return assets;
+}
+
+- (unsigned long long)storageUsageBytes
+{
+    return RLVDirectoryRegularFileBytes([self.rootURL path]);
+}
+
+- (unsigned long long)storageUsageBytesForAsset:(RLVAsset *)asset
+{
+    NSURL *directory = [self committedDirectoryForAsset:asset];
+    if (!directory) return 0;
+    return RLVDirectoryRegularFileBytes([directory path]);
 }
 
 - (void)loadAssetsWithCompletion:(void (^)(NSArray *assets, NSError *error))completion
