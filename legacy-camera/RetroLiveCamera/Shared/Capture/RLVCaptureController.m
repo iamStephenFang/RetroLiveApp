@@ -30,6 +30,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 @property (nonatomic, assign, readwrite) RLVCaptureState state;
 @property (nonatomic, assign, readwrite, getter=isPreviewFrameReady) BOOL previewFrameReady;
 @property (nonatomic, assign) BOOL sessionReceivedVideoFrame;
+@property (nonatomic, assign) BOOL cameraSwitchAwaitingFirstFrame;
 @property (nonatomic, assign) NSUInteger sessionRetrySequence;
 @property (nonatomic, assign) NSUInteger previewFrameRecoveryGeneration;
 @property (nonatomic, strong) AVCaptureSession *session;
@@ -115,7 +116,6 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 @end
 
 
-#if !RLV_CLASSIC
 static void RLVFreePixelBytes(void *info, const void *data, size_t size)
 {
     (void)info;
@@ -123,22 +123,30 @@ static void RLVFreePixelBytes(void *info, const void *data, size_t size)
     free((void *)data);
 }
 
-static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
-                                                RLVCaptureOrientation orientation,
-                                                BOOL mirrored,
-                                                CGFloat zoomFactor,
-                                                NSDictionary *gps)
+typedef NS_ENUM(NSInteger, RLVVideoImageOrientation) {
+    RLVVideoImageOrientationLandscape,
+    RLVVideoImageOrientationPortraitBack,
+    RLVVideoImageOrientationPortraitFront
+};
+
+// Converts one YUV frame to RGB. Still capture keeps the native landscape
+// buffer and records orientation in EXIF metadata; preview snapshots request a
+// portrait image matching the portrait-locked preview layer. The back camera
+// reads 90 degrees clockwise from portrait, while the front camera sensor is
+// mounted 180 degrees the other way and needs the opposite quarter turn. The
+// preview layer does not mirror either camera on the reference device.
+static CGImageRef RLVCreateVideoImage(CVPixelBufferRef imageBuffer, CGFloat zoomFactor,
+                                      BOOL mirrored, RLVVideoImageOrientation orientation,
+                                      size_t maxLength)
 {
-    if (!sample) return nil;
-    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sample);
-    if (!imageBuffer) return nil;
+    if (!imageBuffer) return NULL;
     OSType format = CVPixelBufferGetPixelFormatType(imageBuffer);
     BOOL fullRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
-    if (!fullRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) return nil;
+    if (!fullRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) return NULL;
 
     size_t width = CVPixelBufferGetWidth(imageBuffer);
     size_t height = CVPixelBufferGetHeight(imageBuffer);
-    if (width < 2 || height < 2) return nil;
+    if (width < 2 || height < 2) return NULL;
     CGFloat zoom = isfinite(zoomFactor) && zoomFactor > 1.0 ? zoomFactor : 1.0;
     size_t cropWidth = RLVZoomedCropLength(width, zoom);
     size_t cropHeight = RLVZoomedCropLength(height, zoom);
@@ -149,9 +157,19 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     size_t cropX = ((width - cropWidth) / 2) & ~(size_t)1;
     size_t cropY = ((height - cropHeight) / 2) & ~(size_t)1;
 
-    size_t rowLength = cropWidth * 4;
-    uint8_t *pixels = (uint8_t *)malloc(rowLength * cropHeight);
-    if (!pixels) return nil;
+    BOOL portrait = orientation != RLVVideoImageOrientationLandscape;
+    size_t displayWidth = portrait ? cropHeight : cropWidth;
+    size_t displayHeight = portrait ? cropWidth : cropHeight;
+    size_t outWidth = displayWidth;
+    size_t outHeight = displayHeight;
+    if (maxLength && MAX(displayWidth, displayHeight) > maxLength) {
+        CGFloat scale = (CGFloat)maxLength / MAX(displayWidth, displayHeight);
+        outWidth = MAX((size_t)1, (size_t)lround((CGFloat)displayWidth * scale));
+        outHeight = MAX((size_t)1, (size_t)lround((CGFloat)displayHeight * scale));
+    }
+    size_t rowLength = outWidth * 4;
+    uint8_t *pixels = (uint8_t *)malloc(rowLength * outHeight);
+    if (!pixels) return NULL;
 
     CVPixelBufferLockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
     const uint8_t *luma = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(imageBuffer, 0);
@@ -161,18 +179,30 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     if (!luma || !chroma) {
         CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
         free(pixels);
-        return nil;
+        return NULL;
     }
-    for (size_t y = 0; y < cropHeight; y++) {
-        const uint8_t *lumaRow = luma + (cropY + y) * lumaStride + cropX;
-        const uint8_t *chromaRow = chroma + ((cropY + y) / 2) * chromaStride + cropX;
+    for (size_t y = 0; y < outHeight; y++) {
+        size_t displayY = y * displayHeight / outHeight;
         uint8_t *destination = pixels + y * rowLength;
-        for (size_t x = 0; x < cropWidth; x++) {
-            size_t sourceX = mirrored ? cropWidth - 1 - x : x;
-            int yValue = lumaRow[sourceX];
-            size_t chromaIndex = (sourceX / 2) * 2;
-            int cb = (int)chromaRow[chromaIndex] - 128;
-            int cr = (int)chromaRow[chromaIndex + 1] - 128;
+        for (size_t x = 0; x < outWidth; x++) {
+            size_t displayX = x * displayWidth / outWidth;
+            size_t sourceX = displayX;
+            size_t sourceY = displayY;
+            if (orientation == RLVVideoImageOrientationPortraitBack) {
+                sourceX = displayY;
+                sourceY = cropHeight - 1 - displayX;
+            } else if (orientation == RLVVideoImageOrientationPortraitFront) {
+                sourceX = cropWidth - 1 - displayY;
+                sourceY = cropHeight - 1 - displayX;
+            } else if (mirrored) {
+                sourceX = cropWidth - 1 - sourceX;
+            }
+            size_t sourceCol = cropX + sourceX;
+            size_t sourceRow = cropY + sourceY;
+            int yValue = luma[sourceRow * lumaStride + sourceCol];
+            const uint8_t *chromaPixel = chroma + (sourceRow / 2) * chromaStride + (sourceCol & ~(size_t)1);
+            int cb = (int)chromaPixel[0] - 128;
+            int cr = (int)chromaPixel[1] - 128;
             int luminance;
             if (fullRange) {
                 luminance = yValue;
@@ -193,11 +223,25 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
 
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, rowLength * cropHeight, RLVFreePixelBytes);
-    CGImageRef image = CGImageCreate(cropWidth, cropHeight, 8, 32, rowLength, colorSpace,
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, rowLength * outHeight, RLVFreePixelBytes);
+    CGImageRef image = CGImageCreate(outWidth, outHeight, 8, 32, rowLength, colorSpace,
                                      (CGBitmapInfo)kCGImageAlphaNoneSkipLast, provider, NULL, false, kCGRenderingIntentDefault);
     CGDataProviderRelease(provider);
     CGColorSpaceRelease(colorSpace);
+    return image;
+}
+
+#if !RLV_CLASSIC
+
+static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
+                                                RLVCaptureOrientation orientation,
+                                                BOOL mirrored,
+                                                CGFloat zoomFactor,
+                                                NSDictionary *gps)
+{
+    if (!sample) return nil;
+    CGImageRef image = RLVCreateVideoImage(CMSampleBufferGetImageBuffer(sample), zoomFactor, mirrored,
+                                               RLVVideoImageOrientationLandscape, 0);
     if (!image) return nil;
 
     NSMutableData *data = [NSMutableData data];
@@ -614,6 +658,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         self.sessionStartPending = NO;
         self.sessionReady = NO;
         self.sessionReceivedVideoFrame = NO;
+        self.cameraSwitchAwaitingFirstFrame = NO;
         [self clearLatestVideoSampleBuffer];
         [self resetFocusAndExposureForDevice:self.videoInput.device];
         if (resetZoom) [self applyZoomFactorOnSessionQueue:1.0 requestGeneration:zoomGeneration];
@@ -787,8 +832,8 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 
 - (void)clearLatestVideoSampleBuffer
 {
-    if (_latestVideoSampleBuffer) {
-        CFRelease(_latestVideoSampleBuffer);
+    @synchronized (self) {
+        if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
         _latestVideoSampleBuffer = NULL;
     }
 }
@@ -853,6 +898,20 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 }
 #endif
 
+- (CGImageRef)copyLatestPreviewSnapshotImage
+{
+    CMSampleBufferRef sample = NULL;
+    @synchronized (self) {
+        if (_latestVideoSampleBuffer) sample = (CMSampleBufferRef)CFRetain(_latestVideoSampleBuffer);
+    }
+    if (!sample) return NULL;
+    RLVVideoImageOrientation orientation = self.cameraPosition == AVCaptureDevicePositionFront
+        ? RLVVideoImageOrientationPortraitFront : RLVVideoImageOrientationPortraitBack;
+    CGImageRef image = RLVCreateVideoImage(CMSampleBufferGetImageBuffer(sample), 1.0, NO, orientation, 480);
+    CFRelease(sample);
+    return image;
+}
+
 - (void)switchCamera
 {
     if (self.state != RLVCaptureStateRunning) {
@@ -902,6 +961,8 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         }
         [self.session commitConfiguration];
         if (self.cameraPosition == desired) {
+            [self clearLatestVideoSampleBuffer];
+            self.cameraSwitchAwaitingFirstFrame = self.videoDataOutput != nil;
             [self resetFocusAndExposureForDevice:device];
             self.maximumZoomFactor = [self maximumZoomFactorForActiveCapturePipeline];
             [self applyZoomFactorOnSessionQueue:1.0
@@ -913,6 +974,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
                 }
             });
         } else {
+            self.cameraSwitchAwaitingFirstFrame = NO;
             [self finishZoomRequestWithAppliedFactor:self.zoomFactor
                                        maximumFactor:self.maximumZoomFactor
                                     requestGeneration:self.cameraSwitchZoomRequestGeneration];
@@ -1100,12 +1162,14 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 - (void)captureOutput:(AVCaptureOutput *)captureOutput didOutputSampleBuffer:(CMSampleBufferRef)sample
        fromConnection:(AVCaptureConnection *)connection
 {
-    (void)connection;
     if (!sample) return;
     CFRetain(sample);
     dispatch_async(_sessionQueue, ^{
+        // Samples queued during commitConfiguration may belong to the old input.
         if (self.sessionReady) {
-            [self processSampleBuffer:sample fromOutput:captureOutput];
+            BOOL stale = self.cameraSwitchAwaitingFirstFrame && captureOutput == self.videoDataOutput &&
+                ![self.videoInput.ports firstObjectCommonWithArray:connection.inputPorts];
+            if (!stale) [self processSampleBuffer:sample fromOutput:captureOutput];
         }
         CFRelease(sample);
     });
@@ -1113,22 +1177,26 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 
 - (void)processSampleBuffer:(CMSampleBufferRef)sample fromOutput:(AVCaptureOutput *)captureOutput
 {
-    if (captureOutput == self.videoDataOutput && self.sessionReady && !self.sessionReceivedVideoFrame &&
-        CMSampleBufferDataIsReady(sample)) {
-        self.sessionReceivedVideoFrame = YES;
-        NSUInteger generation = self.sessionStartGeneration;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation == self.sessionRequestGeneration) {
-                [self updatePreviewFrameReady:YES];
-            }
-        });
-    }
-#if !RLV_CLASSIC
     if (captureOutput == self.videoDataOutput && CMSampleBufferDataIsReady(sample)) {
-        if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
-        _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
+        @synchronized (self) {
+            if (_latestVideoSampleBuffer) CFRelease(_latestVideoSampleBuffer);
+            _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
+        }
+        if (!self.sessionReceivedVideoFrame || self.cameraSwitchAwaitingFirstFrame) {
+            self.sessionReceivedVideoFrame = YES;
+            BOOL switched = self.cameraSwitchAwaitingFirstFrame;
+            self.cameraSwitchAwaitingFirstFrame = NO;
+            NSUInteger generation = self.sessionStartGeneration;
+            AVCaptureDevicePosition position = self.cameraPosition;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (generation != self.sessionRequestGeneration) return;
+                [self updatePreviewFrameReady:YES];
+                if (switched && [self.delegate respondsToSelector:@selector(captureController:didReceiveFirstFrameForCameraPosition:)]) {
+                    [self.delegate captureController:self didReceiveFirstFrameForCameraPosition:position];
+                }
+            });
+        }
     }
-#endif
     if (!self.frameRecorder) return;
     if (captureOutput == self.videoDataOutput) {
         BOOL wasRecording = self.frameRecorder.isRecording;
@@ -1752,6 +1820,7 @@ didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
 - (void)markSessionInterruptedOnSessionQueue
 {
     self.sessionReady = NO;
+    self.cameraSwitchAwaitingFirstFrame = NO;
     [self clearLatestVideoSampleBuffer];
 #if RLV_CLASSIC
     [self.microphoneSession stopRunning];

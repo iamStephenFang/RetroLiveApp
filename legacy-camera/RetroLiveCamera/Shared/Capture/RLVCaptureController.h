@@ -1,5 +1,6 @@
 #import "RLVCaptureEvent.h"
 #import <AVFoundation/AVFoundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
 /// Lifecycle states reported by the capture controller.
@@ -73,6 +74,10 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 - (void)updateVideoOrientation:(AVCaptureVideoOrientation)videoOrientation;
 /// Switches between available front and rear cameras while preserving session ownership.
 - (void)switchCamera;
+/// Returns a downscaled snapshot of the latest preview frame, rotated to
+/// match the portrait-locked preview layer for the active camera.
+/// Returns NULL when no frame is available. The caller owns the image.
+- (CGImageRef)copyLatestPreviewSnapshotImage CF_RETURNS_RETAINED;
 /// Applies a supported flash mode to the active camera; unsupported modes are ignored.
 - (void)setFlashMode:(AVCaptureFlashMode)flashMode;
 /// Requests a continuous capture-pipeline zoom update. Values are clamped to
@@ -96,6 +101,8 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 - (void)captureController:(RLVCaptureController *)controller didChangeState:(RLVCaptureState)state;
 - (void)captureController:(RLVCaptureController *)controller didChangePreviewFrameReady:(BOOL)ready;
 - (void)captureController:(RLVCaptureController *)controller didChangeCameraPosition:(AVCaptureDevicePosition)position;
+/// Reports the first video frame produced by the new input after a camera switch.
+- (void)captureController:(RLVCaptureController *)controller didReceiveFirstFrameForCameraPosition:(AVCaptureDevicePosition)position;
 - (void)captureController:(RLVCaptureController *)controller
        didChangeZoomFactor:(CGFloat)zoomFactor
          maximumZoomFactor:(CGFloat)maximumZoomFactor
