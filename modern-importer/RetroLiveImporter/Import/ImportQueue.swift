@@ -157,6 +157,7 @@ struct ImportPhotoStorageItem: Identifiable, Equatable, Sendable {
     let photoURL: URL?
     let pairedPhotoURL: URL?
     let pairedVideoURL: URL?
+    let aspectRatio: ManifestV1.AspectRatio?
     let isInActiveQueue: Bool
 
     var id: String { assetId }

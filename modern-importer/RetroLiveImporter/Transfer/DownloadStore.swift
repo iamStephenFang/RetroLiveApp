@@ -15,6 +15,7 @@ struct CachedAssetStorageEntry: Equatable, Sendable {
     let createdAt: Date?
     let hasMotion: Bool
     let photoURL: URL
+    let aspectRatio: ManifestV1.AspectRatio?
 }
 
 enum DownloadStoreError: Error, LocalizedError, Equatable {
@@ -194,7 +195,8 @@ actor DownloadStore {
                     bytes: bytes,
                     createdAt: manifest?.createdAt,
                     hasMotion: manifest?.motion != nil,
-                    photoURL: directory.appendingPathComponent("photo.jpg")
+                    photoURL: directory.appendingPathComponent("photo.jpg"),
+                    aspectRatio: manifest?.aspectRatio
                 )
             )
         }
