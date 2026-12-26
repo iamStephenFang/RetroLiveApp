@@ -183,7 +183,7 @@
 "product.slogan" = "古いiPhoneで撮る。\n新しいiPhoneでよみがえる。";
 "product.old_phone" = "古いiPhone（いずれかのカメラを選択）";
 "product.camera.description" = "iOS 6風のカメラ";
-"product.classic.description" = "iOS 7/8風のカメラ。ホーム画面ではRetroLiveと表示されます";
+"product.classic.description" = "iOS 7/8風のカメラ";
 "product.about" = "RetroLiveについて";
 "product.version" = "バージョン %@";
 "product.help" = "ヘルプとガイド";

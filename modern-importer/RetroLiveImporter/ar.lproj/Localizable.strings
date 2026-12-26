@@ -183,7 +183,7 @@
 "product.slogan" = "التقط اللحظة على iPhone قديم.\nواستعدها على iPhone جديد.";
 "product.old_phone" = "iPhone القديم (اختر إحدى الكاميرتين)";
 "product.camera.description" = "كاميرا بأسلوب iOS 6";
-"product.classic.description" = "كاميرا بأسلوب iOS 7/8، تظهر باسم RetroLive على الشاشة الرئيسية";
+"product.classic.description" = "كاميرا بأسلوب iOS 7/8";
 "product.about" = "حول RetroLive";
 "product.version" = "الإصدار %@";
 "product.help" = "المساعدة والأدلة";

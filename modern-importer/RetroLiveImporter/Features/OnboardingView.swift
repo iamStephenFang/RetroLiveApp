@@ -7,6 +7,7 @@ struct ImporterOnboardingView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visiblePage: Page? = .introduction
+    @State private var browserItem: InAppBrowserItem?
 
     private enum Page: Int, CaseIterable {
         case introduction
@@ -42,6 +43,7 @@ struct ImporterOnboardingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer
         }
+        .inAppBrowser(item: $browserItem)
     }
 
     private func move(to destination: Page) {
@@ -152,7 +154,9 @@ struct ImporterOnboardingView: View {
     }
 
     private func helpLink(_ key: String, destination: URL) -> some View {
-        Link(destination: destination) {
+        Button {
+            browserItem = InAppBrowserItem(url: destination)
+        } label: {
             HStack(spacing: 5) {
                 Text(L10n.text(key))
                     .font(.subheadline.weight(.medium))

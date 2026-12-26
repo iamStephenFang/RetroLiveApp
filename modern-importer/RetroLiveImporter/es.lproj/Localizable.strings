@@ -183,7 +183,7 @@
 "product.slogan" = "Dispara con un iPhone antiguo.\nRevive el momento en uno nuevo.";
 "product.old_phone" = "iPhone antiguo (elige una de las cámaras)";
 "product.camera.description" = "Cámara al estilo de iOS 6";
-"product.classic.description" = "Cámara al estilo de iOS 7/8, llamada RetroLive en la pantalla de inicio";
+"product.classic.description" = "Cámara al estilo de iOS 7/8";
 "product.about" = "Acerca de RetroLive";
 "product.version" = "Versión %@";
 "product.help" = "Ayuda y guías";

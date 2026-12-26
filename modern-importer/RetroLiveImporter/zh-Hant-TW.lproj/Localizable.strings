@@ -183,7 +183,7 @@
 "product.slogan" = "用舊 iPhone 拍攝，\n在新 iPhone 重溫";
 "product.old_phone" = "舊 iPhone（任選一款相機）";
 "product.camera.description" = "iOS 6 風格相機";
-"product.classic.description" = "iOS 7/8 風格相機，主畫面顯示為 RetroLive";
+"product.classic.description" = "iOS 7/8 風格相機";
 "product.about" = "關於 RetroLive";
 "product.version" = "版本 %@";
 "product.help" = "使用指南";

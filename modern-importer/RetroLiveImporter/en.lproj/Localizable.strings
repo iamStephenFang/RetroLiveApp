@@ -184,7 +184,7 @@
 "product.slogan" = "Shoot on an old iPhone.\nRelive it on a new one.";
 "product.old_phone" = "Old iPhone (choose either camera)";
 "product.camera.description" = "iOS 6–style camera";
-"product.classic.description" = "iOS 7/8–style camera, named RetroLive on the Home Screen";
+"product.classic.description" = "iOS 7/8–style camera";
 "product.about" = "About RetroLive";
 "product.version" = "Version %@";
 "product.help" = "Help & Guides";

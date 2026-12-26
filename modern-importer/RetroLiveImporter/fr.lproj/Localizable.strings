@@ -183,7 +183,7 @@
 "product.slogan" = "Capturez avec un ancien iPhone.\nRevivez l’instant sur un nouveau.";
 "product.old_phone" = "Ancien iPhone (choisissez l’une des deux caméras)";
 "product.camera.description" = "Appareil photo de style iOS 6";
-"product.classic.description" = "Appareil photo de style iOS 7/8, nommé RetroLive sur l’écran d’accueil";
+"product.classic.description" = "Appareil photo de style iOS 7/8";
 "product.about" = "À propos de RetroLive";
 "product.version" = "Version %@";
 "product.help" = "Aide et guides";

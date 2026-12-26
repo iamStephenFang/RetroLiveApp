@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ImporterSettingsView: View {
     @ObservedObject var model: ImporterViewModel
+    @State private var browserItem: InAppBrowserItem?
 
     var body: some View {
         List {
@@ -58,10 +59,13 @@ struct ImporterSettingsView: View {
             model.refreshRememberedDevices()
             await model.refreshStorageOverview()
         }
+        .inAppBrowser(item: $browserItem)
     }
 
     private func linkRow(_ key: String, icon: String, url: URL) -> some View {
-        Link(destination: url) {
+        Button {
+            browserItem = InAppBrowserItem(url: url)
+        } label: {
             settingExternalRow(key, icon: icon)
         }
     }
@@ -236,6 +240,8 @@ private struct ImporterDeviceSettingsView: View {
 }
 
 struct RetroLiveAboutView: View {
+    @State private var browserItem: InAppBrowserItem?
+
     var body: some View {
         List {
             Section {
@@ -281,10 +287,14 @@ struct RetroLiveAboutView: View {
                     settingLabel("connection.title", icon: "link")
                 }
 
-                Link(destination: RetroLiveHelpLinks.cameraInstallation) {
+                Button {
+                    browserItem = InAppBrowserItem(url: RetroLiveHelpLinks.cameraInstallation)
+                } label: {
                     settingExternalRow("product.get_camera", icon: "arrow.down.circle.fill")
                 }
-                Link(destination: RetroLiveHelpLinks.usageGuide) {
+                Button {
+                    browserItem = InAppBrowserItem(url: RetroLiveHelpLinks.usageGuide)
+                } label: {
                     settingExternalRow("product.usage_guide", icon: "book.fill")
                 }
             } header: {
@@ -296,6 +306,7 @@ struct RetroLiveAboutView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .inAppBrowser(item: $browserItem)
     }
 
     private var versionDescription: String {
