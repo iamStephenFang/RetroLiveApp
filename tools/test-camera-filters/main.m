@@ -278,10 +278,10 @@ int main(void)
             }
             checks++;
         }
-        // Exercise the Legacy preview 2x box-downsample fast path and the
+        // Exercise the Legacy preview 2x/4x box-downsample fast paths and the
         // full-size filtered-video fast path against the same fixture.
-        const size_t fastDims[2][2] = { { 32, 24 }, { 64, 48 } };
-        for (size_t dim = 0; dim < 2; dim++) {
+        const size_t fastDims[3][2] = { { 32, 24 }, { 16, 12 }, { 64, 48 } };
+        for (size_t dim = 0; dim < 3; dim++) {
             size_t fastWidth = fastDims[dim][0];
             size_t fastHeight = fastDims[dim][1];
             size_t fastStride = fastWidth * 4;
@@ -312,6 +312,22 @@ int main(void)
             }
             free(fastPixels);
         }
+
+        // Exercise the sampled downscale path used for non-integer ratios and
+        // software zoom crops.
+        uint8_t *zoomPixels = (uint8_t *)malloc(32 * 24 * 4);
+        if (!zoomPixels) RLVFail(@"could not allocate zoom fixture");
+        RLVFilterScratch zoomScratch = { NULL, 0 };
+        if (!RLVFilterRenderBiPlanarToBGRX(biPlanar, 1.5, 32, 24,
+                                           RLVCameraFilterWarm, zoomPixels, 32 * 4, &zoomScratch)) {
+            RLVFail(@"sampled cropped biplanar path failed");
+        }
+        RLVFilterScratchReset(&zoomScratch);
+        if (zoomPixels[0] == 0 && zoomPixels[1] == 0 && zoomPixels[2] == 0) {
+            RLVFail(@"sampled cropped biplanar path returned black");
+        }
+        free(zoomPixels);
+        checks++;
 
         free(previewPixels);
         CFRelease(biPlanar);

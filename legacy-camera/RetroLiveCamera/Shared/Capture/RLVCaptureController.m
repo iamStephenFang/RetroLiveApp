@@ -1185,6 +1185,17 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 {
     (void)connection;
     if (!sample) return;
+    if (captureOutput == self.videoDataOutput && self.sessionReady &&
+        CMSampleBufferDataIsReady(sample) && self.supportsFilters) {
+        // Submit straight from the sample-buffer queue so preview filtering is
+        // never delayed behind recorder appends or session work on _sessionQueue.
+        RLVCameraFilter activeFilter = self.filter;
+        if (activeFilter != RLVCameraFilterOriginal) {
+            [self.filterPreviewRenderer submitSampleBuffer:sample
+                                                    filter:activeFilter
+                                                generation:self.filterPreviewRenderer.generation];
+        }
+    }
     CFRetain(sample);
     dispatch_async(_sessionQueue, ^{
         if (self.sessionReady) {
@@ -1212,12 +1223,6 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         _latestVideoSampleBuffer = (CMSampleBufferRef)CFRetain(sample);
     }
 #endif
-    if (captureOutput == self.videoDataOutput && CMSampleBufferDataIsReady(sample) &&
-        self.supportsFilters && self.filter != RLVCameraFilterOriginal) {
-        [self.filterPreviewRenderer submitSampleBuffer:sample
-                                                filter:self.filter
-                                            generation:self.filterPreviewRenderer.generation];
-    }
     if (!self.frameRecorder) return;
     if (captureOutput == self.videoDataOutput) {
         BOOL wasRecording = self.frameRecorder.isRecording;

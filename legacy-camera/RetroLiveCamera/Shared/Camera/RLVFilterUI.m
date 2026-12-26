@@ -121,41 +121,53 @@ UIImage *RLVFilterSwatchImage(RLVCameraFilter filter, CGFloat pointSize)
         UIGraphicsEndImageContext();
         return nil;
     }
-    const double palette[4][3] = {
-        { 86.0, 146.0, 214.0 },   // sky
-        { 205.0, 140.0, 86.0 },   // ground
-        { 62.0, 128.0, 88.0 },    // hill
-        { 246.0, 208.0, 140.0 }   // sun
+    // A restrained tinted tile: three warm-neutral tones passed through the
+    // filter, finished with a soft highlight and shadow so the swatches read
+    // as polished color chips without pretending to be a scene thumbnail.
+    const double palette[3][3] = {
+        { 243.0, 236.0, 225.0 },
+        { 189.0, 174.0, 158.0 },
+        { 112.0, 100.0, 92.0 }
     };
-    UIColor *colors[4];
-    for (NSUInteger index = 0; index < 4; index++) {
+    CGFloat components[12];
+    for (NSUInteger index = 0; index < 3; index++) {
         uint8_t rgb[3];
         RLVFilterApplyRGB(filter, palette[index], rgb);
-        colors[index] = [UIColor colorWithRed:(CGFloat)rgb[0] / 255.0
-                                        green:(CGFloat)rgb[1] / 255.0
-                                         blue:(CGFloat)rgb[2] / 255.0
-                                        alpha:1.0];
+        components[index * 4 + 0] = (CGFloat)rgb[0] / 255.0;
+        components[index * 4 + 1] = (CGFloat)rgb[1] / 255.0;
+        components[index * 4 + 2] = (CGFloat)rgb[2] / 255.0;
+        components[index * 4 + 3] = 1.0;
     }
-    CGContextSetFillColorWithColor(context, colors[0].CGColor);
-    CGContextFillRect(context, CGRectMake(0.0, 0.0, pointSize, pointSize));
-    CGContextSetFillColorWithColor(context, colors[1].CGColor);
-    CGContextFillRect(context, CGRectMake(0.0, pointSize * 0.50, pointSize, pointSize * 0.50));
-    CGContextSetFillColorWithColor(context, colors[2].CGColor);
-    CGContextFillEllipseInRect(context, CGRectMake(-pointSize * 0.18, pointSize * 0.60,
-                                                   pointSize * 0.80, pointSize * 0.48));
-    CGContextSetFillColorWithColor(context, colors[3].CGColor);
-    CGContextFillEllipseInRect(context, CGRectMake(pointSize * 0.58, pointSize * 0.12,
-                                                   pointSize * 0.26, pointSize * 0.26));
-
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    CGFloat gradientColors[8] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22 };
-    CGFloat locations[2] = { 0.45, 1.0 };
-    CGGradientRef gradient = CGGradientCreateWithColorComponents(colorSpace, gradientColors, locations, 2);
+    CGFloat locations[3] = { 0.0, 0.52, 1.0 };
+    CGGradientRef baseGradient = CGGradientCreateWithColorComponents(colorSpace, components, locations, 3);
+    if (baseGradient) {
+        CGContextDrawLinearGradient(context, baseGradient,
+            CGPointMake(0.0, 0.0), CGPointMake(pointSize * 0.18, pointSize), 0);
+        CGGradientRelease(baseGradient);
+    }
+    CGFloat highlightComponents[8] = { 1.0, 1.0, 1.0, 0.20, 1.0, 1.0, 1.0, 0.0 };
+    CGFloat highlightLocations[2] = { 0.0, 1.0 };
+    CGGradientRef highlight = CGGradientCreateWithColorComponents(colorSpace, highlightComponents,
+                                                                  highlightLocations, 2);
+    if (highlight) {
+        CGContextSaveGState(context);
+        CGContextClipToRect(context, CGRectMake(0.0, 0.0, pointSize, pointSize));
+        CGContextDrawRadialGradient(context, highlight,
+            CGPointMake(pointSize * 0.26, pointSize * 0.20), 0.0,
+            CGPointMake(pointSize * 0.26, pointSize * 0.20), pointSize * 0.78, 0);
+        CGContextRestoreGState(context);
+        CGGradientRelease(highlight);
+    }
+    CGFloat shadowComponents[8] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.16 };
+    CGFloat shadowLocations[2] = { 0.0, 1.0 };
+    CGGradientRef shadow = CGGradientCreateWithColorComponents(colorSpace, shadowComponents,
+                                                                shadowLocations, 2);
     CGColorSpaceRelease(colorSpace);
-    if (gradient) {
-        CGContextDrawLinearGradient(context, gradient,
-            CGPointMake(0.0, pointSize * 0.45), CGPointMake(0.0, pointSize), 0);
-        CGGradientRelease(gradient);
+    if (shadow) {
+        CGContextDrawLinearGradient(context, shadow,
+            CGPointMake(0.0, pointSize * 0.50), CGPointMake(0.0, pointSize), 0);
+        CGGradientRelease(shadow);
     }
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();

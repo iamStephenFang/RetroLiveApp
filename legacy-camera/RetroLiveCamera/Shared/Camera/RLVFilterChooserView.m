@@ -78,7 +78,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
         self.clipsToBounds = YES;
         _interactionEnabled = YES;
-        _selectedFilter = RLVCameraFilterOriginal;
+        _selectedFilter = (RLVCameraFilter)NSNotFound;
 
         UIView *separator = [[UIView alloc] initWithFrame:CGRectZero];
         separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
@@ -152,7 +152,11 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 
 - (void)setSelectedFilter:(RLVCameraFilter)selectedFilter
 {
-    if (!RLVCameraFilterIsValid(selectedFilter)) selectedFilter = RLVCameraFilterOriginal;
+    // Original is the unfiltered state and never shows a selection highlight:
+    // a fresh camera starts with no filter chosen at all.
+    if (selectedFilter == RLVCameraFilterOriginal || !RLVCameraFilterIsValid(selectedFilter)) {
+        selectedFilter = (RLVCameraFilter)NSNotFound;
+    }
     if (_selectedFilter == selectedFilter) {
         [self updateSelectionAppearance];
         return;
@@ -173,14 +177,14 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     UIColor *activeColor = [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0];
     UIColor *idleBorder = [UIColor colorWithWhite:1.0 alpha:0.22];
     for (RLVFilterChooserCell *cell in self.cells) {
-        BOOL selected = cell.filter == self.selectedFilter;
+        BOOL selected = self.selectedFilter != (RLVCameraFilter)NSNotFound && cell.filter == self.selectedFilter;
         cell.thumbnailView.layer.borderColor = (selected ? activeColor : idleBorder).CGColor;
         cell.thumbnailView.layer.borderWidth = selected ? 2.0 : 1.0;
         cell.titleLabel.textColor = selected ? activeColor : [UIColor colorWithWhite:0.94 alpha:1.0];
         cell.accessibilityTraits = UIAccessibilityTraitButton |
             (selected ? UIAccessibilityTraitSelected : 0);
     }
-    RLVFilterChooserCell *selectedCell = [self cellForFilter:self.selectedFilter];
+    RLVFilterChooserCell *selectedCell = self.selectedFilter == (RLVCameraFilter)NSNotFound ? nil : [self cellForFilter:self.selectedFilter];
     if (selectedCell) {
         CGRect visible = selectedCell.frame;
         CGFloat minX = CGRectGetMinX(visible) - RLVFilterChooserSideInset;
@@ -208,7 +212,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     if (![sender isKindOfClass:[RLVFilterChooserCell class]]) return;
     RLVCameraFilter filter = [(RLVFilterChooserCell *)sender filter];
     if (!RLVCameraFilterIsValid(filter)) return;
-    self.selectedFilter = filter;
+    self.selectedFilter = (filter == RLVCameraFilterOriginal) ? (RLVCameraFilter)NSNotFound : filter;
     if ([self.delegate respondsToSelector:@selector(filterChooserView:didSelectFilter:)]) {
         [self.delegate filterChooserView:self didSelectFilter:filter];
     }

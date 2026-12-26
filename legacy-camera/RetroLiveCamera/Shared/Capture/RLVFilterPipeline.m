@@ -4,6 +4,7 @@
 #import <ImageIO/ImageIO.h>
 #import <math.h>
 #import <stdlib.h>
+#import <dispatch/dispatch.h>
 #import <string.h>
 
 static const int32_t RLVFilterFixedDivisor = 1024;
@@ -30,6 +31,50 @@ static BOOL RLVEnsureScratch(RLVFilterScratch *scratch, size_t required)
     scratch->bytes = resized;
     scratch->capacity = required;
     return YES;
+}
+
+static int32_t RLVFilterLUTY[2][6][3][256];
+static int32_t RLVFilterLUTCb[2][6][3][256];
+static int32_t RLVFilterLUTCr[2][6][3][256];
+static int32_t RLVFilterLUTBias[2][6][3];
+
+static void RLVFilterBuildLUTCache(void)
+{
+    for (int range = 0; range < 2; range++) {
+        for (int filterIndex = 0; filterIndex < 6; filterIndex++) {
+            int16_t matrix[9];
+            int32_t postBias[3];
+            if (!RLVFilterBuildYCbCrMatrix((RLVCameraFilter)filterIndex, range == 1,
+                                           matrix, postBias, RLVFilterFixedDivisor)) continue;
+            for (int channel = 0; channel < 3; channel++) {
+                RLVFilterLUTBias[range][filterIndex][channel] = postBias[channel];
+                for (int value = 0; value < 256; value++) {
+                    RLVFilterLUTY[range][filterIndex][channel][value] =
+                        (int32_t)matrix[0 * 3 + channel] * value;
+                    RLVFilterLUTCb[range][filterIndex][channel][value] =
+                        (int32_t)matrix[1 * 3 + channel] * value;
+                    RLVFilterLUTCr[range][filterIndex][channel][value] =
+                        (int32_t)matrix[2 * 3 + channel] * value;
+                }
+            }
+        }
+    }
+}
+
+static void RLVFilterEnsureLUTCache(void)
+{
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        RLVFilterBuildLUTCache();
+    });
+}
+
+static inline uint8_t RLVFilterLUTClamp(int32_t sum)
+{
+    int32_t value = sum >> 10;
+    if (value < 0) return 0;
+    if (value > 255) return 255;
+    return (uint8_t)value;
 }
 
 BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
@@ -79,35 +124,7 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
     if (cropChromaX + cropChromaWidth > chromaWidth) cropChromaX = chromaWidth - cropChromaWidth;
     if (cropChromaY + cropChromaHeight > chromaHeight) cropChromaY = chromaHeight - cropChromaHeight;
 
-    int16_t matrix[9];
-    int32_t postBias[3];
-    if (!RLVFilterBuildYCbCrMatrix(filter, fullRange, matrix, postBias, RLVFilterFixedDivisor)) return NO;
-
-    size_t sourceChromaPlaneSize = cropChromaWidth * cropChromaHeight;
-    size_t scaledLumaSize = outputWidth * outputHeight;
-    size_t offsetCb = RLVAlignScratchOffset(0);
-    size_t offsetCr = RLVAlignScratchOffset(offsetCb + sourceChromaPlaneSize);
-    size_t offsetY = RLVAlignScratchOffset(offsetCr + sourceChromaPlaneSize);
-    // vImageMatrixMultiply_Planar8 requires every plane to share the same
-    // dimensions, so upsample chroma to the full output size as well.
-    size_t offsetScaledCb = RLVAlignScratchOffset(offsetY + scaledLumaSize);
-    size_t offsetScaledCr = RLVAlignScratchOffset(offsetScaledCb + scaledLumaSize);
-    size_t offsetR = RLVAlignScratchOffset(offsetScaledCr + scaledLumaSize);
-    size_t offsetG = RLVAlignScratchOffset(offsetR + scaledLumaSize);
-    size_t offsetB = RLVAlignScratchOffset(offsetG + scaledLumaSize);
-    size_t totalScratch = RLVAlignScratchOffset(offsetB + scaledLumaSize);
-    if (!RLVEnsureScratch(scratch, totalScratch)) return NO;
-    uint8_t *scratchBytes = (uint8_t *)scratch->bytes;
-
-    vImage_Buffer sourceChromaCb = { scratchBytes + offsetCb, cropChromaHeight, cropChromaWidth, cropChromaWidth };
-    vImage_Buffer sourceChromaCr = { scratchBytes + offsetCr, cropChromaHeight, cropChromaWidth, cropChromaWidth };
-    vImage_Buffer scaledY = { scratchBytes + offsetY, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer scaledCb = { scratchBytes + offsetScaledCb, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer scaledCr = { scratchBytes + offsetScaledCr, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer redPlane = { scratchBytes + offsetR, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer greenPlane = { scratchBytes + offsetG, outputHeight, outputWidth, outputWidth };
-    vImage_Buffer bluePlane = { scratchBytes + offsetB, outputHeight, outputWidth, outputWidth };
-
+    RLVFilterEnsureLUTCache();
     CVPixelBufferLockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
     const uint8_t *lumaBase = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(source, 0);
     const uint8_t *chromaBase = (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(source, 1);
@@ -118,73 +135,235 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
         return NO;
     }
 
-    vImage_Error error = kvImageNoError;
     BOOL fullFrame = (cropX == 0 && cropY == 0 && cropWidth == width && cropHeight == height);
     BOOL sameSize = fullFrame && outputWidth == width && outputHeight == height;
     BOOL halfScale = fullFrame && outputWidth * 2u == width && outputHeight * 2u == height &&
         cropChromaWidth == outputWidth && cropChromaHeight == outputHeight;
-    uint8_t *scaledYBytes = (uint8_t *)scaledY.data;
-    uint8_t *scaledCbBytes = (uint8_t *)scaledCb.data;
-    uint8_t *scaledCrBytes = (uint8_t *)scaledCr.data;
-    if (halfScale) {
-        // 2x2 box downsample luma; the half-resolution chroma plane already
-        // matches the output plane size, so it only needs deinterleaving.
-        for (size_t row = 0; row < outputHeight; row++) {
-            const uint8_t *row0 = lumaBase + (row * 2u) * lumaStride;
-            const uint8_t *row1 = row0 + lumaStride;
-            uint8_t *destinationRow = scaledYBytes + row * outputWidth;
+    size_t boxFactor = 0;
+    if (fullFrame && !sameSize && !halfScale &&
+        outputWidth < width && outputHeight < height &&
+        width % outputWidth == 0 && height % outputHeight == 0) {
+        size_t candidate = width / outputWidth;
+        if (candidate >= 4 && candidate <= 8 && (candidate & 1u) == 0 &&
+            height / outputHeight == candidate &&
+            cropChromaWidth == outputWidth * (candidate / 2u) &&
+            cropChromaHeight == outputHeight * (candidate / 2u)) {
+            boxFactor = candidate;
+        }
+    }
+
+    BOOL canSampleDownscale = outputWidth <= cropWidth && outputHeight <= cropHeight &&
+        outputWidth <= 512 && outputHeight <= 512 && width <= 65535 && height <= 65535;
+    if (sameSize || halfScale || boxFactor > 0 || canSampleDownscale) {
+        // Lookup-table YCbCr -> filtered BGRX: a 3x3 matrix plus bias becomes
+        // nine table reads and adds per pixel, avoiding planar scratch buffers
+        // and two extra vImage passes on the 4S.
+        int rangeIndex = fullRange ? 1 : 0;
+        int filterIndex = (int)filter;
+        const int32_t *yR = RLVFilterLUTY[rangeIndex][filterIndex][0];
+        const int32_t *yG = RLVFilterLUTY[rangeIndex][filterIndex][1];
+        const int32_t *yB = RLVFilterLUTY[rangeIndex][filterIndex][2];
+        const int32_t *cbR = RLVFilterLUTCb[rangeIndex][filterIndex][0];
+        const int32_t *cbG = RLVFilterLUTCb[rangeIndex][filterIndex][1];
+        const int32_t *cbB = RLVFilterLUTCb[rangeIndex][filterIndex][2];
+        const int32_t *crR = RLVFilterLUTCr[rangeIndex][filterIndex][0];
+        const int32_t *crG = RLVFilterLUTCr[rangeIndex][filterIndex][1];
+        const int32_t *crB = RLVFilterLUTCr[rangeIndex][filterIndex][2];
+        int32_t biasR = RLVFilterLUTBias[rangeIndex][filterIndex][0];
+        int32_t biasG = RLVFilterLUTBias[rangeIndex][filterIndex][1];
+        int32_t biasB = RLVFilterLUTBias[rangeIndex][filterIndex][2];
+        if (sameSize || halfScale) {
+            for (size_t row = 0; row < outputHeight; row++) {
+                const uint8_t *sourceLuma = NULL;
+                const uint8_t *sourceLuma1 = NULL;
+                const uint8_t *sourceChroma = chromaBase + (sameSize ? row / 2u : row) * chromaStride;
+                if (sameSize) {
+                    sourceLuma = lumaBase + row * lumaStride;
+                } else {
+                    sourceLuma = lumaBase + (row * 2u) * lumaStride;
+                    sourceLuma1 = sourceLuma + lumaStride;
+                }
+                uint8_t *destinationRow = destination + row * destinationBytesPerRow;
+                for (size_t column = 0; column < outputWidth; column++) {
+                    int32_t y;
+                    if (sameSize) {
+                        y = sourceLuma[column];
+                    } else {
+                        size_t sourceColumn = column * 2u;
+                        y = (sourceLuma[sourceColumn] + sourceLuma[sourceColumn + 1u] +
+                             sourceLuma1[sourceColumn] + sourceLuma1[sourceColumn + 1u] + 2u) >> 2;
+                    }
+                    size_t chromaColumn = sameSize ? (column / 2u) * 2u : column * 2u;
+                    int32_t cb = sourceChroma[chromaColumn];
+                    int32_t cr = sourceChroma[chromaColumn + 1u];
+                    uint32_t packed = 0xFF000000u |
+                        ((uint32_t)RLVFilterLUTClamp(yR[y] + cbR[cb] + crR[cr] + biasR) << 16) |
+                        ((uint32_t)RLVFilterLUTClamp(yG[y] + cbG[cb] + crG[cr] + biasG) << 8) |
+                        (uint32_t)RLVFilterLUTClamp(yB[y] + cbB[cb] + crB[cr] + biasB);
+                    *(uint32_t *)(destinationRow + column * 4u) = packed;
+                }
+            }
+        } else if (boxFactor > 0) {
+            // 4x, 6x, or 8x full-frame downsample (for example 720p/1080p
+            // sensor presets): average each output cell and reuse the LUT.
+            size_t factor = boxFactor;
+            size_t chromaFactor = factor / 2u;
+            uint32_t lumaCount = (uint32_t)(factor * factor);
+            uint32_t chromaCount = (uint32_t)(chromaFactor * chromaFactor);
+            uint32_t lumaInv = (65536u + lumaCount / 2u) / lumaCount;
+            uint32_t chromaInv = (65536u + chromaCount / 2u) / chromaCount;
+            for (size_t row = 0; row < outputHeight; row++) {
+                const uint8_t *lumaStart = lumaBase + row * factor * lumaStride;
+                const uint8_t *chromaStart = chromaBase + row * chromaFactor * chromaStride;
+                uint8_t *destinationRow = destination + row * destinationBytesPerRow;
+                for (size_t column = 0; column < outputWidth; column++) {
+                    uint32_t lumaSum = 0;
+                    size_t lumaColumnStart = column * factor;
+                    for (size_t yIndex = 0; yIndex < factor; yIndex++) {
+                        const uint8_t *lumaRow = lumaStart + yIndex * lumaStride + lumaColumnStart;
+                        for (size_t xIndex = 0; xIndex < factor; xIndex++) {
+                            lumaSum += lumaRow[xIndex];
+                        }
+                    }
+                    uint32_t cbSum = 0;
+                    uint32_t crSum = 0;
+                    size_t chromaColumnStart = column * chromaFactor * 2u;
+                    for (size_t yIndex = 0; yIndex < chromaFactor; yIndex++) {
+                        const uint8_t *chromaRow = chromaStart + yIndex * chromaStride + chromaColumnStart;
+                        for (size_t xIndex = 0; xIndex < chromaFactor; xIndex++) {
+                            cbSum += chromaRow[xIndex * 2u];
+                            crSum += chromaRow[xIndex * 2u + 1u];
+                        }
+                    }
+                    int32_t y = (int32_t)((lumaSum * lumaInv + 32768u) >> 16);
+                    int32_t cb = (int32_t)((cbSum * chromaInv + 32768u) >> 16);
+                    int32_t cr = (int32_t)((crSum * chromaInv + 32768u) >> 16);
+                    uint32_t packed = 0xFF000000u |
+                        ((uint32_t)RLVFilterLUTClamp(yR[y] + cbR[cb] + crR[cr] + biasR) << 16) |
+                        ((uint32_t)RLVFilterLUTClamp(yG[y] + cbG[cb] + crG[cr] + biasG) << 8) |
+                        (uint32_t)RLVFilterLUTClamp(yB[y] + cbB[cb] + crB[cr] + biasB);
+                    *(uint32_t *)(destinationRow + column * 4u) = packed;
+                }
+            }
+        } else {
+            // Any remaining downscale (non-integer sensor ratios or software
+            // zoom crops): sample a 2x2 cell for luma and chroma, still through
+            // the cached lookup table and without vImage work buffers.
+            uint16_t lx0[512], lx1[512], cx0[512], cx1[512];
+            uint16_t ly0[512], ly1[512], cy0[512], cy1[512];
             for (size_t column = 0; column < outputWidth; column++) {
-                size_t sourceColumn = column * 2u;
-                destinationRow[column] = (uint8_t)((row0[sourceColumn] + row0[sourceColumn + 1u] +
-                    row1[sourceColumn] + row1[sourceColumn + 1u] + 2u) >> 2);
+                size_t l0 = cropX + (column * cropWidth) / outputWidth;
+                size_t l1q = ((column + 1u) * cropWidth) / outputWidth;
+                size_t l1 = l1q > 0 ? l1q - 1u : 0;
+                l0 = MIN(l0, cropX + cropWidth - 1u);
+                l1 = MIN(MAX(l1, l0 - cropX), cropX + cropWidth - 1u);
+                if (l1 < l0) l1 = l0;
+                lx0[column] = (uint16_t)l0;
+                lx1[column] = (uint16_t)l1;
+                size_t c0 = (column * cropChromaWidth) / outputWidth;
+                size_t c1q = ((column + 1u) * cropChromaWidth) / outputWidth;
+                size_t c1 = c1q > 0 ? c1q - 1u : 0;
+                if (c1 < c0) c1 = c0;
+                if (c1 >= cropChromaWidth) c1 = cropChromaWidth - 1u;
+                cx0[column] = (uint16_t)(cropChromaX + c0);
+                cx1[column] = (uint16_t)(cropChromaX + c1);
+            }
+            for (size_t row = 0; row < outputHeight; row++) {
+                size_t l0 = cropY + (row * cropHeight) / outputHeight;
+                size_t l1q = ((row + 1u) * cropHeight) / outputHeight;
+                size_t l1 = l1q > 0 ? l1q - 1u : 0;
+                if (l1 < l0 - cropY) l1 = l0 - cropY;
+                if (l1 >= cropY + cropHeight) l1 = cropY + cropHeight - 1u;
+                ly0[row] = (uint16_t)l0;
+                ly1[row] = (uint16_t)l1;
+                size_t c0 = (row * cropChromaHeight) / outputHeight;
+                size_t c1q = ((row + 1u) * cropChromaHeight) / outputHeight;
+                size_t c1 = c1q > 0 ? c1q - 1u : 0;
+                if (c1 < c0) c1 = c0;
+                if (c1 >= cropChromaHeight) c1 = cropChromaHeight - 1u;
+                cy0[row] = (uint16_t)(cropChromaY + c0);
+                cy1[row] = (uint16_t)(cropChromaY + c1);
+            }
+            for (size_t row = 0; row < outputHeight; row++) {
+                const uint8_t *lumaRow0 = lumaBase + (size_t)ly0[row] * lumaStride;
+                const uint8_t *lumaRow1 = lumaBase + (size_t)ly1[row] * lumaStride;
+                const uint8_t *chromaRow0 = chromaBase + (size_t)cy0[row] * chromaStride;
+                const uint8_t *chromaRow1 = chromaBase + (size_t)cy1[row] * chromaStride;
+                uint8_t *destinationRow = destination + row * destinationBytesPerRow;
+                for (size_t column = 0; column < outputWidth; column++) {
+                    size_t xa = lx0[column];
+                    size_t xb = lx1[column];
+                    int32_t y = ((int32_t)lumaRow0[xa] + lumaRow0[xb] +
+                                 lumaRow1[xa] + lumaRow1[xb] + 2) >> 2;
+                    size_t cxa = (size_t)cx0[column] * 2u;
+                    size_t cxb = (size_t)cx1[column] * 2u;
+                    int32_t cb = ((int32_t)chromaRow0[cxa] + chromaRow0[cxb] +
+                                  chromaRow1[cxa] + chromaRow1[cxb] + 2) >> 2;
+                    int32_t cr = ((int32_t)chromaRow0[cxa + 1u] + chromaRow0[cxb + 1u] +
+                                  chromaRow1[cxa + 1u] + chromaRow1[cxb + 1u] + 2) >> 2;
+                    uint32_t packed = 0xFF000000u |
+                        ((uint32_t)RLVFilterLUTClamp(yR[y] + cbR[cb] + crR[cr] + biasR) << 16) |
+                        ((uint32_t)RLVFilterLUTClamp(yG[y] + cbG[cb] + crG[cr] + biasG) << 8) |
+                        (uint32_t)RLVFilterLUTClamp(yB[y] + cbB[cb] + crB[cr] + biasB);
+                    *(uint32_t *)(destinationRow + column * 4u) = packed;
+                }
             }
         }
-        for (size_t row = 0; row < outputHeight; row++) {
-            const uint8_t *sourceRow = chromaBase + (row * chromaStride);
-            uint8_t *cbRow = scaledCbBytes + row * outputWidth;
-            uint8_t *crRow = scaledCrBytes + row * outputWidth;
-            for (size_t column = 0; column < outputWidth; column++) {
-                cbRow[column] = sourceRow[column * 2u];
-                crRow[column] = sourceRow[column * 2u + 1u];
-            }
-        }
-    } else if (sameSize) {
-        // Full-size output: copy luma rows and upsample chroma 2x by pixel
-        // replication so every plane fed to vImage has output dimensions.
-        for (size_t row = 0; row < outputHeight; row++) {
-            memcpy(scaledYBytes + row * outputWidth, lumaBase + row * lumaStride, outputWidth);
-        }
-        for (size_t row = 0; row < outputHeight; row++) {
-            const uint8_t *sourceRow = chromaBase + (row / 2u) * chromaStride;
-            uint8_t *cbRow = scaledCbBytes + row * outputWidth;
-            uint8_t *crRow = scaledCrBytes + row * outputWidth;
-            for (size_t column = 0; column < outputWidth; column++) {
-                size_t sourceColumn = (column / 2u) * 2u;
-                cbRow[column] = sourceRow[sourceColumn];
-                crRow[column] = sourceRow[sourceColumn + 1u];
-            }
-        }
-    } else {
-        const uint8_t *croppedChroma = chromaBase + cropChromaY * chromaStride + cropChromaX * 2u;
-        const void *chromaChannels[2] = { (const void *)croppedChroma, (const void *)(croppedChroma + 1) };
-        const vImage_Buffer *planarDestinations[2] = { &sourceChromaCb, &sourceChromaCr };
-        error = vImageConvert_ChunkyToPlanar8(chromaChannels, planarDestinations, 2, 2,
-                                               (vImagePixelCount)cropChromaWidth,
-                                               (vImagePixelCount)cropChromaHeight,
-                                               chromaStride, kvImageNoFlags);
-        if (error == kvImageNoError) {
-            vImage_Buffer sourceLuma = {
-                (void *)(lumaBase + cropY * lumaStride + cropX),
-                (vImagePixelCount)cropHeight, (vImagePixelCount)cropWidth, lumaStride
-            };
-            error = vImageScale_Planar8(&sourceLuma, &scaledY, NULL, kvImageNoFlags);
-        }
-        if (error == kvImageNoError) {
-            error = vImageScale_Planar8(&sourceChromaCb, &scaledCb, NULL, kvImageNoFlags);
-        }
-        if (error == kvImageNoError) {
-            error = vImageScale_Planar8(&sourceChromaCr, &scaledCr, NULL, kvImageNoFlags);
-        }
+        CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
+        return YES;
+    }
+
+    int16_t matrix[9];
+    int32_t postBias[3];
+    if (!RLVFilterBuildYCbCrMatrix(filter, fullRange, matrix, postBias, RLVFilterFixedDivisor)) {
+        CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
+        return NO;
+    }
+
+    size_t sourceChromaPlaneSize = cropChromaWidth * cropChromaHeight;
+    size_t scaledLumaSize = outputWidth * outputHeight;
+    size_t offsetCb = RLVAlignScratchOffset(0);
+    size_t offsetCr = RLVAlignScratchOffset(offsetCb + sourceChromaPlaneSize);
+    size_t offsetY = RLVAlignScratchOffset(offsetCr + sourceChromaPlaneSize);
+    size_t offsetScaledCb = RLVAlignScratchOffset(offsetY + scaledLumaSize);
+    size_t offsetScaledCr = RLVAlignScratchOffset(offsetScaledCb + scaledLumaSize);
+    size_t offsetR = RLVAlignScratchOffset(offsetScaledCr + scaledLumaSize);
+    size_t offsetG = RLVAlignScratchOffset(offsetR + scaledLumaSize);
+    size_t offsetB = RLVAlignScratchOffset(offsetG + scaledLumaSize);
+    size_t totalScratch = RLVAlignScratchOffset(offsetB + scaledLumaSize);
+    if (!RLVEnsureScratch(scratch, totalScratch)) {
+        CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
+        return NO;
+    }
+    uint8_t *scratchBytes = (uint8_t *)scratch->bytes;
+    vImage_Buffer sourceChromaCb = { scratchBytes + offsetCb, cropChromaHeight, cropChromaWidth, cropChromaWidth };
+    vImage_Buffer sourceChromaCr = { scratchBytes + offsetCr, cropChromaHeight, cropChromaWidth, cropChromaWidth };
+    vImage_Buffer scaledY = { scratchBytes + offsetY, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer scaledCb = { scratchBytes + offsetScaledCb, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer scaledCr = { scratchBytes + offsetScaledCr, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer redPlane = { scratchBytes + offsetR, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer greenPlane = { scratchBytes + offsetG, outputHeight, outputWidth, outputWidth };
+    vImage_Buffer bluePlane = { scratchBytes + offsetB, outputHeight, outputWidth, outputWidth };
+
+    const uint8_t *croppedChroma = chromaBase + cropChromaY * chromaStride + cropChromaX * 2u;
+    const void *chromaChannels[2] = { (const void *)croppedChroma, (const void *)(croppedChroma + 1) };
+    const vImage_Buffer *planarDestinations[2] = { &sourceChromaCb, &sourceChromaCr };
+    vImage_Error error = vImageConvert_ChunkyToPlanar8(chromaChannels, planarDestinations, 2, 2,
+                                                       (vImagePixelCount)cropChromaWidth,
+                                                       (vImagePixelCount)cropChromaHeight,
+                                                       chromaStride, kvImageNoFlags);
+    if (error == kvImageNoError) {
+        vImage_Buffer sourceLuma = {
+            (void *)(lumaBase + cropY * lumaStride + cropX),
+            (vImagePixelCount)cropHeight, (vImagePixelCount)cropWidth, lumaStride
+        };
+        error = vImageScale_Planar8(&sourceLuma, &scaledY, NULL, kvImageNoFlags);
+    }
+    if (error == kvImageNoError) {
+        error = vImageScale_Planar8(&sourceChromaCb, &scaledCb, NULL, kvImageNoFlags);
+    }
+    if (error == kvImageNoError) {
+        error = vImageScale_Planar8(&sourceChromaCr, &scaledCr, NULL, kvImageNoFlags);
     }
     CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
     if (error != kvImageNoError) return NO;
