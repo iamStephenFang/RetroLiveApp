@@ -27,15 +27,20 @@ result bundle reports the expected discovered test count.
 
 ## Common repository gates
 
+These gates apply to every change in the affected area; feature specifications
+link here instead of repeating them.
+
+- `git diff --check`.
+- `plutil -lint` for affected `.strings` and `PrivacyInfo.xcprivacy` bundles.
+- Current-SDK compilation of affected camera/importer targets without raising
+  deployment targets or using APIs above the target compatibility floor.
+- `python3 tools/test-localizations/run.py` for affected targets.
+- Existing shared Manifest fixtures, transfer-router checks, and asset-store
+  regression checks remain green.
+
 Run the commands documented under [Run the checks](../../README.md#run-the-checks) for
-the affected area. Every documentation or source change must also pass:
-
-```sh
-git diff --check
-```
-
-For affected bundles, run `plutil -lint`. When both camera schemes are built in
-parallel, use separate `-derivedDataPath` values to avoid build-database locking.
+the affected area. When both camera schemes are built in parallel, use separate
+`-derivedDataPath` values to avoid build-database locking.
 
 ## Verification ownership
 

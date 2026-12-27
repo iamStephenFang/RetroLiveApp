@@ -62,9 +62,7 @@ The feature is repository-complete when all checks below pass:
 
 1. Both camera targets contain the same shared transfer sources and the project can be inspected by xcodebuild -list.
 2. The host-side router integration test verifies health, failed and successful pairing, bearer authorization, device information, pagination, manifest/photo access, normal and suffix ranges, 404, and 416.
-3. Existing Manifest, parser, and asset-store checks remain green.
-4. plutil -lint and git diff --check pass.
-5. Both targets compile with the current SDK using the existing host-compatible deployment and architecture overrides.
+3. Common repository gates pass (see [Verification Guide](../reference/verification-guide.md)), including existing Manifest, parser, and asset-store checks and both-target current-SDK builds with the existing host-compatible deployment and architecture overrides.
 
 The feature is device-accepted only after recording all of the following on one iOS 6 Legacy device and one iOS 8 Classic device:
 

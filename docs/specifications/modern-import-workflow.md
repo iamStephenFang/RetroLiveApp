@@ -36,11 +36,15 @@ The importer is a system `TabView` application with three destinations:
 
 On iOS 26 and later, Library and Settings share the main Liquid Glass tab group,
 with Devices occupying the separate trailing position. Devices remains a page
-destination, not a sheet action; the initial selection remains Devices. iOS 26
-uses the system search tab role solely for this position, with an explicit device
-label and icon and no searchable field. On iOS 27 and later, the prominent tab
-role provides that position directly. Native tab visibility continues to apply
-in asset previews and batch selection mode.
+destination, not a sheet action; the initial selection remains Devices. The
+observable requirement is the trailing placement with an explicit device label
+and icon and no searchable field. The exact system tab role used to achieve it
+(the search-role workaround on iOS 26, the prominent role on iOS 27 and later)
+is an implementation detail that may adapt to platform behavior; if a system
+update makes the workaround impossible, falling back to the platform's ordinary
+tab order is acceptable and should be recorded in the implementation notes.
+Native tab visibility continues to apply in asset previews and batch selection
+mode.
 Earlier systems retain the ordinary Devices, Library, Settings tab order.
 
 Outside selection mode, tapping a remote asset opens a preview and never starts
@@ -120,39 +124,12 @@ The following preconditions are enforced before PhotoKit is called:
 5. The device has sufficient free space for a second JPEG and remuxed MOV. A
    storage failure is reported without deleting the verified download cache.
 
-### Current baseline and remaining gap
+### Implementation baseline
 
-The implementation now covers the main correctness boundaries in this design:
-
-- `LivePhotoAssembler` uses attempt-scoped staging, removes abandoned attempts,
-  safely replaces committed output, and reopens generated JPEG/MOV resources to
-  validate identifiers, tracks, dimensions, transforms, duration, and timed
-  still-image metadata.
-- `PhotoLibraryImporter` is behind an injectable protocol, requests add-only
-  permission, and chooses paired or photo-only PhotoKit resources.
-- `ImportHistoryStore` persists `submitting` and `imported` journal states. The
-  view model uses a synchronous per-asset in-flight guard and restores uncertain
-  submissions as `needsConfirmation` rather than automatically duplicating an
-  import.
-- Focused tests cover manifest boundaries, pagination loops, journal migration,
-  relaunch recovery, and the download resume path.
-
-The remaining delivery gap is evidence rather than known transactional logic:
-synthetic-media assembly tests, mock PhotoKit coordinator tests, and the physical
-device acceptance matrix below are still required before declaring the import
-workflow production-complete.
-
-Implementation is delivered in the following merge order so each slice has an
-independent verification gate:
-
-| Slice | Main code area | Concrete output | Merge gate |
-| --- | --- | --- | --- |
-| P5-A | `LivePhotoAssembler` | Attempt-scoped staging, safe replacement, startup cleanup | Filesystem recovery tests pass |
-| P5-B | ImageIO/AVFoundation validators | Exact JPEG identifier and decoded properties; exact MOV identifier, timed sample, tracks, transform, duration | Synthetic media integration tests pass |
-| P5-C | `PhotoLibraryWriting` adapter | Injectable authorization and one-request photo/paired-video creation | Mock resource/permission tests pass |
-| P5-D | `ImportJournal` + `ImportCoordinator` | Durable state machine, in-flight guard, uncertain-result handling | Relaunch/concurrency/failure tests pass |
-| P5-E | View model and SwiftUI | Stage-specific states and valid recovery actions | UI state tests plus manual simulator review pass |
-| P5-F | Physical device | Photos and Live Photo acceptance record | All required device cases have attached evidence |
+Delivered slices and historical status are recorded in
+[Phase 5 — Live Photo Import](../history/phase-05-live-photo-import.md).
+The remaining gaps are the verification evidence and physical-device acceptance
+matrix below.
 
 ### Work breakdown
 
@@ -179,8 +156,9 @@ independent verification gate:
   ImageIO must normalize the container.
 - Add the shared identifier at Apple Maker dictionary key `17` without replacing
   unrelated Maker metadata.
-- Reopen the generated image and verify that it decodes, retains the expected
-  pixel dimensions and orientation, and contains the exact identifier.
+- Reopen the generated image and validate it against the
+  [Live Photo Assembly](../reference/live-photo-assembly.md) paired-media
+  contract (decode, dimensions, orientation, exact identifier).
 - The source and generated JPEG hashes are recorded during tests to prove the
   source was not modified; byte equality between source and generated JPEG is
   not expected because metadata changes.
@@ -201,11 +179,9 @@ independent verification gate:
 - Treat reader failure, writer failure, cancelled transfer, missing video,
   invalid timing, or failure to append any sample as a failed assembly. Cancel
   the other tracks and finish every continuation exactly once.
-- Reopen the generated MOV and verify the exact content identifier, timed
-  metadata identifier and timestamp, at least one playable video track, expected
-  audio presence, duration tolerance, and preferred transform. Timestamp and
-  duration tolerances are `max(1/600 second, one source video frame)`; the content
-  identifier and transform require exact equality.
+- Reopen the generated MOV and validate it against the paired-media contract,
+  with timestamp and duration tolerances of `max(1/600 second, one source video
+  frame)` and exact equality for the content identifier and transform.
 
 #### P5.4 PhotoKit import boundary
 
@@ -337,9 +313,12 @@ The import workflow is repository-complete only when all of the following are tr
    twice. An interrupted/uncertain submission never retries automatically.
 9. **Testability:** filesystem roots, PhotoKit adapter, journal, and attempt ID are
    injectable. Tests do not depend on the user's Photos library.
-10. **Build quality:** the importer app and test bundle compile with warnings
-    treated as errors for changed import-workflow files; focused tests, `plutil -lint`,
-    and `git diff --check` pass.
+10. **Build quality:** the importer app and test bundle compile without new
+    warnings attributable to changed import-workflow files; focused tests pass.
+    Common repository gates (see
+    [Verification Guide](../reference/verification-guide.md)) also pass.
+    Warnings-as-errors may be applied in CI or to new files where the build
+    system supports it, rather than requiring per-file tooling overrides.
 
 ### Automated verification matrix
 

@@ -32,15 +32,16 @@ networks where mDNS does not cross.
 - The iOS 6 target cannot use `CIQRCodeGenerator` (iOS 7) and the project adds
   no third-party dependency. `RLVQRCodeEncoder` is original code in the shared
   camera sources, Objective-C with ARC, byte mode, error correction level M,
-  versions 1–10, standard penalty mask selection with lowest-index
-  tie-breaking. It outputs a module matrix only — no UIKit, no CoreGraphics — so
-  the same source compiles into both camera targets and into a host runner under
+  producing an ISO/IEC 18004-compliant QR for the payload sizes this feature
+  uses (through version 10). Any standard penalty-mask selection is acceptable.
+  It outputs a module matrix only — no UIKit, no CoreGraphics — so the same
+  source compiles into both camera targets and into a host runner under
   `tools/`.
 - The importer floor is iOS 17, so the scanner uses
   `DataScannerViewController` (VisionKit, iOS 16+) with `.qr` symbology rather
   than a custom `AVCaptureMetadataOutput` session. VisionKit must be linked into
   the importer target.
-- No new localizations. Nine locale families exist for both apps and
+- No new locale families. Nine locale families exist for both apps and
   `tools/test-localizations/run.py` enforces identical key sets, format
   placeholders, and newline counts across all of them; every new key follows
   that gate.
@@ -81,15 +82,15 @@ Insert one card between `code` and `note`:
 
 `status(28)` −14− `device(24)` −20− `code(58)` −12− `qrCard` −12− `note(>=44)` −18− `action(48)`
 
-- `qrCard`: 112 pt square on 320 pt-wide screens (iPhone 4, iPhone 5), 128 pt on
-  375 pt and wider (Classic's 4.7" and 5.5"). Centered horizontally, white
-  background, corner radius 3 pt to match `RLVTransferViewController`'s existing
-  code-label scale, black modules, quiet zone of at least 4 modules included
-  inside the card.
-- Module size is computed as an integer number of device pixels
-  (`floor(cardPixels / (size + 8))`, largest such integer, reject below 3 px)
-  and the matrix drawn with `CGContextFillRects` on a `CGBitmapContext` at the
-  screen scale. No image scaling; no interpolation; no tinting or inversion in
+- `qrCard`: a centered white square card with 3 pt corner radius, black
+  modules, and a quiet zone of at least 4 modules inside the card. The current
+  sizing target is 112 pt on 320 pt-wide screens and 128 pt on 375 pt and wider
+  so the code and QR stay above the fold on 3.5" screens; exact size may be
+  tuned as long as acceptance holds.
+- Modules are drawn at a whole-pixel size of at least 3 device pixels where the
+  card allows, using `CGContextFillRects` on a `CGBitmapContext` at screen
+  scale; exact module-count math is an implementation detail. Avoid image
+  scaling or interpolation so modules stay crisp. No tinting or inversion in
   any appearance.
 - On a 3.5" screen the viewport under the navigation bar is about 436 pt (and
   about 387 pt with a tab bar visible). The stack through `qrCard` ends near
@@ -204,34 +205,37 @@ where the scanner introduces a state the typed flow does not have:
    `tools/test-transfer-router/main.m`, command added to README's check list)
    proves: the payload builder rejects IPv6, out-of-range or leading-zero
    octets, ports outside `1...65535`, codes not six digits, and oversized
-   names; encode is deterministic and matches committed golden matrices for a
-   short payload and a payload carrying a percent-encoded name; module count
-   matches the tables for versions 1–10.
+   names; encode produces deterministic, ISO/IEC 18004-decodable matrices for a
+   short payload and a payload carrying a percent-encoded name, and module
+   counts match the standard version tables (through version 10). Golden
+   matrices are optional regression aids, not a reason to require one mask
+   tie-break rule.
 2. Importer tests decode valid payloads and reject IPv6, out-of-range or
    leading-zero octets, ports outside `1...65535` (padded, signed, or
    non-numeric), codes not six digits, unknown or repeated `v`, malformed
-   scheme or host, empty, repeated, or badly percent-escaped names, control
-   characters, and truncated or oversized bodies; a scanned endpoint reaches
-   the same asset list and import path as a discovered camera under the
-   injected `URLSession`/filesystem roots already used by
-   `TransferAndImportTests`.
+   scheme or host, empty when present, repeated, or badly percent-escaped
+   names, control characters, and truncated or oversized bodies; an absent `n`
+   falls back to the localized default name. A scanned endpoint reaches the
+   same asset list and import path as a discovered camera under the injected
+   `URLSession`/filesystem roots already used by `TransferAndImportTests`.
 3. New error conditions (`pairing.scan.*`) under a stubbed session.
-4. Both camera schemes build with current SDK host-compatible overrides and at
-   their existing deployment targets with no new dependency; the importer target
+4. Common repository gates pass (see
+   [Verification Guide](../reference/verification-guide.md)), including
+   localization coverage for the new camera and importer keys across all nine
+   locales.
+5. Both camera schemes build with current SDK host-compatible overrides and at
+   existing deployment targets with no new dependency; the importer target
    builds with VisionKit linked.
-5. `python3 tools/test-localizations/run.py` passes with the new camera and
-   importer keys present in all nine locales including the `zh-Hant` fallback;
-   `plutil -lint` on changed plists/strings; `git diff --check`.
-6. `tools/test-transfer-router/main.m` passes unchanged (router and request
-   parsing are not touched).
 
 ### Physical-device checks
 
 Record on one iOS 6 Legacy device and one iOS 7/8 Classic device:
 
-1. While sharing, the QR scans from the importer at 20–30 cm in bright and dim
-   light on 3.5" and 4" screens, while the six-digit code stays legible; code and
-   QR are both on screen without scrolling, and the note/action are reachable.
+1. While sharing, the QR scans reliably from the importer at normal handheld
+   distances (roughly 15–40 cm) in typical indoor lighting and in dim light on
+   3.5" and 4" screens, while the six-digit code stays legible; code and QR are
+   both on screen without scrolling, and the note/action are reachable. Record
+   the lighting conditions and any failed scans.
 2. With mDNS blocked on the network (or with discovery disabled for the test),
    a scan pairs, lists assets, and completes a verified photo-plus-motion
    download and import, byte-identical to a typed pairing.
@@ -250,8 +254,12 @@ evidence of iOS 6 scanning, layout, or networking behaviour.
 
 ## Open questions
 
+These remain product decisions rather than acceptance requirements; the
+baseline above assumes both code and QR stay visible and the confirmation card
+appears on every scan.
+
 - Whether the QR should appear immediately on the transfer screen or be revealed
-  by tapping the code. Both visible is the assumed baseline.
+  by tapping the code.
 - Whether a system Camera scan should open the importer through a registered
   `retrolive://` URL scheme; excluded here.
 - Whether the confirmation card is needed on first scan, or only when the

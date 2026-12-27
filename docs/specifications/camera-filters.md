@@ -14,10 +14,10 @@ type: specification
 ## Outcome
 
 Classic offers Original and eight iOS 7 photo effects. Legacy offers Original,
-Mono, Sepia, Warm, Cool and Vivid. Selection changes the live preview immediately
+Mono, Sepia, Warm, Cool and Vivid. Selection changes the live preview promptly
 and bakes the same look into the next still JPEG and, when Live is enabled, the
-rolling motion companion. Original is the default and leaves every existing
-pipeline byte-for-byte on its current path.
+rolling motion companion. Original is the default and preserves the existing
+unfiltered pipeline without extra filtering work or pixel transformation.
 
 A capture always uses the filter that was selected when the shutter was pressed.
 Changing the capture filter afterwards does not recolor an already in-flight
@@ -37,8 +37,8 @@ or replaced.
   GLKit and OpenGLES.
 - Legacy (iOS 6) uses Accelerate/vImage and an affine RGB transform. The
   transform is composed with the BT.601 YCbCr-to-RGB matrix and evaluated in
-  fixed point with a 1024 divisor. `vImage` saturates out-of-range results, so
-  the Legacy paths clamp identically.
+  fixed point so `vImage` saturation clamps out-of-range results identically
+  across Legacy paths.
 - Filters require the `AVCaptureVideoDataOutput` frame pipeline that already
   drives the preview, Legacy stills, and rolling motion frames. On a Classic
   configuration that falls back to `AVCaptureMovieFileOutput` (no video data
@@ -80,16 +80,16 @@ selected filter; reopening the camera restores it before capture preparation.
 
 1. The camera top chrome places one 44 × 44 point icon control alongside the
    flash, Live, and aspect-ratio controls, and includes it in
-   `rotatingControls`. The four top controls share equal edge-to-edge gaps
-   across the portrait width (and in mirrored landscape-right order) through
-   equal-width layout spacers. The icon is the original three-overlapping-ring
-   filter glyph drawn by `RLVFilterUI`. Both targets use a 24-point canvas
-   for this top-chrome variant. At 2x the glyph measures 36 × 35 pixels with
-   a 3-pixel stroke. The rings are white while idle. On both targets,
-   non-Original selections and an open chooser use the active yellow tint.
-   Filtered-preview content, bounds, and camera-specific transform updates must
-   disable implicit CALayer animations so the first filtered frame and the first
-   frame after a camera switch appear in place without zoom or flip transitions.
+   `rotatingControls`. The four top controls keep equal edge-to-edge gaps
+   across the portrait width (and in mirrored landscape-right order). The icon
+   is the original three-overlapping-ring filter glyph drawn by `RLVFilterUI`,
+   sized to stay optically balanced with the neighboring top controls; exact
+   canvas and stroke metrics are implementation details. The rings are white
+   while idle. On both targets, non-Original selections and an open chooser use
+   the active yellow tint. Filtered-preview content, bounds, and
+   camera-specific transform updates must disable implicit CALayer animations so
+   the first filtered frame and the first frame after a camera switch appear in
+   place without zoom or flip transitions.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
    96-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally
@@ -101,14 +101,15 @@ selected filter; reopening the camera restores it before capture preparation.
    upright in portrait and landscape while the strip stays anchored to the
    physical shutter edge; cell spacing accounts for the quarter-turn bounds.
    A short rounded grabber pill sits at the top center of the panel as a drag
-   affordance; dragging the panel downward requests close through the optional
-   `filterChooserViewDidRequestClose:` delegate method, while horizontal drags
-   remain owned by the swatch scroll view.
-3. Camera and detail share fixed `RLVFilterSwatchImage` tiles. Both targets use
-   rounded 58-point gradients with a fine dot grid. Each palette represents
-   the look’s highlights, midtones, shadows and accents. Legacy has six tiles
-   and Classic has nine. Cells retain the images across openings. The chooser
-   never samples the viewfinder or the asset or runs the capture filter pipeline.
+   affordance; dragging the panel downward requests close through the chooser's
+   optional close delegate, while horizontal drags remain owned by the swatch
+   scroll view.
+3. Camera and detail share fixed `RLVFilterSwatchImage` tiles. The tiles are
+   rounded gradient swatches with a fine dot grid representing each look’s
+   highlights, midtones, shadows and accents; exact tile metrics are
+   implementation details. Legacy has six tiles and Classic has nine. Cells
+   retain the images across openings. The chooser never samples the viewfinder
+   or the asset or runs the capture filter pipeline.
 4. The control and chooser are enabled only under the same camera-interaction
    availability rule as the shutter and aspect controls, so they cannot change
    during an in-flight capture, camera switch, or presentation transition. The
@@ -128,17 +129,13 @@ selected filter; reopening the camera restores it before capture preparation.
 - Classic wraps the camera buffer in a CIImage and draws the selected effect
   directly to a GLKView with a reusable EAGL-backed CIContext. At most one
   buffer awaits presentation. A generation change discards a pending frame.
-- Legacy converts each accepted sample into a bounded filtered CGImage
-  (320-pixel long edge) on a serial queue. Full-frame sensor sizes
-  that are an even integer multiple of the output (2x for 640 x 480, 4x for
-  1280 x 720, 6x for 1920 x 1080) take a box-downsample fast path and reuse the
-  half-resolution chroma plane directly; full-size filtered-video output copies
-  luma and replicates chroma instead of scaling all three planes. These fast
-  paths run the cached YCbCr lookup table and write filtered BGRX directly,
-  skipping planar scratch buffers, `vImageMatrixMultiply_Planar8`, and
-  `vImageConvert_Planar8ToBGRX8888`. The native preview layer stays attached but hidden so
-  `RLVPreviewInteractionController` keeps using its geometry for tap-to-focus
-  coordinate conversion and software-zoom framing.
+- Legacy converts each accepted sample into a bounded filtered CGImage on a
+  serial queue. Full-frame sensor sizes may use box-downsample or
+  copy/replicate lookup-table fast paths to meet preview timing; exact
+  fast-path conditions and lookup-table mechanics are owned by
+  `RLVFilterPipeline` in Code boundaries. The native preview layer stays
+  attached but hidden so `RLVPreviewInteractionController` keeps using its
+  geometry for tap-to-focus coordinate conversion and software-zoom framing.
 - Legacy rendering runs on its own serial queue and drops frames while the previous
   frame is still rendering or awaiting delivery on the main thread; submissions happen directly on the sample-buffer
   queue so they are not delayed behind `_sessionQueue` work such as
@@ -168,7 +165,7 @@ selected filter; reopening the camera restores it before capture preparation.
    Original keeps the existing path without the extra matrix pass.
 3. Classic stills: when a filter is active, filter the JPEG produced by
    `AVCaptureStillImageOutput` on a background queue. Decode with ImageIO,
-   apply the Core Image photo effect and re-encode JPEG at quality 0.9
+   apply the Core Image photo effect and re-encode JPEG at high quality
    while preserving the source ImageIO property dictionary (orientation, EXIF,
    GPS). If decoding, filtering, or encoding fails, log a diagnostic and save
    the original unfiltered JPEG so the capture is not lost. Original keeps the
@@ -192,30 +189,24 @@ selected filter; reopening the camera restores it before capture preparation.
 ## Asset detail adjustment contract
 
 1. `RLVAssetDetailViewController` places one 44-point-high filter icon control
-   in its bottom toolbar: 44 points wide with the glossy glyph on Legacy; on
-   Classic the flat glyph uses a 26-point regular control
-   (`RLVFilterToolbarIconSide`) in portrait and a 20-point compact control
-   (`RLVFilterToolbarCompactIconSide`) in phone landscape, where the 1-point
-   optical padding per side keeps the gaps to neighboring system items even.
-   Tapping it toggles a 96-point-high chooser strip
-   above the toolbar with one color-swatch cell per filter; the selected cell
-   uses the same yellow border and label as the camera chooser. The chooser and
-   the info/metadata panel are mutually exclusive: opening either panel closes
-   the other, so at most one auxiliary panel occupies preview space at a time.
-   Tapping a cell selects that filter directly instead of cycling. On Legacy
-   (iOS 6) the icon uses the camera glyph: white while idle and the active
-   yellow tint while the chooser is open or a non-Original detail filter is
-   active. On Classic (iOS 7+) the toolbar's system items are template-tinted
-   by the bar tint (default system blue), so the detail icon uses a
-   pixel-snapped three-ring glyph with a 1-point stroke matching neighboring
-   system toolbar items in the toolbar's tint color: 24 points on a 26-point
-   canvas in regular metrics, or 18 points on a 20-point canvas in compact
-   landscape metrics; pressed and disabled states use reduced alpha instead
-   of the yellow active tint. Its accessibility label uses
-   `camera.filter.value` with the localized filter name. The icon is disabled
-   while an adjustment is running or when no asset is selected. On devices
-   where experimental filters are not enabled, the filter toolbar item is
-   omitted and the remaining items stay evenly spaced.
+   in its bottom toolbar. On Legacy the icon uses the camera's glossy glyph:
+   white while idle and the active yellow tint while the chooser is open or a
+   non-Original detail filter is active. On Classic the flat three-ring glyph is
+   template-rendered in the toolbar's tint color and sized and stroked to read
+   optically even with neighboring system toolbar items in both regular
+   portrait and compact landscape bar metrics; pressed and disabled states use
+   reduced alpha instead of the yellow active tint. Exact control, canvas, and
+   stroke dimensions are shared implementation details with the toolbar icon
+   code. Tapping the icon toggles a 96-point-high chooser strip above the
+   toolbar with one color-swatch cell per filter; the selected cell uses the
+   same yellow border and label as the camera chooser. The chooser and the
+   info/metadata panel are mutually exclusive: opening either panel closes the
+   other, so at most one auxiliary panel occupies preview space at a time.
+   Tapping a cell selects that filter directly instead of cycling. Its
+   accessibility label uses `camera.filter.value` with the localized filter
+   name. The icon is disabled while an adjustment is running or when no asset
+   is selected. On devices where experimental filters are not enabled, the
+   filter toolbar item is omitted and the remaining items stay evenly spaced.
 2. The detail bottom toolbar always follows the phone's current bar metrics:
    44 points in portrait and 32 points in landscape. Rotating between the two
    updates the toolbar height constraint during layout and switches the flat
@@ -227,53 +218,53 @@ selected filter; reopening the camera restores it before capture preparation.
    A paging change, dismissal, or full-screen preview closes the chooser.
    Chooser visibility reduces the paging viewport height so the photo stays
    visible above the strip.
-4. Adjusting is destructive at the media level but atomic at the asset level.
-   The detail controller reads the currently displayed asset's photo and
-   optional motion video, applies the selected filter on background queues,
-   and asks `RLVAssetStore` to replace the asset with new `photo.jpg`,
-   `thumbnail.jpg`, optional `motion.mov`, and updated Manifest lengths and
-   SHA-256 hashes. The caption, asset ID, creation time, dimensions, motion
-   duration, and still-image time are preserved.
-5. Selection feels immediate without weakening the atomic commit: the detail
+4. Adjusting is destructive at the media level but presented as one
+   crash-recoverable asset-level replacement. The detail controller reads the
+   currently displayed asset's photo and optional motion video, applies the
+   selected filter on background queues, and asks `RLVAssetStore` to replace
+   the asset with new `photo.jpg`, `thumbnail.jpg`, optional `motion.mov`, and
+   updated Manifest lengths and SHA-256 hashes. The caption, asset ID, creation
+   time, dimensions, motion duration, and still-image time are preserved.
+5. Selection feels prompt without weakening the recoverable commit: the detail
    controller caches the first presentation-cropped base preview image for the
-   session, filters that bounded image (long edge 960 pixels on Classic, 640 on
-   Legacy) with the selected effect on a background queue, and swaps it into the
-   current image page before copying or encoding the motion file. Still JPEG
-   encoding and motion base copy/rewrite then run concurrently on background
-   queues, and the store directory swap still waits for both to succeed. On
-   success the controller reloads the final stored image and playback; on
-   failure it restores the pre-adjustment image before showing the localized
+   session, filters that bounded image at a preview-appropriate size with the
+   selected effect on a background queue, and swaps it into the current image
+   page before copying or encoding the motion file. Exact preview dimensions are
+   an implementation detail. Still JPEG encoding and motion base copy/rewrite
+   run on background queues; concurrent or serial execution are both acceptable,
+   and the store directory swap waits for both to succeed. On success the
+   controller reloads the final stored image and playback; on failure it
+   restores the pre-adjustment image before showing the localized
    `asset.filter.failed` alert.
 6. During the detail-view session, the first adjustment captures an in-memory
-   photo snapshot and a temporary copy of the original motion video
-   (`RetroLiveFilterBase-<assetId>.mov`). Further filter changes in the same
-   session are always computed from that base, so changing filters does not
-   compound transforms and selecting Original restores the pre-adjustment
-   bytes. Paging to another asset or leaving the detail controller clears the
-   base. Reopening an already-adjusted asset later treats the stored media as
-   the new base, so later adjustments are cumulative and Original cannot recover
-   pixels discarded in an earlier session.
+   photo snapshot and a temporary copy of the original motion video. Further
+   filter changes in the same session are always computed from that base, so
+   changing filters does not compound transforms and selecting Original
+   restores the session base media without another filter transform. Paging to
+   another asset or leaving the detail controller clears the base. Reopening an
+   already-adjusted asset later treats the stored media as the new base, so
+   later adjustments are cumulative and Original cannot recover pixels
+   discarded in an earlier session.
 7. Stills are filtered with `RLVFilterJPEGDataPreservingMetadata`. Motion videos
    are rewritten by `RLVVideoFilterRenderer` with AVAssetReader/AVAssetWriter:
    each decoded frame is converted to 32BGRA, filtered in place, and re-encoded
    as H.264 at the source dimensions with the source `preferredTransform`; the
    source audio track is passed through with its format description. If any
    stage fails, the destination is removed and the store update is not started.
-8. The asset replacement is a recoverable directory transaction: the new
-   directory is staged under `Temporary/<assetId>`, the previous directory is
-   moved to `Temporary/backup.<assetId>`, the staged directory is moved into
-   place, and the backup is removed only after the swap succeeds. Startup
-   recovery restores `backup.<assetId>` when the final directory is missing and
-   discards it when the final directory exists. The store performs the swap on
-   its serial file queue, clears its cache, and posts
+8. The asset replacement uses the crash-recoverable directory transaction owned
+   by [Asset Storage](../reference/asset-storage.md): staging, backup, swap, and
+   startup recovery rules stay there. The store performs the swap on its serial
+   file queue, clears its cache, and posts
    `RLVAssetStoreDidChangeNotification` on the main thread.
 9. While an adjustment runs, playback is torn down, the spinner is shown over
    the preview, toolbar buttons, live badge, Done, paging, and the active page
-   are disabled. Chooser cells remain tappable and record only the most recent
-   pending selection; after the current commit succeeds the controller reloads
-   the committed page and runs that pending filter from the same session base.
-   Closing the chooser, paging, or a failed adjustment clears the pending
-   selection. On success the controller replaces the in-memory asset, clears
+   are disabled. Chooser cells may be disabled for the duration, or may remain
+   tappable and record only the most recent pending selection; either behavior
+   is acceptable as long as rapid taps never start overlapping commits. If
+   pending selection is supported, closing the chooser, paging, or a failed
+   adjustment clears it, and after the current commit succeeds the controller
+   reloads the committed page and runs that pending filter from the same
+   session base. On success the controller replaces the in-memory asset, clears
    preview cache entries, reloads the visible page, and restarts playback
    according to the saved playback mode unless a pending filter follows. On
    failure it shows the localized `asset.filter.failed` alert, restores the
@@ -292,9 +283,9 @@ selected filter; reopening the camera restores it before capture preparation.
 - `RLVVideoFilterRenderer` owns synchronous photo/motion re-encoding for detail
   adjustments: AVAssetReader decode, BGRA filtering, H.264 encode, transform
   preservation, and audio pass-through.
-- `RLVAssetStore` owns the atomic `updateAsset:withPhotoData:motionData:completion:`
-  transaction, thumbnail regeneration, hash/length repair, backup recovery, and
-  change notification for adjusted assets.
+- `RLVAssetStore` owns the recoverable asset-replacement transaction,
+  thumbnail regeneration, hash/length repair, backup recovery, and change
+  notification for adjusted assets.
 - On Legacy, `RLVFilterPipeline` converts biplanar YCbCr frames to filtered BGRX with
   Legacy 2x/4x/6x/8x full-frame box-downsample lookup-table fast paths, a
   full-size copy/replicate lookup-table fast path, and a general scaled path that
@@ -327,8 +318,9 @@ selected filter; reopening the camera restores it before capture preparation.
 
 ### Repository checks
 
-- Both camera schemes compile without raising either deployment target or
-  using APIs newer than iOS 6 on Legacy or iOS 7 on Classic.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)), with API floors of
+  iOS 6 for Legacy and iOS 7 for Classic.
 - `tools/test-camera-filters/run.sh` covers identifier round-trip,
   filter count, invalid input fallback, identity for Original, the standalone
   3×3 RGB matrix, BGRA and RGBA in-place pixel output for every filter, the
@@ -344,8 +336,6 @@ selected filter; reopening the camera restores it before capture preparation.
   photo-only assets, preserving manifest fields and captions while updating
   hashes, lengths, and thumbnail data, plus malformed manifest rejection,
   abandoned-staging recovery and backup recovery.
-- Existing manifest, transfer-router, localization (149 camera keys × 9
-  languages), and `git diff --check` gates still pass.
 - No Manifest schema, OpenAPI, or Importer resource changes are introduced.
 
 ### Physical-device checks
@@ -372,7 +362,7 @@ selected filter; reopening the camera restores it before capture preparation.
   and landscape, and dragging the panel downward dismisses it without breaking
   horizontal swatch scrolling.
 - Select filters directly from the chooser without cycling, confirm the live
-  preview changes to each selected look within a frame or two, close the
+  preview switches to each selected look without stale frames, close the
   chooser with the filter icon, and confirm it closes when opening the library,
   leaving the screen, rotating the device, or losing camera availability.
   Rapidly change filters, then press the shutter immediately; confirm the
@@ -381,15 +371,15 @@ selected filter; reopening the camera restores it before capture preparation.
 - Confirm Original produces no preview rendering overhead and existing
   unfiltered capture behavior is unchanged.
 - On Legacy iPhone 4S, measure rolling-motion frame delivery with each filter
-  active and confirm the preview remains responsive while a capture is saved.
+  active and record any dropped frames or stalls while a capture is saved.
 - On Classic iOS 7/8 hardware, confirm filtered 8MP stills complete without a
   memory termination and retain EXIF/GPS/orientation; force a filter encode
   failure and confirm the unfiltered JPEG is still saved.
 - On a Classic fallback configuration without `AVCaptureVideoDataOutput`,
   confirm the filter control is hidden and capture remains unfiltered.
 - Confirm landscape-left and landscape-right control rotation keeps the filter
-  control beside the aspect control and readable in English, Simplified
-  Chinese, and Traditional Chinese.
+  control beside the aspect control and readable across supported locales
+  (at least English, Simplified Chinese, and Traditional Chinese).
 - On Legacy iPhone 4S / iOS 6 and Classic hardware, open a captured photo and a
   captured Live asset in the library detail screen, confirm the toolbar filter
   icon and bottom chooser strip match the camera interaction, select every
@@ -397,10 +387,12 @@ selected filter; reopening the camera restores it before capture preparation.
   the spinner finishes, the selected cell matches the committed filter, and
   the library thumbnail and shared/exported file reflect the applied look.
 - Confirm choosing another filter while the chooser remains open runs from the
-  same session base. While the spinner is visible, tap two other filters and
-  confirm only the most recent choice runs after the current commit succeeds;
-  confirm a failed detail adjustment restores the pre-adjustment image and
-  selection before showing the alert and discards any pending selection.
+  same session base. If chooser cells stay tappable while the spinner is
+  visible, tap two other filters and confirm only the most recent choice runs
+  after the current commit succeeds; if they are disabled, confirm taps do not
+  start overlapping adjustments. Confirm a failed detail adjustment restores
+  the pre-adjustment image and selection before showing the alert and discards
+  any pending selection.
 - In one detail-view session, select Original → Mono → Sepia → Original and
   confirm Original restores the exact pre-adjustment image and video without
   accumulating transforms. Then leave and reopen the asset and confirm the

@@ -15,8 +15,8 @@ type: specification
 
 Horizontal photo navigation follows the user's finger continuously and settles
 to the previous or next asset with native paging behavior. It replaces the
-current recognize-then-animate swipe transition without changing asset order,
-sharing, metadata, deletion, playback-mode persistence, or close navigation.
+current recognize-then-animate swipe transition without changing the behaviors
+listed under Existing behavior preserved.
 
 ## Compatibility decision
 
@@ -47,8 +47,9 @@ tears it down before preparing the newly settled asset.
    expanding the preview into the released space. A second single tap restores
    the prior chrome and metadata visibility without restarting playback,
    changing zoom, or changing the selected asset.
-7. Single tap waits for double tap and long press to fail. It must not steal a
-   double-tap zoom or briefly toggle chrome when a long press is recognized.
+7. Single tap waits for double tap and long press to fail within the standard
+   gesture-recognizer timeout. It must not steal a double-tap zoom or briefly
+   toggle chrome when a long press is recognized.
 8. A stationary long press on any motion asset starts playback; it never enters
    the generic interaction-pause path. This remains available when the saved
    mode is Still, where the press temporarily plays the motion and release
@@ -173,10 +174,10 @@ tears it down before preparing the newly settled asset.
 - The caption row always comes last, below the map when present. Selecting it
   opens an editor. Store the caption locally in an atomic
   `caption.txt` sidecar inside the committed asset directory. Clearing the
-  caption returns the row to its add state. The original JPEG and MOV remain
-  immutable, the caption is removed with its asset, and the Manifest is updated
-  only by the explicit [Live Photo Frame Selection](live-photo-frame-selection.md)
-  action.
+  caption returns the row to its add state. Caption editing does not modify
+  `photo.jpg`, `motion.mov`, `thumbnail.jpg`, or `manifest.json`; the caption is
+  removed with its asset. Media immutability and its single filter-adjustment
+  exception are owned by [Asset Storage](../reference/asset-storage.md).
 - When the original JPEG has valid GPS coordinates, display a pinned map
   preview and coordinates. Selecting the map opens a full interactive map.
   Leave this section absent for unlocated photos. Map tiles depend on the
@@ -188,12 +189,12 @@ tears it down before preparing the newly settled asset.
 
 ### Repository checks
 
-- Both camera targets compile without raising deployment targets.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)).
 - The old `UISwipeGestureRecognizer` and fixed push transition are absent from
   photo paging.
 - The detail controller holds at most three page image views and a bounded image
   cache, and full photo processing is not performed on the main thread.
-- New information panel strings are available in the supported localizations.
 
 ### Physical-device checks
 
