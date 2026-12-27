@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "Rebote no disponible";
 "asset.live.bounce.unsupported.message" = "Este dispositivo no puede reproducir este clip de vídeo en sentido inverso.";
 "asset.frame.select" = "Elegir fotograma";
-"asset.frame.hint" = "Desliza para elegir un fotograma como portada de la foto Live.";
 "asset.frame.time" = "%.2f s / %.2f s";
 "asset.frame.save" = "Usar como portada";
 "asset.frame.failed.title" = "No se pudo guardar el fotograma";

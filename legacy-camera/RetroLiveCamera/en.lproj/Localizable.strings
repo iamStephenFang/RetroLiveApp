@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "Bounce Unavailable";
 "asset.live.bounce.unsupported.message" = "This device cannot play this motion clip in reverse.";
 "asset.frame.select" = "Choose Frame";
-"asset.frame.hint" = "Drag to choose a frame as the Live Photo cover.";
 "asset.frame.time" = "%.2f s / %.2f s";
 "asset.frame.save" = "Set Cover";
 "asset.frame.failed.title" = "Could Not Set Frame";

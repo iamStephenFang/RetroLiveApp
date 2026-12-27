@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "バウンスを利用できません";
 "asset.live.bounce.unsupported.message" = "このデバイスではこの動画を逆再生できません。";
 "asset.frame.select" = "フレームを選択";
-"asset.frame.hint" = "ドラッグして Live Photo のカバーにするフレームを選択します。";
 "asset.frame.time" = "%.2f 秒 / %.2f 秒";
 "asset.frame.save" = "カバーに設定";
 "asset.frame.failed.title" = "フレームを保存できません";

@@ -3,7 +3,15 @@
 #import "RLVFrameSelection.h"
 #import "RLVLayout.h"
 #import <AVFoundation/AVFoundation.h>
+#import <QuartzCore/QuartzCore.h>
 #import <math.h>
+
+static const CGFloat RLVFramePickerSideInset = 16.0;
+static const CGFloat RLVFramePickerCellWidth = 56.0;
+static const CGFloat RLVFramePickerCellHeight = 42.0;
+static const CGFloat RLVFramePickerCellSpacing = 4.0;
+static const CGFloat RLVFramePickerStripHeight = 60.0;
+static const CGFloat RLVFramePickerThumbnailMaximumPixelSize = 120.0;
 
 static UIImage *RLVFrameImageFromGenerator(AVAssetImageGenerator *generator, NSTimeInterval time)
 {
@@ -16,28 +24,19 @@ static UIImage *RLVFrameImageFromGenerator(AVAssetImageGenerator *generator, NST
     return image;
 }
 
-static AVAssetImageGenerator *RLVNewFrameGenerator(NSURL *motionURL)
+static AVAssetImageGenerator *RLVNewFrameGenerator(NSURL *motionURL, int32_t toleranceTimescale,
+                                                   CGSize maximumSize)
 {
     if (!motionURL) return nil;
     NSDictionary *options = @{ AVURLAssetPreferPreciseDurationAndTimingKey: @YES };
     AVURLAsset *urlAsset = [AVURLAsset URLAssetWithURL:motionURL options:options];
     AVAssetImageGenerator *generator = [[AVAssetImageGenerator alloc] initWithAsset:urlAsset];
     generator.appliesPreferredTrackTransform = YES;
-    generator.requestedTimeToleranceBefore = CMTimeMake(1, 60);
-    generator.requestedTimeToleranceAfter = CMTimeMake(1, 60);
-    return generator;
-}
-
-static AVAssetImageGenerator *RLVNewThumbnailGenerator(NSURL *motionURL)
-{
-    if (!motionURL) return nil;
-    NSDictionary *options = @{ AVURLAssetPreferPreciseDurationAndTimingKey: @YES };
-    AVURLAsset *urlAsset = [AVURLAsset URLAssetWithURL:motionURL options:options];
-    AVAssetImageGenerator *generator = [[AVAssetImageGenerator alloc] initWithAsset:urlAsset];
-    generator.appliesPreferredTrackTransform = YES;
-    generator.requestedTimeToleranceBefore = CMTimeMake(1, 15);
-    generator.requestedTimeToleranceAfter = CMTimeMake(1, 15);
-    generator.maximumSize = CGSizeMake(120.0, 120.0);
+    generator.requestedTimeToleranceBefore = CMTimeMake(1, toleranceTimescale);
+    generator.requestedTimeToleranceAfter = CMTimeMake(1, toleranceTimescale);
+    if (maximumSize.width > 0.0 && maximumSize.height > 0.0) {
+        generator.maximumSize = maximumSize;
+    }
     return generator;
 }
 
@@ -48,6 +47,154 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     NSInteger count = (NSInteger)ceil(maximum * 8.0) + 1;
     return MAX(9, MIN(25, count));
 }
+
+static CGFloat RLVFrameLandscapeRatioForAspectRatio(NSString *aspectRatio)
+{
+    if ([aspectRatio isEqualToString:@"1:1"]) return 1.0;
+    if ([aspectRatio isEqualToString:@"16:9"]) return 16.0 / 9.0;
+    return 4.0 / 3.0;
+}
+
+static UILabel *RLVCreateChevronLabel(NSString *glyph)
+{
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
+    label.backgroundColor = [UIColor clearColor];
+    label.textColor = [UIColor colorWithWhite:0.96 alpha:1.0];
+    label.font = [UIFont boldSystemFontOfSize:24.0];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.text = glyph;
+    label.userInteractionEnabled = NO;
+    label.layer.shadowColor = [UIColor blackColor].CGColor;
+    label.layer.shadowOpacity = 0.85;
+    label.layer.shadowRadius = 1.2;
+    label.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    return label;
+}
+
+/// iOS 6-style dark glossy tray used behind the filmstrip thumbnails.
+@interface RLVFrameFilmstripView : UIView
+@end
+
+@implementation RLVFrameFilmstripView
+
+- (id)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.opaque = NO;
+        self.contentMode = UIViewContentModeRedraw;
+    }
+    return self;
+}
+
+- (void)drawRect:(CGRect)rect
+{
+    (void)rect;
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) return;
+    CGRect bounds = self.bounds;
+    const CGFloat cornerRadius = 5.0;
+    CGRect outline = CGRectInset(bounds, 0.5, 0.5);
+    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:outline cornerRadius:cornerRadius];
+
+    CGContextSaveGState(context);
+    [path addClip];
+    NSArray *colors = @[
+        (id)[UIColor colorWithWhite:0.30 alpha:1.0].CGColor,
+        (id)[UIColor colorWithWhite:0.13 alpha:1.0].CGColor,
+        (id)[UIColor colorWithWhite:0.05 alpha:1.0].CGColor
+    ];
+    CGFloat locations[] = { 0.0, 0.48, 1.0 };
+    CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, locations);
+    if (gradient) {
+        CGContextDrawLinearGradient(context, gradient,
+            CGPointMake(0.0, CGRectGetMinY(bounds)),
+            CGPointMake(0.0, CGRectGetMaxY(bounds)), 0);
+        CGGradientRelease(gradient);
+    }
+    CGFloat glossHeight = CGRectGetHeight(bounds) * 0.44;
+    CGContextSetFillColorWithColor(context, [UIColor colorWithWhite:1.0 alpha:0.10].CGColor);
+    CGContextFillRect(context, CGRectMake(CGRectGetMinX(bounds), CGRectGetMinY(bounds),
+        CGRectGetWidth(bounds), glossHeight));
+    CGContextSetFillColorWithColor(context, [UIColor colorWithWhite:1.0 alpha:0.30].CGColor);
+    CGContextFillRect(context, CGRectMake(cornerRadius, CGRectGetMinY(bounds) + 0.5,
+        MAX(0.0, CGRectGetWidth(bounds) - cornerRadius * 2.0), 0.5));
+    CGContextSetFillColorWithColor(context, [UIColor colorWithWhite:0.0 alpha:0.55].CGColor);
+    CGContextFillRect(context, CGRectMake(cornerRadius, CGRectGetMaxY(bounds) - 1.0,
+        MAX(0.0, CGRectGetWidth(bounds) - cornerRadius * 2.0), 0.5));
+    CGContextRestoreGState(context);
+
+    [[UIColor colorWithWhite:0.0 alpha:0.92] setStroke];
+    path.lineWidth = 1.0;
+    [path stroke];
+    UIBezierPath *innerBevel = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(outline, 1.0, 1.0)
+        cornerRadius:cornerRadius - 1.0];
+    [[UIColor colorWithWhite:1.0 alpha:0.16] setStroke];
+    innerBevel.lineWidth = 1.0;
+    [innerBevel stroke];
+}
+
+@end
+
+/// iOS 6-style beveled white/silver selection window over the centered filmstrip frame.
+@interface RLVFrameSelectionFrameView : UIView
+@end
+
+@implementation RLVFrameSelectionFrameView
+
+- (id)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.opaque = NO;
+        self.userInteractionEnabled = NO;
+        self.contentMode = UIViewContentModeRedraw;
+        self.layer.shadowColor = [UIColor blackColor].CGColor;
+        self.layer.shadowOpacity = 0.7;
+        self.layer.shadowRadius = 3.0;
+        self.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    }
+    return self;
+}
+
+- (void)drawRect:(CGRect)rect
+{
+    (void)rect;
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) return;
+    CGRect frameRect = CGRectInset(self.bounds, 2.0, 2.0);
+    const CGFloat cornerRadius = 4.0;
+    UIBezierPath *framePath = [UIBezierPath bezierPathWithRoundedRect:frameRect cornerRadius:cornerRadius];
+
+    [[UIColor colorWithWhite:1.0 alpha:0.08] setFill];
+    [framePath fill];
+
+    [[UIColor colorWithWhite:0.0 alpha:0.85] setStroke];
+    framePath.lineWidth = 4.0;
+    [framePath stroke];
+
+    CGContextSaveGState(context);
+    CGContextAddPath(context, framePath.CGPath);
+    CGContextSetLineWidth(context, 2.2);
+    CGContextReplacePathWithStrokedPath(context);
+    CGContextClip(context);
+    NSArray *colors = @[
+        (id)[UIColor colorWithWhite:1.0 alpha:0.98].CGColor,
+        (id)[UIColor colorWithWhite:0.82 alpha:0.98].CGColor
+    ];
+    CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, NULL);
+    if (gradient) {
+        CGContextDrawLinearGradient(context, gradient,
+            CGPointMake(0.0, CGRectGetMinY(frameRect)),
+            CGPointMake(0.0, CGRectGetMaxY(frameRect)), 0);
+        CGGradientRelease(gradient);
+    }
+    CGContextRestoreGState(context);
+}
+
+@end
 
 @interface RLVFramePickerViewController () <UIScrollViewDelegate>
 @property (nonatomic, strong) RLVAsset *asset;
@@ -69,17 +216,10 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 @property (nonatomic, assign) NSUInteger thumbnailGeneration;
 @property (nonatomic, assign) BOOL frameRequestInFlight;
 @property (nonatomic, assign) NSTimeInterval pendingFrameTime;
-@property (nonatomic, assign) BOOL hasPendingFrameTime;
 @property (nonatomic, assign) BOOL hasLoadedFrame;
-@property (nonatomic, assign) BOOL startedThumbnails;
 @property (nonatomic, assign) NSInteger frameCount;
-@property (nonatomic, assign) CGFloat cellWidth;
-@property (nonatomic, assign) CGFloat cellHeight;
-@property (nonatomic, assign) CGFloat cellSpacing;
-@property (nonatomic, assign) CGFloat stripHeight;
 @property (nonatomic, assign) NSTimeInterval currentTime;
 @property (nonatomic, assign) BOOL suppressScrollUpdates;
-@property (nonatomic, assign) CGFloat landscapeRatio;
 @end
 
 @implementation RLVFramePickerViewController
@@ -89,15 +229,9 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     self = [super init];
     if (self) {
         _asset = asset;
-        _landscapeRatio = 4.0 / 3.0;
-        if ([asset.aspectRatio isEqualToString:@"1:1"]) _landscapeRatio = 1.0;
-        else if ([asset.aspectRatio isEqualToString:@"16:9"]) _landscapeRatio = 16.0 / 9.0;
-        _cellWidth = 56.0;
-        _cellHeight = 42.0;
-        _cellSpacing = 4.0;
-        _stripHeight = 60.0;
         _frameCount = RLVFrameStripFrameCount(asset.motionDurationSeconds);
         _currentTime = RLVNormalizedStillTime(asset.stillImageTimeSeconds, asset.motionDurationSeconds);
+        _pendingFrameTime = -1.0;
         _frameQueue = [[NSOperationQueue alloc] init];
         _frameQueue.maxConcurrentOperationCount = 1;
         self.title = NSLocalizedString(@"asset.frame.select", nil);
@@ -126,10 +260,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     self.activityIndicator.hidesWhenStopped = YES;
     [root addSubview:self.activityIndicator];
 
-    self.stripContainerView = [[UIView alloc] initWithFrame:CGRectZero];
-    self.stripContainerView.backgroundColor = [UIColor colorWithWhite:0.72 alpha:1.0];
-    self.stripContainerView.layer.cornerRadius = 2.0;
-    self.stripContainerView.clipsToBounds = YES;
+    self.stripContainerView = [[RLVFrameFilmstripView alloc] initWithFrame:CGRectZero];
     [root addSubview:self.stripContainerView];
 
     self.stripScrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
@@ -145,48 +276,29 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     self.thumbnailViews = [NSMutableArray array];
     for (NSInteger index = 0; index < self.frameCount; index++) {
         UIImageView *thumbnail = [[UIImageView alloc] initWithFrame:CGRectZero];
-        thumbnail.backgroundColor = [UIColor colorWithWhite:0.52 alpha:1.0];
+        thumbnail.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1.0];
         thumbnail.contentMode = UIViewContentModeScaleAspectFill;
         thumbnail.clipsToBounds = YES;
         thumbnail.userInteractionEnabled = NO;
+        thumbnail.layer.cornerRadius = 3.0;
+        thumbnail.layer.borderWidth = 1.0;
+        thumbnail.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.30].CGColor;
         [self.stripScrollView addSubview:thumbnail];
         [self.thumbnailViews addObject:thumbnail];
     }
 
-    self.leftChevronLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    self.leftChevronLabel.backgroundColor = [UIColor clearColor];
-    self.leftChevronLabel.textColor = [UIColor whiteColor];
-    self.leftChevronLabel.font = [UIFont boldSystemFontOfSize:26.0];
-    self.leftChevronLabel.textAlignment = NSTextAlignmentCenter;
-    self.leftChevronLabel.text = @"\u2039";
-    self.leftChevronLabel.userInteractionEnabled = NO;
+    self.leftChevronLabel = RLVCreateChevronLabel(@"\u2039");
     [self.stripContainerView addSubview:self.leftChevronLabel];
-
-    self.rightChevronLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    self.rightChevronLabel.backgroundColor = [UIColor clearColor];
-    self.rightChevronLabel.textColor = [UIColor whiteColor];
-    self.rightChevronLabel.font = [UIFont boldSystemFontOfSize:26.0];
-    self.rightChevronLabel.textAlignment = NSTextAlignmentCenter;
-    self.rightChevronLabel.text = @"\u203a";
-    self.rightChevronLabel.userInteractionEnabled = NO;
+    self.rightChevronLabel = RLVCreateChevronLabel(@"\u203a");
     [self.stripContainerView addSubview:self.rightChevronLabel];
 
-    self.selectionFrameView = [[UIView alloc] initWithFrame:CGRectZero];
-    self.selectionFrameView.backgroundColor = [UIColor clearColor];
-    self.selectionFrameView.userInteractionEnabled = NO;
-    self.selectionFrameView.layer.borderColor = [UIColor whiteColor].CGColor;
-    self.selectionFrameView.layer.borderWidth = 2.0;
-    self.selectionFrameView.layer.cornerRadius = 2.0;
-    self.selectionFrameView.layer.shadowColor = [UIColor blackColor].CGColor;
-    self.selectionFrameView.layer.shadowOpacity = 0.35;
-    self.selectionFrameView.layer.shadowRadius = 2.0;
-    self.selectionFrameView.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    self.selectionFrameView = [[RLVFrameSelectionFrameView alloc] initWithFrame:CGRectZero];
     [self.stripContainerView addSubview:self.selectionFrameView];
 
     self.timeLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.timeLabel.backgroundColor = [UIColor clearColor];
-    self.timeLabel.textColor = [UIColor whiteColor];
-    self.timeLabel.font = [UIFont systemFontOfSize:14.0];
+    self.timeLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
+    self.timeLabel.font = [UIFont boldSystemFontOfSize:13.0];
     self.timeLabel.textAlignment = NSTextAlignmentCenter;
     [root addSubview:self.timeLabel];
 
@@ -210,7 +322,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
-    if (!self.hasLoadedFrame && !self.frameRequestInFlight && !self.hasPendingFrameTime) {
+    if (!self.hasLoadedFrame && !self.frameRequestInFlight && self.pendingFrameTime < 0.0) {
         [self.activityIndicator startAnimating];
         [self requestFrameAtTime:self.currentTime];
     }
@@ -222,7 +334,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     [super viewWillDisappear:animated];
     self.frameGeneration++;
     self.thumbnailGeneration++;
-    self.hasPendingFrameTime = NO;
+    self.pendingFrameTime = -1.0;
     [self.frameQueue cancelAllOperations];
     [self.thumbnailQueue cancelAllOperations];
 }
@@ -233,41 +345,42 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     CGRect bounds = self.view.bounds;
     CGFloat width = CGRectGetWidth(bounds);
     CGFloat height = CGRectGetHeight(bounds);
-    CGFloat side = 16.0;
-    CGFloat contentWidth = MAX(0.0, width - side * 2.0);
+    CGFloat contentWidth = MAX(0.0, width - RLVFramePickerSideInset * 2.0);
 
     // Keep the filmstrip scrubber anchored to the bottom edge, with the time
     // readout directly above it and the preview taking the remaining space.
-    CGFloat stripY = height - 10.0 - self.stripHeight;
-    self.stripContainerView.frame = CGRectMake(side, stripY, contentWidth, self.stripHeight);
+    CGFloat stripY = height - 10.0 - RLVFramePickerStripHeight;
+    self.stripContainerView.frame = CGRectMake(RLVFramePickerSideInset, stripY,
+        contentWidth, RLVFramePickerStripHeight);
 
     CGFloat timeHeight = 22.0;
     CGFloat timeY = stripY - 6.0 - timeHeight;
-    self.timeLabel.frame = CGRectMake(side, timeY, contentWidth, timeHeight);
+    self.timeLabel.frame = CGRectMake(RLVFramePickerSideInset, timeY, contentWidth, timeHeight);
 
     CGFloat stripWidth = CGRectGetWidth(self.stripContainerView.bounds);
     self.stripScrollView.frame = self.stripContainerView.bounds;
-    CGFloat inset = MAX(0.0, (stripWidth - self.cellWidth) * 0.5);
-    CGFloat step = self.cellWidth + self.cellSpacing;
-    CGFloat cellY = floor((self.stripHeight - self.cellHeight) * 0.5);
+    CGFloat inset = MAX(0.0, (stripWidth - RLVFramePickerCellWidth) * 0.5);
+    CGFloat step = RLVFramePickerCellWidth + RLVFramePickerCellSpacing;
+    CGFloat cellY = floor((RLVFramePickerStripHeight - RLVFramePickerCellHeight) * 0.5);
     CGFloat contentWidthForStrip = stripWidth + MAX(0, self.frameCount - 1) * step;
-    self.stripScrollView.contentSize = CGSizeMake(contentWidthForStrip, self.stripHeight);
+    self.stripScrollView.contentSize = CGSizeMake(contentWidthForStrip, RLVFramePickerStripHeight);
     for (NSInteger index = 0; index < [self.thumbnailViews count]; index++) {
         UIImageView *thumbnail = [self.thumbnailViews objectAtIndex:(NSUInteger)index];
-        thumbnail.frame = CGRectMake(inset + index * step, cellY, self.cellWidth, self.cellHeight);
+        thumbnail.frame = CGRectMake(inset + index * step, cellY,
+            RLVFramePickerCellWidth, RLVFramePickerCellHeight);
     }
 
-    CGFloat selectionWidth = self.cellWidth + 4.0;
-    CGFloat selectionHeight = self.cellHeight + 10.0;
+    CGFloat selectionWidth = RLVFramePickerCellWidth + 4.0;
+    CGFloat selectionHeight = RLVFramePickerCellHeight + 10.0;
     self.selectionFrameView.frame = CGRectMake(
         floor((stripWidth - selectionWidth) * 0.5),
-        floor((self.stripHeight - selectionHeight) * 0.5),
+        floor((RLVFramePickerStripHeight - selectionHeight) * 0.5),
         selectionWidth, selectionHeight);
 
     CGFloat chevronWidth = 16.0;
-    self.leftChevronLabel.frame = CGRectMake(4.0, 0.0, chevronWidth, self.stripHeight);
+    self.leftChevronLabel.frame = CGRectMake(4.0, 0.0, chevronWidth, RLVFramePickerStripHeight);
     self.rightChevronLabel.frame = CGRectMake(MAX(0.0, stripWidth - 4.0 - chevronWidth), 0.0,
-        chevronWidth, self.stripHeight);
+        chevronWidth, RLVFramePickerStripHeight);
 
     NSTimeInterval duration = self.asset.motionDurationSeconds;
     NSTimeInterval maximum = RLVMaximumStillTime(duration);
@@ -281,14 +394,16 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 
     CGFloat previewTop = 12.0;
     CGFloat previewBottom = timeY - 12.0;
-    CGRect available = CGRectMake(side, previewTop, contentWidth, MAX(0.0, previewBottom - previewTop));
+    CGRect available = CGRectMake(RLVFramePickerSideInset, previewTop, contentWidth,
+        MAX(0.0, previewBottom - previewTop));
     if (CGRectGetWidth(available) <= 0.0 || CGRectGetHeight(available) <= 0.0) {
         self.previewImageView.frame = CGRectZero;
     } else {
         BOOL motionLandscape = self.asset.motionWidth > 0 && self.asset.motionHeight > 0
             ? self.asset.motionWidth >= self.asset.motionHeight
             : CGRectGetWidth(available) >= CGRectGetHeight(available);
-        CGFloat targetRatio = motionLandscape ? self.landscapeRatio : 1.0 / self.landscapeRatio;
+        CGFloat landscapeRatio = RLVFrameLandscapeRatioForAspectRatio(self.asset.aspectRatio);
+        CGFloat targetRatio = motionLandscape ? landscapeRatio : 1.0 / landscapeRatio;
         CGFloat previewWidth = CGRectGetWidth(available);
         CGFloat previewHeight = previewWidth / targetRatio;
         if (previewHeight > CGRectGetHeight(available)) {
@@ -345,8 +460,8 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 {
     (void)velocity;
     if (scrollView != self.stripScrollView) return;
-    CGFloat step = self.cellWidth + self.cellSpacing;
-    if (step <= 0.0 || self.frameCount <= 1 || !targetContentOffset) return;
+    CGFloat step = RLVFramePickerCellWidth + RLVFramePickerCellSpacing;
+    if (self.frameCount <= 1 || !targetContentOffset) return;
     NSInteger index = (NSInteger)llround(targetContentOffset->x / step);
     index = MAX(0, MIN(self.frameCount - 1, index));
     targetContentOffset->x = index * step;
@@ -354,8 +469,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 
 - (void)beginLoadingThumbnails
 {
-    if (self.startedThumbnails) return;
-    self.startedThumbnails = YES;
+    if (self.thumbnailQueue) return;
     NSTimeInterval duration = self.asset.motionDurationSeconds;
     NSTimeInterval maximum = RLVMaximumStillTime(duration);
     NSURL *motionURL = self.asset.motionURL;
@@ -372,7 +486,9 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
                 RLVFramePickerViewController *controller = weakController;
                 if (!controller || generation != controller.thumbnailGeneration) return;
                 if (!controller.thumbnailGenerator) {
-                    controller.thumbnailGenerator = RLVNewThumbnailGenerator(motionURL);
+                    CGSize thumbnailSize = CGSizeMake(RLVFramePickerThumbnailMaximumPixelSize,
+                        RLVFramePickerThumbnailMaximumPixelSize);
+                    controller.thumbnailGenerator = RLVNewFrameGenerator(motionURL, 15, thumbnailSize);
                 }
                 UIImage *image = RLVFrameImageFromGenerator(controller.thumbnailGenerator, time);
                 if (!image) return;
@@ -391,16 +507,15 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 - (void)requestFrameAtTime:(NSTimeInterval)time
 {
     self.pendingFrameTime = time;
-    self.hasPendingFrameTime = YES;
     if (self.frameRequestInFlight) return;
     [self startNextFrameRequest];
 }
 
 - (void)startNextFrameRequest
 {
-    if (!self.hasPendingFrameTime || self.asset.motionURL == nil) return;
+    if (self.pendingFrameTime < 0.0 || self.asset.motionURL == nil) return;
     NSTimeInterval time = self.pendingFrameTime;
-    self.hasPendingFrameTime = NO;
+    self.pendingFrameTime = -1.0;
     self.frameRequestInFlight = YES;
     NSUInteger generation = ++self.frameGeneration;
     __weak RLVFramePickerViewController *weakController = self;
@@ -409,7 +524,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
             RLVFramePickerViewController *controller = weakController;
             if (!controller || generation != controller.frameGeneration) return;
             if (!controller.imageGenerator) {
-                controller.imageGenerator = RLVNewFrameGenerator(controller.asset.motionURL);
+                controller.imageGenerator = RLVNewFrameGenerator(controller.asset.motionURL, 60, CGSizeZero);
             }
             UIImage *image = RLVFrameImageFromGenerator(controller.imageGenerator, time);
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -426,7 +541,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
                 } else if (!mainController.hasLoadedFrame) {
                     [mainController.activityIndicator stopAnimating];
                 }
-                if (mainController.hasPendingFrameTime) [mainController startNextFrameRequest];
+                if (mainController.pendingFrameTime >= 0.0) [mainController startNextFrameRequest];
             });
         }
     }];
@@ -468,7 +583,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     NSTimeInterval normalized = RLVNormalizedStillTime(time, asset.motionDurationSeconds);
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         @autoreleasepool {
-            AVAssetImageGenerator *generator = RLVNewFrameGenerator(motionURL);
+            AVAssetImageGenerator *generator = RLVNewFrameGenerator(motionURL, 60, CGSizeZero);
             UIImage *image = RLVFrameImageFromGenerator(generator, normalized);
             dispatch_async(dispatch_get_main_queue(), ^{ completion(image); });
         }
@@ -479,7 +594,6 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 {
     [self.frameQueue cancelAllOperations];
     [self.thumbnailQueue cancelAllOperations];
-    self.previewImageView.image = nil;
 }
 
 @synthesize asset = _asset;
@@ -501,17 +615,10 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 @synthesize thumbnailGeneration = _thumbnailGeneration;
 @synthesize frameRequestInFlight = _frameRequestInFlight;
 @synthesize pendingFrameTime = _pendingFrameTime;
-@synthesize hasPendingFrameTime = _hasPendingFrameTime;
 @synthesize hasLoadedFrame = _hasLoadedFrame;
-@synthesize startedThumbnails = _startedThumbnails;
 @synthesize frameCount = _frameCount;
-@synthesize cellWidth = _cellWidth;
-@synthesize cellHeight = _cellHeight;
-@synthesize cellSpacing = _cellSpacing;
-@synthesize stripHeight = _stripHeight;
 @synthesize currentTime = _currentTime;
 @synthesize suppressScrollUpdates = _suppressScrollUpdates;
-@synthesize landscapeRatio = _landscapeRatio;
 @synthesize completion = _completion;
 
 @end

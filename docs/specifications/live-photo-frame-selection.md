@@ -101,11 +101,13 @@ selected key frame for `still-image-time`.
   `AVAssetImageGenerator`, applies the motion track's preferred transform, and
   serializes requests on one background queue.
 - The scrubber is a horizontally scrolling filmstrip of evenly sampled motion
-  thumbnails. A fixed white selection window sits at the strip center; dragging
-  the strip moves frames beneath it, updates the time readout and preview, and
-  snapping on release selects the nearest sampled frame. The displayed thumbnails
-  are generated asynchronously on a separate serial queue at thumbnail size and
-  stay in memory only.
+  thumbnails. Its visual treatment matches the legacy iOS 6 chrome: a dark glossy
+  rounded tray with beveled rim, rounded bordered thumbnails, and a fixed beveled
+  white/silver selection window at the strip center. Dragging the strip moves
+  frames beneath it, updates the time readout and preview, and snapping on
+  release selects the nearest sampled frame. The displayed thumbnails are
+  generated asynchronously on a separate serial queue at thumbnail size and stay
+  in memory only.
 - Scrubbing keeps only the latest pending time; stale completions are discarded
   by generation, so the UI never applies an older frame after a newer request.
 - The preview image is cropped to the same `4:3`, `1:1`, or `16:9` presentation

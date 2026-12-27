@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "無法來回播放";
 "asset.live.bounce.unsupported.message" = "此裝置無法反向播放這段動態影片。";
 "asset.frame.select" = "選幀";
-"asset.frame.hint" = "拖動選擇一幀作為實況照片封面。";
 "asset.frame.time" = "%.2f 秒 / %.2f 秒";
 "asset.frame.save" = "設為封面";
 "asset.frame.failed.title" = "無法儲存選幀";

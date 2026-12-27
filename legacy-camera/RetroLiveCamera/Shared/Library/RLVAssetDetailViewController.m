@@ -292,6 +292,37 @@ static UIImage *RLVFrameToolbarIconImage(UIColor *color, BOOL compact)
     return image;
 }
 
+static UIBarButtonItem *RLVFlexibleToolbarSpace(void)
+{
+    return [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+        target:nil action:nil];
+}
+
+static CGFloat RLVToolbarGlyphButtonWidth(BOOL flatInterface, BOOL compact)
+{
+    if (!flatInterface) return 44.0;
+    return compact ? RLVFilterToolbarCompactIconSide : RLVFilterToolbarIconSide;
+}
+
+static void RLVConfigureFrameToolbarImages(UIButton *button, BOOL flatInterface, UIColor *tint, BOOL compact)
+{
+    if (!button) return;
+    if (flatInterface) {
+        UIColor *frameTint = tint ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
+        [button setImage:RLVFrameToolbarIconImage(frameTint, compact) forState:UIControlStateNormal];
+        [button setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.4], compact)
+                forState:UIControlStateHighlighted];
+        [button setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.35], compact)
+                forState:UIControlStateDisabled];
+    } else {
+        [button setImage:RLVFrameToolbarIconImage([UIColor whiteColor], compact) forState:UIControlStateNormal];
+        [button setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:0.62 alpha:1.0], compact)
+                forState:UIControlStateHighlighted];
+        [button setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:1.0 alpha:0.35], compact)
+                forState:UIControlStateDisabled];
+    }
+}
+
 static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     NSArray *titles = @[
@@ -493,11 +524,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     // On Classic the system bar items hug their glyphs; keep the flat filter
     // glyph at the same optical width instead of padding a 44-point button
     // around it, which made the gaps on either side uneven.
-    CGFloat filterButtonWidth = 44.0;
-    if (flatInterface) {
-        filterButtonWidth = self.compactToolbar ? RLVFilterToolbarCompactIconSide
-                                                : RLVFilterToolbarIconSide;
-    }
+    CGFloat filterButtonWidth = RLVToolbarGlyphButtonWidth(flatInterface, self.compactToolbar);
     self.filterButton.frame = CGRectMake(0.0, 0.0, filterButtonWidth, 44.0);
     self.filterButton.adjustsImageWhenHighlighted = NO;
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
@@ -505,11 +532,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.filterItem = [[UIBarButtonItem alloc] initWithCustomView:self.filterButton];
 
     self.frameButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    CGFloat frameButtonWidth = 44.0;
-    if (flatInterface) {
-        frameButtonWidth = self.compactToolbar ? RLVFilterToolbarCompactIconSide
-                                               : RLVFilterToolbarIconSide;
-    }
+    CGFloat frameButtonWidth = RLVToolbarGlyphButtonWidth(flatInterface, self.compactToolbar);
     self.frameButton.frame = CGRectMake(0.0, 0.0, frameButtonWidth, 44.0);
     self.frameButton.adjustsImageWhenHighlighted = NO;
     self.frameButton.imageView.contentMode = UIViewContentModeCenter;
@@ -649,7 +672,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (compact != self.compactToolbar) {
         self.compactToolbar = compact;
         if (RLVUsesFlatInterfaceStyle()) {
-            CGFloat iconSide = compact ? RLVFilterToolbarCompactIconSide : RLVFilterToolbarIconSide;
+            CGFloat iconSide = RLVToolbarGlyphButtonWidth(YES, compact);
             CGRect filterFrame = self.filterButton.frame;
             filterFrame.size.width = iconSide;
             self.filterButton.frame = filterFrame;
@@ -750,22 +773,17 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)updateToolbarItems
 {
     NSMutableArray *items = [NSMutableArray arrayWithObject:self.shareItem];
-    [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
-        target:nil action:nil]];
-    BOOL showFilter = RLVFiltersEnabledForCurrentDevice();
-    if (showFilter) {
+    [items addObject:RLVFlexibleToolbarSpace()];
+    if (RLVFiltersEnabledForCurrentDevice()) {
         [items addObject:self.filterItem];
-        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
-            target:nil action:nil]];
+        [items addObject:RLVFlexibleToolbarSpace()];
     }
     if (self.asset != nil && [self.asset hasMotion]) {
         [items addObject:self.frameItem];
-        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
-            target:nil action:nil]];
+        [items addObject:RLVFlexibleToolbarSpace()];
     }
     [items addObject:self.infoItem];
-    [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
-        target:nil action:nil]];
+    [items addObject:RLVFlexibleToolbarSpace()];
     [items addObject:self.trashItem];
     self.toolbar.items = items;
 }
@@ -776,22 +794,8 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     BOOL enabled = !self.applyingFilter && assetAvailable && RLVFiltersEnabledForCurrentDevice();
     self.filterButton.enabled = enabled;
     self.frameButton.enabled = !self.applyingFilter && assetAvailable && [self.asset hasMotion];
-    BOOL frameCompact = self.compactToolbar;
-    if (RLVUsesFlatInterfaceStyle()) {
-        UIColor *frameTint = self.toolbar.tintColor ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
-        [self.frameButton setImage:RLVFrameToolbarIconImage(frameTint, frameCompact) forState:UIControlStateNormal];
-        [self.frameButton setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.4], frameCompact)
-                          forState:UIControlStateHighlighted];
-        [self.frameButton setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.35], frameCompact)
-                          forState:UIControlStateDisabled];
-    } else {
-        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor whiteColor], frameCompact)
-                          forState:UIControlStateNormal];
-        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:0.62 alpha:1.0], frameCompact)
-                          forState:UIControlStateHighlighted];
-        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:1.0 alpha:0.35], frameCompact)
-                          forState:UIControlStateDisabled];
-    }
+    RLVConfigureFrameToolbarImages(self.frameButton, RLVUsesFlatInterfaceStyle(),
+        self.toolbar.tintColor, self.compactToolbar);
     self.filterChooserView.interactionEnabled = assetAvailable && self.filterChooserVisible &&
         RLVFiltersEnabledForCurrentDevice();
     if (!self.applyingFilter) {

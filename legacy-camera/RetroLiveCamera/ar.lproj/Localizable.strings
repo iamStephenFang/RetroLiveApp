@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "الارتداد غير متاح";
 "asset.live.bounce.unsupported.message" = "لا يمكن لهذا الجهاز تشغيل مقطع الحركة هذا بالعكس.";
 "asset.frame.select" = "اختيار إطار";
-"asset.frame.hint" = "اسحب لاختيار إطار كغلاف لصورة Live Photo.";
 "asset.frame.time" = "%.2f ث / %.2f ث";
 "asset.frame.save" = "تعيين كغلاف";
 "asset.frame.failed.title" = "تعذر حفظ الإطار";

@@ -53,7 +53,6 @@
 "asset.live.bounce.unsupported.title" = "Rebond indisponible";
 "asset.live.bounce.unsupported.message" = "Cet appareil ne peut pas lire cette séquence vidéo à l’envers.";
 "asset.frame.select" = "Choisir une image";
-"asset.frame.hint" = "Faites glisser pour choisir une image de couverture pour le Live Photo.";
 "asset.frame.time" = "%.2f s / %.2f s";
 "asset.frame.save" = "Définir la couverture";
 "asset.frame.failed.title" = "Impossible d’enregistrer l’image";
