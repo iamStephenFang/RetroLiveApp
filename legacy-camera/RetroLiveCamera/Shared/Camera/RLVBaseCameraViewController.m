@@ -693,12 +693,13 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
                                        : [UIColor whiteColor];
     UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
                                         : [UIColor colorWithWhite:0.62 alpha:1.0];
-    // Keep the idle glyph at full opacity like the raster camera chrome; the
-    // Live toggle's dimmed off state made the filter glyph look washed out.
+    // Keep the idle glyph at full opacity pure white like the raster camera
+    // chrome; the Live toggle's dimmed off state made the filter glyph look
+    // washed out.
     self.filterButton.alpha = 1.0;
-    [self.filterButton setImage:RLVFilterIconImage(normalColor, 24.0) forState:UIControlStateNormal];
-    [self.filterButton setImage:RLVFilterIconImage(pressedColor, 24.0) forState:UIControlStateHighlighted];
-    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 24.0)
+    [self.filterButton setImage:RLVFilterIconImage(normalColor, 26.0) forState:UIControlStateNormal];
+    [self.filterButton setImage:RLVFilterIconImage(pressedColor, 26.0) forState:UIControlStateHighlighted];
+    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 26.0)
                        forState:UIControlStateDisabled];
     self.filterChooserView.selectedFilter = filter;
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:
