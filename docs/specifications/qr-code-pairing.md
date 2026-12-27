@@ -186,6 +186,9 @@ where the scanner introduces a state the typed flow does not have:
 - `RLVQRCodeEncoder.h/.m` under `Shared/Transfer/`: bytes → module matrix
   (`RLVQRCodeMatrix`), no UIKit import; host-compilable with `-framework
   Foundation`.
+- `RLVQRCodePayload.h/.m` only builds and formats the payload string; the
+  camera never parses payloads — the importer's `QRPayloadParser` is the single
+  parser.
 - `RLVTransferViewController` owns the card view, the cached `UIImage`, and
   show/clear rules; it never assembles a payload.
 - Importer: `QRPayloadParser` (Foundation only), one scanner representable, and
@@ -199,15 +202,19 @@ where the scanner introduces a state the typed flow does not have:
 
 1. `tools/test-qr-encoder/main.m` (clang, same pattern as
    `tools/test-transfer-router/main.m`, command added to README's check list)
-   proves: parse rejects IPv6, out-of-range octets, leading zeros, ports outside
-   `1...65535`, codes not six digits, unknown `v`, malformed scheme, and empty
-   name; encode is deterministic and matches committed golden matrices for a
+   proves: the payload builder rejects IPv6, out-of-range or leading-zero
+   octets, ports outside `1...65535`, codes not six digits, and oversized
+   names; encode is deterministic and matches committed golden matrices for a
    short payload and a payload carrying a percent-encoded name; module count
    matches the tables for versions 1–10.
-2. Importer tests decode valid payloads and reject truncated, oversized, wrong
-   version, and non-URL bodies; a scanned endpoint reaches the same asset list
-   and import path as a discovered camera under the injected
-   `URLSession`/filesystem roots already used by `TransferAndImportTests`.
+2. Importer tests decode valid payloads and reject IPv6, out-of-range or
+   leading-zero octets, ports outside `1...65535` (padded, signed, or
+   non-numeric), codes not six digits, unknown or repeated `v`, malformed
+   scheme or host, empty, repeated, or badly percent-escaped names, control
+   characters, and truncated or oversized bodies; a scanned endpoint reaches
+   the same asset list and import path as a discovered camera under the
+   injected `URLSession`/filesystem roots already used by
+   `TransferAndImportTests`.
 3. New error conditions (`pairing.scan.*`) under a stubbed session.
 4. Both camera schemes build with current SDK host-compatible overrides and at
    their existing deployment targets with no new dependency; the importer target
