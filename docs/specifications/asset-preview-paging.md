@@ -53,6 +53,11 @@ tears it down before preparing the newly settled asset.
    the generic interaction-pause path. This remains available when the saved
    mode is Still, where the press temporarily plays the motion and release
    returns to the still. Starting a horizontal drag stops playback first.
+9. The fixed bottom toolbar tracks the phone's current bar metrics during
+   rotation: 44 points tall in portrait and 32 points tall in landscape. A
+   detail page entered in landscape and rotated to portrait must return to the
+   regular-height toolbar with full-size system items rather than retaining
+   compact landscape metrics.
 
 ## Zoom contract
 

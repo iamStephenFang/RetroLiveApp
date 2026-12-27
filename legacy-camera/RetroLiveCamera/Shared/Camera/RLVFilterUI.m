@@ -5,7 +5,7 @@
 
 CGFloat const RLVFilterChooserHeight = 96.0;
 CGFloat const RLVFilterIconSide = 24.0;
-CGFloat const RLVFilterToolbarIconSide = 32.0;
+CGFloat const RLVFilterToolbarIconSide = 26.0;
 
 static UIImage *RLVFilterNormalizedImage(UIImage *image)
 {
@@ -81,9 +81,10 @@ UIImage *RLVFilterToolbarIconImage(UIColor *color)
     }
     // iOS 7 toolbar glyphs have ~25-point optical extents and a 1-point
     // stroke, while the camera canvas (24 points) only carries an 18 x 17.5
-    // point glyph. Draw the detail variant at 24 points inside a 32-point
-    // canvas and snap every geometry value to the device pixel grid so the
-    // rings stay crisp and match the weight of neighboring system items.
+    // point glyph. Draw the detail variant at 24 points inside a 26-point
+    // canvas (1-point padding per side) and snap every geometry value to the
+    // device pixel grid so the rings stay crisp and the gaps between toolbar
+    // items stay visually even.
     CGFloat canvasPixels = round(side * scale);
     CGFloat glyphPixels = round(24.0 * scale);
     CGFloat strokePixels = MAX(1.0, round(1.0 * scale));

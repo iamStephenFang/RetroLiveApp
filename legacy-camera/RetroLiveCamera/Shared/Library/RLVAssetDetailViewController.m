@@ -286,6 +286,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) RLVAsset *captionEditingAsset;
 @property (nonatomic, strong) UIButton *liveBadge;
 @property (nonatomic, strong) UIToolbar *toolbar;
+@property (nonatomic, strong) NSLayoutConstraint *toolbarHeightConstraint;
 @property (nonatomic, strong) UIBarButtonItem *filterItem;
 @property (nonatomic, strong) UIButton *filterButton;
 @property (nonatomic, strong) RLVFilterChooserView *filterChooserView;
@@ -339,6 +340,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                             filter:(RLVCameraFilter)filter
                              error:(NSError *)error;
 - (void)clearFilterBaseSnapshot;
+- (CGFloat)toolbarHeightForBoundsSize:(CGSize)size;
 - (UIImage *)displayImageForAsset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 - (UIImage *)presentationImageFromImage:(UIImage *)image asset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 @end
@@ -433,15 +435,19 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         target:self action:@selector(sharePhoto:)];
     share.accessibilityLabel = NSLocalizedString(@"asset.share", nil);
 
+    BOOL flatInterface = RLVUsesFlatInterfaceStyle();
     self.filterButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.filterButton.frame = CGRectMake(0.0, 0.0, 44.0, 44.0);
+    // On Classic the system bar items hug their glyphs; keep the flat filter
+    // glyph at the same optical width instead of padding a 44-point button
+    // around it, which made the gaps on either side uneven.
+    self.filterButton.frame = CGRectMake(0.0, 0.0, flatInterface ? RLVFilterToolbarIconSide : 44.0, 44.0);
     self.filterButton.adjustsImageWhenHighlighted = NO;
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
     self.filterItem = [[UIBarButtonItem alloc] initWithCustomView:self.filterButton];
 
     UIBarButtonItem *info = nil;
-    if (RLVUsesFlatInterfaceStyle()) {
+    if (flatInterface) {
         info = [[UIBarButtonItem alloc] initWithImage:RLVInformationImage()
             style:UIBarButtonItemStylePlain target:self action:@selector(toggleMetadata:)];
     } else {
@@ -478,11 +484,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finishViewing:)];
 
-    CGFloat toolbarHeight = [self.toolbar sizeThatFits:CGSizeMake(CGRectGetWidth(root.bounds), CGFLOAT_MAX)].height;
-    if (toolbarHeight <= 0.0) toolbarHeight = 44.0;
+    CGFloat toolbarHeight = [self toolbarHeightForBoundsSize:root.bounds.size];
     RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.toolbar]);
     RLVAddVisualConstraints(root, @{ @"toolbar": self.toolbar },
-        @[@"H:|[toolbar]|", [NSString stringWithFormat:@"V:[toolbar(%.0f)]|", toolbarHeight]]);
+        @[@"H:|[toolbar]|", @"V:[toolbar]|"]);
+    self.toolbarHeightConstraint = [NSLayoutConstraint constraintWithItem:self.toolbar
+        attribute:NSLayoutAttributeHeight relatedBy:NSLayoutRelationEqual toItem:nil
+        attribute:NSLayoutAttributeNotAnAttribute multiplier:1.0 constant:toolbarHeight];
+    [self.toolbar addConstraint:self.toolbarHeightConstraint];
     CGFloat liveBadgeWidth = RLVLiveBadgeWidth(self.liveBadge.titleLabel.font);
     RLVAddVisualConstraints(root, @{ @"live": self.liveBadge },
         @[[NSString stringWithFormat:@"H:|-(12)-[live(%.0f)]", liveBadgeWidth],
@@ -534,6 +543,28 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     // controller on the navigation stack and resumes the same filter session.
     if (leftNavigationStack || dismissing) {
         [self clearFilterBaseSnapshot];
+    }
+}
+
+- (CGFloat)toolbarHeightForBoundsSize:(CGSize)size
+{
+    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        // Match UIKit's compact phone landscape bar metrics; otherwise the
+        // 32-point landscape height sticks after rotating back to portrait and
+        // the toolbar system glyphs stay in their smaller compact rendering.
+        return size.width > size.height ? 32.0 : 44.0;
+    }
+    CGFloat height = [self.toolbar sizeThatFits:CGSizeMake(MAX(size.width, 1.0), CGFLOAT_MAX)].height;
+    return height > 0.0 ? height : 44.0;
+}
+
+- (void)viewWillLayoutSubviews
+{
+    [super viewWillLayoutSubviews];
+    if (!self.toolbarHeightConstraint) return;
+    CGFloat toolbarHeight = [self toolbarHeightForBoundsSize:self.view.bounds.size];
+    if (fabs(self.toolbarHeightConstraint.constant - toolbarHeight) > 0.5) {
+        self.toolbarHeightConstraint.constant = toolbarHeight;
     }
 }
 

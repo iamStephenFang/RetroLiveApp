@@ -178,8 +178,11 @@ selected filter; reopening the camera restores it before capture preparation.
 
 ## Asset detail adjustment contract
 
-1. `RLVAssetDetailViewController` places one 44 × 44 point filter icon control
-   in its bottom toolbar. Tapping it toggles a 96-point-high chooser strip
+1. `RLVAssetDetailViewController` places one 44-point-high filter icon control
+   in its bottom toolbar: 44 points wide with the glossy glyph on Legacy and
+   26 points wide (`RLVFilterToolbarIconSide`) with the flat glyph on Classic,
+   where the 1-point optical padding per side keeps the gaps to neighboring
+   system items even. Tapping it toggles a 96-point-high chooser strip
    above the toolbar with one color-swatch cell per filter; the selected cell
    uses the same yellow border and label as the camera chooser. The chooser and
    the info/metadata panel are mutually exclusive: opening either panel closes
@@ -188,26 +191,31 @@ selected filter; reopening the camera restores it before capture preparation.
    (iOS 6) the icon uses the camera glyph: white while idle and the active
    yellow tint while the chooser is open or a non-Original detail filter is
    active. On Classic (iOS 7+) the toolbar's system items are template-tinted
-   by the bar tint (default system blue), so the detail icon uses a 32-point
+   by the bar tint (default system blue), so the detail icon uses a 26-point
    canvas carrying a pixel-snapped 24-point three-ring glyph with a 1-point
    stroke matching neighboring system toolbar items in the toolbar's tint
    color; pressed and disabled states use reduced alpha instead of the
    yellow active tint. Its accessibility label uses `camera.filter.value`
    with the localized filter name. The icon is disabled while an adjustment
    is running or when no asset is selected.
-2. The detail chooser uses the same static color swatches as the camera; it
+2. The detail bottom toolbar always follows the phone's current bar metrics:
+   44 points in portrait and 32 points in landscape. Rotating between the two
+   updates the toolbar height constraint during layout so returning to portrait
+   restores the regular-height system glyphs instead of leaving the compact
+   landscape chrome in place.
+3. The detail chooser uses the same static color swatches as the camera; it
    never decodes the asset photo or runs a background render to open the panel.
    A paging change, dismissal, or full-screen preview closes the chooser.
    Chooser visibility reduces the paging viewport height so the photo stays
    visible above the strip.
-3. Adjusting is destructive at the media level but atomic at the asset level.
+4. Adjusting is destructive at the media level but atomic at the asset level.
    The detail controller reads the currently displayed asset's photo and
    optional motion video, applies the selected filter on background queues,
    and asks `RLVAssetStore` to replace the asset with new `photo.jpg`,
    `thumbnail.jpg`, optional `motion.mov`, and updated Manifest lengths and
    SHA-256 hashes. The caption, asset ID, creation time, dimensions, motion
    duration, and still-image time are preserved.
-4. Selection feels immediate without weakening the atomic commit: the detail
+5. Selection feels immediate without weakening the atomic commit: the detail
    controller caches the first presentation-cropped base preview image for the
    session, filters that bounded image (long edge 960 pixels on Classic, 640 on
    Legacy) with the selected effect on a background queue, and swaps it into the
@@ -217,7 +225,7 @@ selected filter; reopening the camera restores it before capture preparation.
    success the controller reloads the final stored image and playback; on
    failure it restores the pre-adjustment image before showing the localized
    `asset.filter.failed` alert.
-5. During the detail-view session, the first adjustment captures an in-memory
+6. During the detail-view session, the first adjustment captures an in-memory
    photo snapshot and a temporary copy of the original motion video
    (`RetroLiveFilterBase-<assetId>.mov`). Further filter changes in the same
    session are always computed from that base, so changing filters does not
@@ -226,13 +234,13 @@ selected filter; reopening the camera restores it before capture preparation.
    base. Reopening an already-adjusted asset later treats the stored media as
    the new base, so later adjustments are cumulative and Original cannot recover
    pixels discarded in an earlier session.
-6. Stills are filtered with `RLVFilterJPEGDataPreservingMetadata`. Motion videos
+7. Stills are filtered with `RLVFilterJPEGDataPreservingMetadata`. Motion videos
    are rewritten by `RLVVideoFilterRenderer` with AVAssetReader/AVAssetWriter:
    each decoded frame is converted to 32BGRA, filtered in place, and re-encoded
    as H.264 at the source dimensions with the source `preferredTransform`; the
    source audio track is passed through with its format description. If any
    stage fails, the destination is removed and the store update is not started.
-7. The asset replacement is a recoverable directory transaction: the new
+8. The asset replacement is a recoverable directory transaction: the new
    directory is staged under `Temporary/<assetId>`, the previous directory is
    moved to `Temporary/backup.<assetId>`, the staged directory is moved into
    place, and the backup is removed only after the swap succeeds. Startup
@@ -240,7 +248,7 @@ selected filter; reopening the camera restores it before capture preparation.
    discards it when the final directory exists. The store performs the swap on
    its serial file queue, clears its cache, and posts
    `RLVAssetStoreDidChangeNotification` on the main thread.
-8. While an adjustment runs, playback is torn down, the spinner is shown over
+9. While an adjustment runs, playback is torn down, the spinner is shown over
    the preview, toolbar buttons, live badge, Done, paging, and the active page
    are disabled. Chooser cells remain tappable and record only the most recent
    pending selection; after the current commit succeeds the controller reloads
@@ -251,7 +259,7 @@ selected filter; reopening the camera restores it before capture preparation.
    according to the saved playback mode unless a pending filter follows. On
    failure it shows the localized `asset.filter.failed` alert, restores the
    page image, and restores interaction.
-9. Because motion is re-encoded with the selected filter, the detail
+10. Because motion is re-encoded with the selected filter, the detail
    screen's filtered still and Live video match the same look as the capture
    screen. Original in the same session restores the original bytes without
    re-encoding.

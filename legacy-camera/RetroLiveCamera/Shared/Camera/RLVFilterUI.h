@@ -20,8 +20,9 @@ FOUNDATION_EXPORT UIColor *RLVFilterActiveTintColor(void);
 FOUNDATION_EXPORT void RLVFilterConfigureGlyphButton(UIButton *button, BOOL highlighted);
 
 /// Returns the 24-point, pixel-snapped three-circle glyph used in the
-/// Classic (iOS 7+) asset-detail toolbar. The returned image uses a 32-point
-/// canvas so the glyph has the same optical weight as neighboring system items.
+/// Classic (iOS 7+) asset-detail toolbar. The returned image uses a 26-point
+/// canvas so the glyph keeps 1-point optical padding per side and sits at the
+/// same spacing as neighboring system items.
 FOUNDATION_EXPORT UIImage *RLVFilterToolbarIconImage(UIColor *color);
 
 /// Decodes an orientation-corrected preview image from encoded image data,
