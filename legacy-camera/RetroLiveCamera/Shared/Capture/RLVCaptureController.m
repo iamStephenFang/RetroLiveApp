@@ -1,4 +1,6 @@
 #import "RLVCaptureController.h"
+#import "RLVFilterPipeline.h"
+#import "RLVFilteredPreviewRenderer.h"
 #import "RLVFrameMovieRecorder.h"
 #import "RLVZoomMath.h"
 #import <CoreLocation/CoreLocation.h>
@@ -43,6 +45,8 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 @property (nonatomic, strong) AVCaptureVideoDataOutput *videoDataOutput;
 @property (nonatomic, strong) AVCaptureAudioDataOutput *audioDataOutput;
 @property (atomic, strong) RLVFrameMovieRecorder *frameRecorder;
+@property (atomic, assign, readwrite) BOOL supportsFilters;
+@property (nonatomic, strong) RLVFilteredPreviewRenderer *filterPreviewRenderer;
 @property (atomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
 @property (nonatomic, assign, readwrite) AVCaptureDevicePosition cameraPosition;
 @property (nonatomic, assign, readwrite, getter=isSwitchingCamera) BOOL switchingCamera;
@@ -106,7 +110,9 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 - (void)processSampleBuffer:(CMSampleBufferRef)sample fromOutput:(AVCaptureOutput *)captureOutput;
 - (void)clearLatestVideoSampleBuffer;
 #if !RLV_CLASSIC
-- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event location:(CLLocation *)location;
+- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event
+                                  location:(CLLocation *)location
+                                    filter:(RLVCameraFilter)filter;
 #endif
 - (void)scheduleRollingStopTimeoutForEvent:(RLVCaptureEvent *)event;
 - (BOOL)usesSoftwareZoomForCurrentDevice;
@@ -137,7 +143,7 @@ typedef NS_ENUM(NSInteger, RLVVideoImageOrientation) {
 // preview layer does not mirror either camera on the reference device.
 static CGImageRef RLVCreateVideoImage(CVPixelBufferRef imageBuffer, CGFloat zoomFactor,
                                       BOOL mirrored, RLVVideoImageOrientation orientation,
-                                      size_t maxLength)
+                                      size_t maxLength, RLVCameraFilter filter)
 {
     if (!imageBuffer) return NULL;
     OSType format = CVPixelBufferGetPixelFormatType(imageBuffer);
@@ -222,12 +228,27 @@ static CGImageRef RLVCreateVideoImage(CVPixelBufferRef imageBuffer, CGFloat zoom
     }
     CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
 
+#if !RLV_CLASSIC
+    if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
+    if (filter != RLVCameraFilterOriginal &&
+        !RLVFilterApplyRGBA8888InPlace(pixels, outWidth, outHeight, rowLength, filter)) {
+        free(pixels);
+        return NULL;
+    }
+#endif
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, rowLength * outHeight, RLVFreePixelBytes);
     CGImageRef image = CGImageCreate(outWidth, outHeight, 8, 32, rowLength, colorSpace,
                                      (CGBitmapInfo)kCGImageAlphaNoneSkipLast, provider, NULL, false, kCGRenderingIntentDefault);
     CGDataProviderRelease(provider);
     CGColorSpaceRelease(colorSpace);
+#if RLV_CLASSIC
+    if (image && filter != RLVCameraFilterOriginal) {
+        CGImageRef filtered = RLVCreateFilteredImage(image, filter);
+        CGImageRelease(image);
+        return filtered;
+    }
+#endif
     return image;
 }
 
@@ -237,11 +258,12 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
                                                 RLVCaptureOrientation orientation,
                                                 BOOL mirrored,
                                                 CGFloat zoomFactor,
-                                                NSDictionary *gps)
+                                                NSDictionary *gps,
+                                                RLVCameraFilter filter)
 {
     if (!sample) return nil;
     CGImageRef image = RLVCreateVideoImage(CMSampleBufferGetImageBuffer(sample), zoomFactor, mirrored,
-                                               RLVVideoImageOrientationLandscape, 0);
+                                               RLVVideoImageOrientationLandscape, 0, filter);
     if (!image) return nil;
 
     NSMutableData *data = [NSMutableData data];
@@ -265,6 +287,8 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 
 @implementation RLVCaptureController
 
+@synthesize filter = _filter;
+
 - (id)init
 {
     self = [super init];
@@ -278,10 +302,26 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         _maximumZoomFactor = 1.0;
         _motionCaptureEnabled = YES;
         _rollingOrientation = AVCaptureVideoOrientationPortrait;
+        _filter = RLVCameraFilterOriginal;
+        _supportsFilters = NO;
         _sessionQueue = dispatch_queue_create("com.retrolive.capture.session", DISPATCH_QUEUE_SERIAL);
         _sampleBufferQueue = dispatch_queue_create("com.retrolive.capture.sample-buffers", DISPATCH_QUEUE_SERIAL);
         NSDate *cleanupCutoffDate = [NSDate date];
+        _filterPreviewRenderer = [[RLVFilteredPreviewRenderer alloc] init];
         __weak RLVCaptureController *controller = self;
+        _filterPreviewRenderer.frameHandler = ^(RLVPreviewImage image, NSUInteger generation) {
+            RLVCaptureController *strongController = controller;
+            if (!strongController) return;
+            if (generation != strongController.filterPreviewRenderer.generation) return;
+            if (strongController.filter == RLVCameraFilterOriginal) return;
+            if (strongController.state != RLVCaptureStateRunning &&
+                strongController.state != RLVCaptureStateCapturing) return;
+            if ([strongController.delegate respondsToSelector:
+                 @selector(captureController:didRenderFilteredPreviewImage:)]) {
+                [strongController.delegate captureController:strongController
+                                didRenderFilteredPreviewImage:image];
+            }
+        };
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                        dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_BACKGROUND, 0), ^{
             [controller removeAbandonedRollingFilesBeforeDate:cleanupCutoffDate];
@@ -396,6 +436,13 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
             self.videoInput = input;
             self.videoDataOutput = videoDataOutput;
             self.audioDataOutput = audioDataOutput;
+            self.supportsFilters = videoDataOutput != nil;
+            if (!self.supportsFilters) {
+                @synchronized(self) {
+                    _filter = RLVCameraFilterOriginal;
+                }
+                [self.filterPreviewRenderer reset];
+            }
 #if RLV_CLASSIC
             self.stillImageOutput = output;
             self.movieFileOutput = movieOutput;
@@ -651,6 +698,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     [self updatePreviewFrameReady:NO];
 
     self.previewNeedsRefresh = YES;
+    [self.filterPreviewRenderer reset];
     BOOL resetZoom = state == RLVCaptureStateIdle;
     NSUInteger zoomGeneration = resetZoom ? [self recordZoomTargetOnMainThread:1.0] : 0;
     dispatch_async(_sessionQueue, ^{
@@ -708,6 +756,32 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     });
 }
 
+- (RLVCameraFilter)filter
+{
+    @synchronized(self) {
+        return _filter;
+    }
+}
+
+- (void)setFilter:(RLVCameraFilter)filter
+{
+    if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
+    @synchronized(self) {
+        if (_filter == filter) return;
+        _filter = filter;
+    }
+    [self.filterPreviewRenderer reset];
+    if (!self.supportsFilters) return;
+    dispatch_async(_sessionQueue, ^{
+        if (!self.sessionReady || self.pendingEvent || self.cameraSwitchPending) return;
+        if (self.filter != filter) return;
+        if (self.recordingURL && self.frameRecorder.filter == filter) return;
+        if (self.recordingURL) {
+            [self stopRollingRecording];
+        }
+    });
+}
+
 - (void)setMotionCaptureEnabled:(BOOL)motionCaptureEnabled
 {
     if (_motionCaptureEnabled == motionCaptureEnabled) return;
@@ -745,6 +819,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     event.mirrored = self.cameraPosition == AVCaptureDevicePositionFront;
     event.flashMode = [self stringForFlashMode:self.flashMode];
     event.aspectRatio = aspectRatio ?: @"4:3";
+    RLVCameraFilter filterSnapshot = self.filter;
     self.pendingEvent = event;
     self.pendingPhotoData = nil;
     self.pendingMotionURL = nil;
@@ -793,20 +868,39 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
             }
             NSData *data = buffer ? [AVCaptureStillImageOutput jpegStillImageNSDataRepresentation:buffer] : nil;
             CMTime presentationTime = buffer ? CMSampleBufferGetPresentationTimeStamp(buffer) : kCMTimeInvalid;
-            dispatch_async(self->_sessionQueue, ^{
-                if (self.pendingEvent != event) return;
-                if (!data) {
-                    [self failPendingCapture:error ?: [self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
-                    return;
-                }
-                RLVPerfMark(event, @"jpeg_ready");
-                [self applyStillImagePresentationTime:presentationTime toEvent:event];
-                self.pendingPhotoData = data;
-                [self beginPendingMotionExportIfReady];
-                if (self.pendingMotionFinished) {
-                    [self completePendingCaptureWithMotionURL:nil];
-                }
-            });
+            void (^deliver)(NSData *) = ^(NSData *finalData) {
+                dispatch_async(self->_sessionQueue, ^{
+                    if (self.pendingEvent != event) return;
+                    if (!finalData) {
+                        [self failPendingCapture:error ?: [self errorWithCode:3 description:NSLocalizedString(@"capture.error.no_jpeg", nil)]];
+                        return;
+                    }
+                    RLVPerfMark(event, @"jpeg_ready");
+                    [self applyStillImagePresentationTime:presentationTime toEvent:event];
+                    self.pendingPhotoData = finalData;
+                    [self beginPendingMotionExportIfReady];
+                    if (self.pendingMotionFinished) {
+                        [self completePendingCaptureWithMotionURL:nil];
+                    }
+                });
+            };
+            if (data && filterSnapshot != RLVCameraFilterOriginal) {
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    @autoreleasepool {
+                        NSData *filteredData = RLVFilterJPEGDataPreservingMetadata(data, filterSnapshot);
+                        if (filteredData.length) {
+                            deliver(filteredData);
+                        } else {
+                            NSLog(@"RetroLive: keeping unfiltered still after filter encode failure");
+                            deliver(data);
+                        }
+                    }
+                });
+            } else {
+                // Original keeps the native still path: return straight to the
+                // session queue without a background-queue round trip.
+                deliver(data);
+            }
         }];
         if (self.pendingMotionRequested && self.recordingURL) {
             [self scheduleRollingStopTimeoutForEvent:event];
@@ -814,7 +908,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
             self.pendingMotionFinished = YES;
         }
 #else
-        [self capturePhotoFromVideoFrameForEvent:event location:location];
+        [self capturePhotoFromVideoFrameForEvent:event location:location filter:filterSnapshot];
 #endif
     });
 }
@@ -839,7 +933,9 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
 }
 
 #if !RLV_CLASSIC
-- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event location:(CLLocation *)location
+- (void)capturePhotoFromVideoFrameForEvent:(RLVCaptureEvent *)event
+                                  location:(CLLocation *)location
+                                    filter:(RLVCameraFilter)filter
 {
     CMSampleBufferRef sample = _latestVideoSampleBuffer;
     if (!sample || !CMSampleBufferDataIsReady(sample)) {
@@ -862,7 +958,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     CGFloat zoomFactor = ([self usesSoftwareZoomForCurrentDevice] && isfinite(self.zoomFactor))
         ? self.zoomFactor : 1.0;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSData *data = RLVJPEGDataFromVideoSampleBuffer(sample, orientation, mirrored, zoomFactor, gps);
+        NSData *data = RLVJPEGDataFromVideoSampleBuffer(sample, orientation, mirrored, zoomFactor, gps, filter);
         CFRelease(sample);
         dispatch_async(self->_sessionQueue, ^{
             if (self.pendingEvent != event) return;
@@ -907,7 +1003,9 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     if (!sample) return NULL;
     RLVVideoImageOrientation orientation = self.cameraPosition == AVCaptureDevicePositionFront
         ? RLVVideoImageOrientationPortraitFront : RLVVideoImageOrientationPortraitBack;
-    CGImageRef image = RLVCreateVideoImage(CMSampleBufferGetImageBuffer(sample), 1.0, NO, orientation, 480);
+    RLVCameraFilter activeFilter = self.filter;
+    CGImageRef image = RLVCreateVideoImage(CMSampleBufferGetImageBuffer(sample), 1.0, NO, orientation, 480,
+                                           activeFilter);
     CFRelease(sample);
     return image;
 }
@@ -918,6 +1016,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         return;
     }
     self.switchingCamera = YES;
+    [self.filterPreviewRenderer reset];
     self.cameraSwitchZoomRequestGeneration = [self recordZoomTargetOnMainThread:1.0];
     dispatch_async(_sessionQueue, ^{
         if (self.recordingURL) {
@@ -1073,6 +1172,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
                 [strongController finishRollingRecordingAtURL:outputURL error:error];
             });
         }];
+    recorder.filter = self.filter;
     if ([self usesSoftwareZoomForCurrentDevice]) {
         recorder.softwareZoomFactor = self.zoomFactor;
     }
@@ -1163,6 +1263,19 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
        fromConnection:(AVCaptureConnection *)connection
 {
     if (!sample) return;
+    if (captureOutput == self.videoDataOutput && self.sessionReady &&
+        CMSampleBufferDataIsReady(sample) && self.supportsFilters &&
+        !self.isSwitchingCamera && !self.cameraSwitchAwaitingFirstFrame) {
+        // Submit straight from the sample-buffer queue so preview filtering is
+        // never delayed behind recorder appends or session work on _sessionQueue.
+        NSUInteger generation = self.filterPreviewRenderer.generation;
+        RLVCameraFilter activeFilter = self.filter;
+        if (activeFilter != RLVCameraFilterOriginal) {
+            [self.filterPreviewRenderer submitSampleBuffer:sample
+                                                    filter:activeFilter
+                                                generation:generation];
+        }
+    }
     CFRetain(sample);
     dispatch_async(_sessionQueue, ^{
         // Samples queued during commitConfiguration may belong to the old input.

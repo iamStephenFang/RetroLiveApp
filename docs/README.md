@@ -56,6 +56,7 @@ Feature behavior, implementation boundaries, and acceptance criteria:
 - [`camera-switch-transition.md`](specifications/camera-switch-transition.md)
 - [`capture-and-storage.md`](specifications/capture-and-storage.md)
 - [`tap-to-focus.md`](specifications/tap-to-focus.md)
+- [`camera-filters.md`](specifications/camera-filters.md)
 - [`asset-preview-paging.md`](specifications/asset-preview-paging.md)
 - [`storage-overview-bar.md`](specifications/storage-overview-bar.md)
 - [`lan-transfer.md`](specifications/lan-transfer.md)

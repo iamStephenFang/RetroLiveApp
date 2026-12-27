@@ -53,6 +53,11 @@ tears it down before preparing the newly settled asset.
    the generic interaction-pause path. This remains available when the saved
    mode is Still, where the press temporarily plays the motion and release
    returns to the still. Starting a horizontal drag stops playback first.
+9. The fixed bottom toolbar tracks the phone's current bar metrics during
+   rotation: 44 points tall in portrait and 32 points tall in landscape. A
+   detail page entered in landscape and rotated to portrait must return to the
+   regular-height toolbar with full-size system items rather than retaining
+   compact landscape metrics.
 
 ## Zoom contract
 
@@ -154,6 +159,10 @@ tears it down before preparing the newly settled asset.
 - The information button opens a scrollable grouped panel beneath the current
   image and above the fixed toolbar. The system's grouped table appearance
   follows the iOS 6 Legacy and iOS 7/8 Classic styles.
+- Show and hide transitions slide the panel from its anchored edge (bottom in
+  portrait, trailing side in landscape) at its final size. The hidden panel
+  stays laid out offscreen instead of at `CGRectZero`, so it never grows
+  diagonally from the origin or resizes while entering.
 - Show the shutter date, camera model when known, JPEG dimensions and file size,
   and available EXIF lens and exposure properties. Omit unavailable fields and
   empty sections. Update the panel when paging settles on another asset.

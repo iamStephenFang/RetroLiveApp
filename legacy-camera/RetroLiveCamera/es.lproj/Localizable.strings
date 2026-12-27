@@ -32,6 +32,7 @@
 "asset.delete.title" = "¿Eliminar foto?";
 "asset.delete.message" = "Esta foto se eliminará permanentemente de RetroLive.";
 "asset.delete.failed" = "No se pudo eliminar la foto";
+"asset.filter.failed" = "No se pudo aplicar el filtro";
 "library.grid" = "Fotos";
 "library.title" = "Fototeca";
 "library.all_photos" = "Todas las fotos";
@@ -128,3 +129,18 @@
 "settings.about.privacy" = "Política de privacidad";
 "settings.about.website" = "Sitio web oficial";
 "settings.about.version" = "RetroLive %@ (%@)";
+"camera.filter.title" = "Filtro";
+"camera.filter.value" = "Filtro, %@";
+"camera.filter.original" = "Original";
+"camera.filter.mono" = "Mono";
+"camera.filter.tonal" = "Tonal";
+"camera.filter.noir" = "Noir";
+"camera.filter.fade" = "Atenuado";
+"camera.filter.chrome" = "Cromo";
+"camera.filter.process" = "Proceso";
+"camera.filter.transfer" = "Transferencia";
+"camera.filter.instant" = "Instantáneo";
+"camera.filter.sepia" = "Sepia";
+"camera.filter.warm" = "Cálido";
+"camera.filter.cool" = "Frío";
+"camera.filter.vivid" = "Vívido";

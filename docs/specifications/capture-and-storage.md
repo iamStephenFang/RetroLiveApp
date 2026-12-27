@@ -16,6 +16,10 @@ photo-only asset rather than losing the still or fabricating video.
 The camera stores RetroLive assets only in its private application storage. It
 does not copy captures into the system Camera Roll.
 
+An optional capture filter selected on the camera screen is baked into the
+still JPEG and rolling motion pixels before commit; asset layout and Manifest
+fields do not change. See [Camera Filters](camera-filters.md).
+
 ## Capture contract
 
 1. Create the permanent UUID, requested shutter timestamp, orientation, camera

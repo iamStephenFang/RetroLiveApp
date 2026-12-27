@@ -1,3 +1,4 @@
+#import "RLVFilteredPreviewRenderer.h"
 #import "RLVCaptureEvent.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -52,6 +53,12 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @property (nonatomic, assign, readonly, getter=isRecordingMotion) BOOL recordingMotion;
 /// Whether rolling motion should accompany stills when the device supports it.
 @property (nonatomic, assign, getter=isMotionCaptureEnabled) BOOL motionCaptureEnabled;
+/// Active capture filter. Invalid values resolve to Original. Set on the main
+/// thread; changing it while rolling restarts the segment with the new look.
+@property (atomic, assign) RLVCameraFilter filter;
+/// YES when the active capture pipeline delivers video frames that can feed the
+/// filtered preview and rolling motion.
+@property (atomic, assign, readonly) BOOL supportsFilters;
 
 /// Configures capture devices and outputs. A nil error means the controller is ready to start.
 - (void)prepareWithCompletion:(void (^)(NSError *error))completion;
@@ -115,4 +122,7 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
                     event:(RLVCaptureEvent *)event;
 /// Reports a capture failure that the controller could not recover or degrade around.
 - (void)captureController:(RLVCaptureController *)controller didFailWithError:(NSError *)error;
+/// Delivers filtered preview frames on the main thread in sensor orientation; the
+/// image reference is only valid for the duration of the callback.
+- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(RLVPreviewImage)image;
 @end

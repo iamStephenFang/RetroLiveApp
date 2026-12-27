@@ -1,6 +1,8 @@
 #import "RLVBaseCameraViewController.h"
 #import "RLVAssetStore.h"
 #import "RLVDeviceCapabilities.h"
+#import "RLVFilterChooserView.h"
+#import "RLVFilterUI.h"
 #import "RLVFocusReticleView.h"
 #import "RLVLibraryTabBarController.h"
 #import "RLVLiveCaptureIndicatorView.h"
@@ -47,13 +49,21 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 
 @end
 
-@interface RLVBaseCameraViewController () <UIAlertViewDelegate, RLVThumbnailLoaderDelegate>
+@interface RLVBaseCameraViewController () <UIAlertViewDelegate, RLVThumbnailLoaderDelegate, RLVFilterChooserViewDelegate>
 @property (nonatomic, strong) RLVCaptureController *captureController;
 @property (nonatomic, assign, readwrite, getter=isLibraryOpening) BOOL libraryOpening;
 @property (nonatomic, assign) NSUInteger libraryRequestGeneration;
 @property (nonatomic, strong) RLVCameraOrientationCoordinator *orientationCoordinator;
 @property (nonatomic, strong, readwrite) RLVDeviceCapabilities *capabilities;
 @property (nonatomic, strong) UIView *previewClipView;
+@property (nonatomic, strong) UIView *filterPreviewView;
+@property (nonatomic, strong) CALayer *filterPreviewLayer;
+#if RLV_CLASSIC
+@property (nonatomic, strong) RLVClassicFilterView *classicFilterView;
+@property (nonatomic, assign) CGSize filterFrameSize;
+#endif
+@property (nonatomic, assign) BOOL displayingFilteredPreview;
+@property (nonatomic, assign) AVCaptureDevicePosition filterPreviewLayoutPosition;
 @property (nonatomic, strong) UIImageView *previewSnapshotView;
 @property (nonatomic, strong) UIView *previewFlipShadeView;
 @property (nonatomic, assign) RLVCameraFlipPhase cameraFlipPhase;
@@ -66,6 +76,9 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 @property (nonatomic, strong) RLVPreviewInteractionController *previewInteraction;
 @property (nonatomic, assign, getter=isViewVisible) BOOL viewVisible;
 @property (nonatomic, copy) NSString *activeAspectRatio;
+@property (nonatomic, assign) RLVCameraFilter activeFilter;
+@property (nonatomic, strong) RLVFilterChooserView *filterChooserView;
+@property (nonatomic, assign) BOOL filterChooserVisible;
 @property (nonatomic, assign, getter=isSavingAsset) BOOL savingAsset;
 @property (nonatomic, strong) RLVThumbnailLoader *thumbnailLoader;
 #if RLV_PERFORMANCE_DIAGNOSTICS
@@ -77,6 +90,12 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)attachPreviewLayerIfNeeded;
 - (void)updatePreviewFrame;
 - (void)updatePreviewLayerZoom;
+- (void)updateFilteredPreviewLayout;
+- (void)resetFilteredPreviewPresentation;
+- (void)updateFilterButton;
+- (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
+- (void)applyFilterSelection:(RLVCameraFilter)filter;
+- (void)updateFilterChooserLayout;
 - (void)updateLiveCaptureIndicatorLayout;
 - (void)updateZoomIndicatorLayout;
 - (void)configureCameraActions;
@@ -106,6 +125,9 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     NSString *savedAspectRatio = [[NSUserDefaults standardUserDefaults] stringForKey:RLVAspectRatioDefaultsKey];
     if (![@[@"4:3", @"1:1", @"16:9"] containsObject:savedAspectRatio]) savedAspectRatio = @"4:3";
     self.activeAspectRatio = savedAspectRatio;
+    NSString *savedFilter = [[NSUserDefaults standardUserDefaults] stringForKey:RLVCameraFilterDefaultsKey];
+    self.activeFilter = RLVCameraFilterFromIdentifier(savedFilter);
+    self.captureController.filter = self.activeFilter;
     [self configureCameraActions];
     [self configureThumbnailBusyIndicator];
     [self updateCameraControls];
@@ -115,6 +137,21 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.previewClipView.clipsToBounds = YES;
     self.previewClipView.userInteractionEnabled = NO;
     [self.previewView insertSubview:self.previewClipView atIndex:0];
+
+    self.filterPreviewView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.filterPreviewView.backgroundColor = [UIColor clearColor];
+    self.filterPreviewView.clipsToBounds = YES;
+    self.filterPreviewView.userInteractionEnabled = NO;
+    self.filterPreviewView.hidden = YES;
+#if !RLV_CLASSIC
+    self.filterPreviewLayer = [CALayer layer];
+    self.filterPreviewLayer.anchorPoint = CGPointMake(0.5, 0.5);
+    self.filterPreviewLayer.contentsGravity = kCAGravityResize;
+    self.filterPreviewLayer.magnificationFilter = kCAFilterLinear;
+    self.filterPreviewLayer.contentsScale = [[UIScreen mainScreen] scale];
+    [self.filterPreviewView.layer addSublayer:self.filterPreviewLayer];
+#endif
+    [self.previewClipView addSubview:self.filterPreviewView];
 
     self.previewSnapshotView = [[UIImageView alloc] initWithFrame:CGRectZero];
     self.previewSnapshotView.backgroundColor = [UIColor clearColor];
@@ -141,8 +178,23 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     RLVPinViewToEdges(self.shutterOverlay, self.previewView);
     [self configurePreviewIndicators];
 
+    self.filterChooserView = [[RLVFilterChooserView alloc] initWithFrame:CGRectZero];
+    self.filterChooserView.delegate = self;
+    self.filterChooserView.selectedFilter = self.activeFilter;
+    self.filterChooserView.hidden = YES;
+    [self.view addSubview:self.filterChooserView];
+
     __weak RLVBaseCameraViewController *controller = self;
     [self.captureController prepareWithCompletion:^(NSError *error) {
+        if (!controller) return;
+        if (!error && !controller.captureController.supportsFilters &&
+            controller.activeFilter != RLVCameraFilterOriginal) {
+            controller.activeFilter = RLVCameraFilterOriginal;
+            [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(RLVCameraFilterOriginal)
+                                                      forKey:RLVCameraFilterDefaultsKey];
+            [[NSUserDefaults standardUserDefaults] synchronize];
+        }
+        [controller updateFilterButton];
         if (!error && controller.isViewVisible &&
             [[UIApplication sharedApplication] applicationState] == UIApplicationStateActive) {
             [controller attachPreviewLayerIfNeeded];
@@ -189,6 +241,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
     [self.previewInteraction cancelPendingFeedback];
+    [self setFilterChooserVisible:NO animated:NO];
     [self.captureController stopRunning];
 }
 
@@ -199,6 +252,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self cancelLibraryOpening];
     [self resetCameraSwitchFlip];
     [self.previewInteraction cancelFocusFeedback];
+    [self setFilterChooserVisible:NO animated:NO];
     [self.captureController interrupt];
 }
 
@@ -215,6 +269,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 {
     [super viewDidLayoutSubviews];
     [self updatePreviewFrame];
+    [self updateFilterChooserLayout];
     [self updateLiveCaptureIndicatorLayout];
     [self updateZoomIndicatorLayout];
 }
@@ -240,8 +295,10 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.previewClipView.bounds = (CGRect){CGPointZero, previewFrame.size};
     self.previewClipView.center = CGPointMake(CGRectGetMidX(previewFrame), CGRectGetMidY(previewFrame));
     self.previewFlipShadeView.frame = self.previewClipView.bounds;
+    self.filterPreviewView.frame = self.previewClipView.bounds;
     self.focusReticleView.frame = previewFrame;
     [self updatePreviewLayerZoom];
+    [self updateFilteredPreviewLayout];
 }
 
 - (void)updatePreviewLayerZoom
@@ -255,6 +312,70 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     }
     previewLayer.bounds = CGRectMake(0.0, 0.0, visibleSize.width * factor, visibleSize.height * factor);
     previewLayer.position = CGPointMake(visibleSize.width * 0.5, visibleSize.height * 0.5);
+    [self updateFilteredPreviewLayout];
+}
+
+- (void)updateFilteredPreviewLayout
+{
+    if (!self.filterPreviewLayer) return;
+#if RLV_CLASSIC
+    CGFloat imageWidth = self.filterFrameSize.width;
+    CGFloat imageHeight = self.filterFrameSize.height;
+#else
+    id contents = self.filterPreviewLayer.contents;
+    if (!contents) return;
+    CGImageRef image = (__bridge CGImageRef)contents;
+    CGFloat imageWidth = (CGFloat)CGImageGetWidth(image);
+    CGFloat imageHeight = (CGFloat)CGImageGetHeight(image);
+#endif
+    CGSize visibleSize = self.filterPreviewView.bounds.size;
+    if (imageWidth <= 0.0 || imageHeight <= 0.0 || visibleSize.width <= 0.0 || visibleSize.height <= 0.0) return;
+
+    // Match the native preview layer: the preview connection stays portrait,
+    // front camera frames are mirrored, and ResizeAspectFill covers the preview
+    // frame. iOS 6 software zoom scales the same surface around its center.
+    CGFloat zoom = 1.0;
+    if (self.captureController.usesSoftwareZoom) {
+        zoom = MAX(1.0, self.captureController.zoomFactor);
+    }
+    CGAffineTransform transform = CGAffineTransformMakeRotation((CGFloat)M_PI_2);
+    if (self.captureController.cameraPosition == AVCaptureDevicePositionFront) {
+        // Mirror before the quarter turn, matching RLVCreateVideoImage's
+        // PortraitFront snapshot mapping used by the camera-switch flip.
+        // Mirroring after rotation turns the portrait frame upside down.
+        transform = CGAffineTransformConcat(CGAffineTransformMakeScale(-1.0, 1.0), transform);
+    }
+    CGFloat scale = MAX(visibleSize.width * zoom / imageHeight, visibleSize.height * zoom / imageWidth);
+    // Swap geometry and camera flips atomically so Core Animation never
+    // interpolates the preview layer between portrait/mirror transforms.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.filterPreviewLayer.transform = CATransform3DMakeAffineTransform(transform);
+#if RLV_CLASSIC
+    self.classicFilterView.bounds = CGRectMake(0.0, 0.0, imageWidth * scale, imageHeight * scale);
+#else
+    self.filterPreviewLayer.bounds = CGRectMake(0.0, 0.0, imageWidth * scale, imageHeight * scale);
+#endif
+    self.filterPreviewLayer.position = CGPointMake(visibleSize.width * 0.5, visibleSize.height * 0.5);
+    [CATransaction commit];
+    self.filterPreviewLayoutPosition = self.captureController.cameraPosition;
+}
+
+- (void)resetFilteredPreviewPresentation
+{
+    self.displayingFilteredPreview = NO;
+    self.filterPreviewLayoutPosition = AVCaptureDevicePositionUnspecified;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.filterPreviewView.hidden = YES;
+#if RLV_CLASSIC
+    self.filterFrameSize = CGSizeZero;
+    [self.classicFilterView deleteDrawable];
+#else
+    self.filterPreviewLayer.contents = nil;
+#endif
+    self.captureController.previewLayer.hidden = NO;
+    [CATransaction commit];
 }
 
 - (void)attachPreviewLayerIfNeeded
@@ -295,6 +416,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self.cameraSwitchButton addTarget:self action:@selector(cameraSwitchPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.flashButton addTarget:self action:@selector(flashPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.aspectRatioButton addTarget:self action:@selector(aspectRatioPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
     [self.cameraSwitchButton setTitle:nil forState:UIControlStateNormal];
     [self.cameraSwitchButton setImage:[UIImage imageNamed:@"InterfaceIcons/RLVSwitchCamera"]
                              forState:UIControlStateNormal];
@@ -304,6 +426,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self updateFlashButton];
     [self updateLivePhotoButton];
     [self updateAspectRatioButton];
+    [self updateFilterButton];
     self.previewView.isAccessibilityElement = YES;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton;
     self.previewView.accessibilityLabel = NSLocalizedString(@"camera.preview", nil);
@@ -375,6 +498,12 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
     self.aspectRatioButton.enabled = available;
+    BOOL filterAvailable = available && self.captureController.supportsFilters;
+    self.filterButton.enabled = filterAvailable;
+    self.filterChooserView.interactionEnabled = filterAvailable && self.filterChooserVisible;
+    if (self.filterChooserVisible && !filterAvailable) {
+        [self setFilterChooserVisible:NO animated:YES];
+    }
     self.previewInteraction.enabled = available;
     self.previewView.accessibilityTraits = UIAccessibilityTraitButton |
         (available ? 0 : UIAccessibilityTraitNotEnabled);
@@ -488,6 +617,108 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
         NSLocalizedString(@"camera.aspect.value", nil), self.activeAspectRatio];
 }
 
+- (void)filterPressed:(id)sender
+{
+    (void)sender;
+    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters) return;
+    [self setFilterChooserVisible:!self.filterChooserVisible animated:YES];
+}
+
+- (void)applyFilterSelection:(RLVCameraFilter)filter
+{
+    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters) return;
+    if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
+    if (filter == self.activeFilter) {
+        [self.filterChooserView setSelectedFilter:self.activeFilter];
+        return;
+    }
+    self.activeFilter = filter;
+    [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(filter)
+                                              forKey:RLVCameraFilterDefaultsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self.captureController setFilter:filter];
+    [self.previewInteraction cancelFocusFeedback];
+    [self updateFilterButton];
+    if (filter == RLVCameraFilterOriginal) {
+        [self resetFilteredPreviewPresentation];
+    }
+}
+
+- (void)updateFilterChooserLayout
+{
+    if (!self.filterChooserView) return;
+    CGRect bounds = self.view.bounds;
+    CGFloat height = RLVFilterChooserHeight;
+    self.filterChooserView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds) - height,
+                                              CGRectGetWidth(bounds), height);
+}
+
+- (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated
+{
+    if (!self.filterChooserView || self.filterChooserVisible == visible) return;
+    self.filterChooserVisible = visible;
+    if (visible) {
+        [self updateFilterChooserLayout];
+        [self.view bringSubviewToFront:self.filterChooserView];
+        self.filterChooserView.selectedFilter = self.activeFilter;
+        self.filterChooserView.hidden = NO;
+        self.filterChooserView.alpha = 0.0;
+        self.filterChooserView.transform = CGAffineTransformMakeTranslation(0.0, RLVFilterChooserHeight * 0.35);
+        if (animated) {
+            [UIView animateWithDuration:0.18 animations:^{
+                self.filterChooserView.alpha = 1.0;
+                self.filterChooserView.transform = CGAffineTransformIdentity;
+            }];
+        } else {
+            self.filterChooserView.alpha = 1.0;
+            self.filterChooserView.transform = CGAffineTransformIdentity;
+        }
+    } else {
+        if (animated) {
+            [UIView animateWithDuration:0.16 animations:^{
+                self.filterChooserView.alpha = 0.0;
+                self.filterChooserView.transform = CGAffineTransformMakeTranslation(0.0, RLVFilterChooserHeight * 0.35);
+            } completion:^(BOOL finished) {
+                if (!self.filterChooserVisible) {
+                    self.filterChooserView.hidden = YES;
+                    self.filterChooserView.alpha = 1.0;
+                    self.filterChooserView.transform = CGAffineTransformIdentity;
+                }
+            }];
+        } else {
+            self.filterChooserView.hidden = YES;
+            self.filterChooserView.alpha = 1.0;
+            self.filterChooserView.transform = CGAffineTransformIdentity;
+        }
+    }
+    [self updateFilterButton];
+    self.filterChooserView.interactionEnabled = self.filterChooserVisible &&
+        [self isCameraInteractionAvailable] && self.captureController.supportsFilters;
+}
+
+- (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter
+{
+    (void)chooserView;
+    [self applyFilterSelection:filter];
+}
+
+- (void)updateFilterButton
+{
+    BOOL supported = self.captureController.supportsFilters;
+    self.filterButton.hidden = !supported;
+    [self.cameraLayout setFilterControlVisible:supported];
+    RLVCameraFilter filter = self.activeFilter;
+    BOOL highlighted = supported && (filter != RLVCameraFilterOriginal || self.filterChooserVisible);
+    // Keep the idle glyph at full opacity pure white like the raster camera
+    // chrome; the Live toggle's dimmed off state made the filter glyph look
+    // washed out.
+    self.filterButton.alpha = 1.0;
+    RLVFilterConfigureGlyphButton(self.filterButton, highlighted);
+    self.filterChooserView.selectedFilter = filter;
+    self.filterButton.accessibilityLabel = [NSString stringWithFormat:
+        NSLocalizedString(@"camera.filter.value", nil), RLVCameraFilterLocalizedName(filter)];
+}
+
 - (void)thumbnailPressed:(id)sender
 {
     (void)sender;
@@ -586,6 +817,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     (void)controller;
     self.flashButton.hidden = position != AVCaptureDevicePositionBack || !self.capabilities.supportsFlash;
     [self updateFlashButton];
+    [self updateFilteredPreviewLayout];
     if (self.cameraFlipPhase == RLVCameraFlipPhaseWaitingForCamera) {
         // Classic can use a movie output with no video sample callbacks.
         NSUInteger generation = self.cameraFlipGeneration;
@@ -599,6 +831,50 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)captureController:(RLVCaptureController *)controller didReceiveFirstFrameForCameraPosition:(AVCaptureDevicePosition)position
 {
     if (controller.cameraPosition == position) [self beginCameraFlipReveal];
+}
+
+- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(RLVPreviewImage)image
+{
+    if (self.activeFilter == RLVCameraFilterOriginal || !image) return;
+    AVCaptureVideoPreviewLayer *previewLayer = controller.previewLayer;
+    if (!previewLayer || previewLayer.superlayer != self.previewClipView.layer) return;
+    BOOL layoutStale = self.filterPreviewLayoutPosition != self.captureController.cameraPosition;
+#if RLV_CLASSIC
+    if (!self.classicFilterView) {
+        self.classicFilterView = [[RLVClassicFilterView alloc] init];
+        if (!self.classicFilterView) return;
+        [self.filterPreviewView addSubview:self.classicFilterView];
+        self.filterPreviewLayer = self.classicFilterView.layer;
+    }
+    if (!CGSizeEqualToSize(self.filterFrameSize, image.extent.size)) {
+        self.filterFrameSize = image.extent.size;
+        layoutStale = YES;
+    }
+#endif
+    // First filtered frame and post-switch first frame must appear in place:
+    // implicit CALayer content/transform animations caused a visible zoom and
+    // a vertical flip between the back and front mirror transforms.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+#if !RLV_CLASSIC
+    self.filterPreviewLayer.contents = (__bridge id)image;
+#endif
+    if (!self.displayingFilteredPreview || layoutStale) {
+        [self updateFilteredPreviewLayout];
+    }
+#if RLV_CLASSIC
+    if (![self.classicFilterView displayImage:image]) {
+        [CATransaction commit];
+        [self resetFilteredPreviewPresentation];
+        return;
+    }
+#endif
+    if (!self.displayingFilteredPreview) {
+        self.filterPreviewView.hidden = NO;
+        previewLayer.hidden = YES;
+        self.displayingFilteredPreview = YES;
+    }
+    [CATransaction commit];
 }
 
 - (void)captureController:(RLVCaptureController *)controller didChangeMotionCaptureEnabled:(BOOL)enabled
@@ -630,6 +906,9 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.cameraFlipGeneration++;
     self.cameraFlipPhase = RLVCameraFlipPhaseWaitingForCamera;
     self.cameraFlipControls = self.orientationCoordinator.controlTransform;
+    // The flip snapshot already carries the active filter look; let the native
+    // preview take over during the switch and swap back on the next filtered frame.
+    [self resetFilteredPreviewPresentation];
     // Keep the original software zoom even when the incoming input resets to 1x.
     self.previewSnapshotView.frame = self.captureController.previewLayer.frame;
     self.previewSnapshotView.image = snapshot;
@@ -706,6 +985,9 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
         [self attachPreviewLayerIfNeeded];
     }
     self.shutterButton.capturing = state == RLVCaptureStateCapturing;
+    if (state != RLVCaptureStateRunning && state != RLVCaptureStateCapturing) {
+        [self resetFilteredPreviewPresentation];
+    }
     [self updateCameraControls];
     if (state != RLVCaptureStateRunning) [self.previewInteraction cancelFocusFeedback];
     if (state == RLVCaptureStateCapturing) {
@@ -782,6 +1064,8 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)orientationCoordinator:(RLVCameraOrientationCoordinator *)coordinator didUpdateControlTransform:(CGAffineTransform)transform
 {
     [self.previewInteraction cancelFocusFeedback];
+    [self setFilterChooserVisible:NO animated:NO];
+    self.filterChooserView.controlTransform = transform;
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
     // Landscape right mirrors the portrait corner order so the aspect control stays
     // against the top edge of the screen, matching the accepted landscape left layout.
@@ -866,6 +1150,10 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 @synthesize livePhotoButton = _livePhotoButton;
 @synthesize cameraSwitchButton = _cameraSwitchButton;
 @synthesize aspectRatioButton = _aspectRatioButton;
+@synthesize filterButton = _filterButton;
+@synthesize activeFilter = _activeFilter;
+@synthesize filterChooserView = _filterChooserView;
+@synthesize filterChooserVisible = _filterChooserVisible;
 @synthesize rotatingControls = _rotatingControls;
 @synthesize capabilities = _capabilities;
 @synthesize captureController = _captureController;

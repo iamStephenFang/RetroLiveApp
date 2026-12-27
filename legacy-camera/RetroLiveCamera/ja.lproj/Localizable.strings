@@ -32,6 +32,7 @@
 "asset.delete.title" = "写真を削除しますか？";
 "asset.delete.message" = "この写真はRetroLiveから完全に削除されます。";
 "asset.delete.failed" = "写真を削除できません";
+"asset.filter.failed" = "フィルターを適用できません";
 "library.grid" = "写真";
 "library.title" = "ライブラリ";
 "library.all_photos" = "すべての写真";
@@ -128,3 +129,18 @@
 "settings.about.privacy" = "プライバシーポリシー";
 "settings.about.website" = "公式サイト";
 "settings.about.version" = "RetroLive %@ (%@)";
+"camera.filter.title" = "フィルター";
+"camera.filter.value" = "フィルター、%@";
+"camera.filter.original" = "オリジナル";
+"camera.filter.mono" = "モノクロ";
+"camera.filter.tonal" = "トーナル";
+"camera.filter.noir" = "ノアール";
+"camera.filter.fade" = "フェード";
+"camera.filter.chrome" = "クローム";
+"camera.filter.process" = "プロセス";
+"camera.filter.transfer" = "トランスファー";
+"camera.filter.instant" = "インスタント";
+"camera.filter.sepia" = "セピア";
+"camera.filter.warm" = "ウォーム";
+"camera.filter.cool" = "クール";
+"camera.filter.vivid" = "ビビッド";

@@ -45,6 +45,7 @@ parallel, use separate `-derivedDataPath` values to avoid build-database locking
 | Camera asset transactions and capture | `tools/test-asset-store/main.m`; both camera source builds | [Capture and Storage](../specifications/capture-and-storage.md) |
 | Tap to focus and exposure | Both camera source builds and focused seams | [Tap to Focus](../specifications/tap-to-focus.md) |
 | Camera pinch zoom | Both camera source builds and focused seams | [Camera Zoom](../specifications/camera-zoom.md) |
+| Camera filters and detail refiltering | `tools/test-camera-filters/run.sh`; `tools/test-video-filter-renderer/run.sh`; both camera source builds | [Camera Filters](../specifications/camera-filters.md) |
 | Camera switch flip transition | Both camera source builds; 4S visual check | [Camera Switch Transition](../specifications/camera-switch-transition.md) |
 | Camera layout fidelity | Screenshot and overlay record | [Camera UI Measurements](../specifications/camera-ui-measurements.md) |
 | Asset detail paging, zoom, and motion preview | Both camera source builds | [Asset Preview Paging](../specifications/asset-preview-paging.md) |

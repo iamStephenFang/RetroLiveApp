@@ -32,6 +32,7 @@
 "asset.delete.title" = "删除照片？";
 "asset.delete.message" = "这张照片将从 RetroLive 中永久删除。";
 "asset.delete.failed" = "无法删除照片";
+"asset.filter.failed" = "无法应用滤镜";
 "library.grid" = "照片";
 "library.title" = "图库";
 "library.all_photos" = "所有照片";
@@ -128,3 +129,18 @@
 "settings.about.privacy" = "隐私政策";
 "settings.about.website" = "官方网站";
 "settings.about.version" = "RetroLive %@（%@）";
+"camera.filter.title" = "滤镜";
+"camera.filter.value" = "滤镜，%@";
+"camera.filter.original" = "原图";
+"camera.filter.mono" = "黑白";
+"camera.filter.tonal" = "色调";
+"camera.filter.noir" = "黑白电影";
+"camera.filter.fade" = "褪色";
+"camera.filter.chrome" = "铬黄";
+"camera.filter.process" = "冲印";
+"camera.filter.transfer" = "岁月";
+"camera.filter.instant" = "即时";
+"camera.filter.sepia" = "棕褐";
+"camera.filter.warm" = "暖阳";
+"camera.filter.cool" = "清冷";
+"camera.filter.vivid" = "鲜明";
