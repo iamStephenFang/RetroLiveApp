@@ -314,8 +314,7 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
                 size_t l1q = ((column + 1u) * cropWidth) / outputWidth;
                 size_t l1 = l1q > 0 ? l1q - 1u : 0;
                 l0 = MIN(l0, cropX + cropWidth - 1u);
-                l1 = MIN(MAX(l1, l0 - cropX), cropX + cropWidth - 1u);
-                if (l1 < l0) l1 = l0;
+                l1 = MIN(MAX(cropX + l1, l0), cropX + cropWidth - 1u);
                 lx0[column] = (uint16_t)l0;
                 lx1[column] = (uint16_t)l1;
                 size_t c0 = (column * cropChromaWidth) / outputWidth;
@@ -330,8 +329,8 @@ BOOL RLVFilterRenderBiPlanarToBGRX(CVPixelBufferRef source,
                 size_t l0 = cropY + (row * cropHeight) / outputHeight;
                 size_t l1q = ((row + 1u) * cropHeight) / outputHeight;
                 size_t l1 = l1q > 0 ? l1q - 1u : 0;
-                if (l1 < l0 - cropY) l1 = l0 - cropY;
-                if (l1 >= cropY + cropHeight) l1 = cropY + cropHeight - 1u;
+                l0 = MIN(l0, cropY + cropHeight - 1u);
+                l1 = MIN(MAX(cropY + l1, l0), cropY + cropHeight - 1u);
                 ly0[row] = (uint16_t)l0;
                 ly1[row] = (uint16_t)l1;
                 size_t c0 = (row * cropChromaHeight) / outputHeight;

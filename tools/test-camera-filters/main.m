@@ -371,6 +371,45 @@ int main(void)
         free(fallbackPixels);
         checks++;
 
+        // A zoomed crop must never sample the dark border outside the crop
+        // window, including at the top and right output edges.
+        CVPixelBufferLockBaseAddress(biPlanar, 0);
+        luma = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(biPlanar, 0);
+        chroma = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(biPlanar, 1);
+        lumaStride = CVPixelBufferGetBytesPerRowOfPlane(biPlanar, 0);
+        chromaStride = CVPixelBufferGetBytesPerRowOfPlane(biPlanar, 1);
+        for (size_t row = 0; row < 48; row++) {
+            uint8_t value = (row >= 8 && row < 40) ? 200 : 16;
+            memset(luma + row * lumaStride, value, 64);
+        }
+        for (size_t row = 0; row < 24; row++) {
+            for (size_t column = 0; column < 32; column++) {
+                chroma[row * chromaStride + column * 2] = 128;
+                chroma[row * chromaStride + column * 2 + 1] = 128;
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(biPlanar, 0);
+        uint8_t *spatialPixels = (uint8_t *)malloc(32 * 24 * 4);
+        if (!spatialPixels) RLVFail(@"could not allocate spatial crop fixture");
+        RLVFilterScratch spatialScratch = { NULL, 0 };
+        if (!RLVFilterRenderBiPlanarToBGRX(biPlanar, 1.5, 32, 24,
+                                           RLVCameraFilterOriginal, spatialPixels, 32 * 4, &spatialScratch)) {
+            RLVFail(@"spatial cropped biplanar path failed");
+        }
+        RLVFilterScratchReset(&spatialScratch);
+        for (size_t row = 0; row < 24; row++) {
+            for (size_t column = 0; column < 32; column++) {
+                uint8_t *pixel = spatialPixels + row * 32 * 4 + column * 4;
+                if (pixel[0] < 195 || pixel[1] < 195 || pixel[2] < 195) {
+                    RLVFail([NSString stringWithFormat:
+                        @"cropped sample escaped zoom window at (%zu,%zu): %u,%u,%u",
+                        column, row, pixel[2], pixel[1], pixel[0]]);
+                }
+            }
+        }
+        free(spatialPixels);
+        checks++;
+
         free(previewPixels);
         CFRelease(biPlanar);
 
