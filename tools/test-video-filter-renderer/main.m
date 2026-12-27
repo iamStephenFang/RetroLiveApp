@@ -42,11 +42,36 @@ static CVPixelBufferRef RLVCreateSolidBuffer(size_t width, size_t height)
     return buffer;
 }
 
+static CMSampleBufferRef RLVCreateAudioSampleBuffer(CMFormatDescriptionRef formatDescription,
+                                                    CMItemCount startSample, CMItemCount sampleCount)
+{
+    size_t dataSize = (size_t)sampleCount * sizeof(int16_t);
+    int16_t *bytes = (int16_t *)malloc(dataSize);
+    if (!bytes) return NULL;
+    for (CMItemCount index = 0; index < sampleCount; index++) {
+        double phase = 2.0 * M_PI * 440.0 * (double)(startSample + index) / 44100.0;
+        bytes[index] = (int16_t)(sin(phase) * 6000.0);
+    }
+    CMBlockBufferRef blockBuffer = NULL;
+    if (CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, bytes, dataSize,
+            kCFAllocatorMalloc, NULL, 0, dataSize, 0, &blockBuffer) != kCMBlockBufferNoErr) {
+        free(bytes);
+        return NULL;
+    }
+    CMSampleBufferRef sampleBuffer = NULL;
+    OSStatus status = CMAudioSampleBufferCreateWithPacketDescriptions(kCFAllocatorDefault,
+        blockBuffer, true, NULL, NULL, formatDescription, sampleCount,
+        CMTimeMake(startSample, 44100), NULL, &sampleBuffer);
+    CFRelease(blockBuffer);
+    if (status != noErr) fprintf(stderr, "audio sample buffer create: %d\n", (int)status);
+    return status == noErr ? sampleBuffer : NULL;
+}
+
 static BOOL RLVWriteSourceMovie(NSURL *url, CGAffineTransform transform)
 {
     NSError *error = nil;
     AVAssetWriter *writer = [[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeQuickTimeMovie error:&error];
-    if (!writer) return NO;
+    if (!writer) { fprintf(stderr, "writer init: %s\n", [[error description] UTF8String]); return NO; }
     NSDictionary *settings = @{
         AVVideoCodecKey: AVVideoCodecH264,
         AVVideoWidthKey: @64,
@@ -62,24 +87,72 @@ static BOOL RLVWriteSourceMovie(NSURL *url, CGAffineTransform transform)
             (id)kCVPixelBufferWidthKey: @64,
             (id)kCVPixelBufferHeightKey: @48
         }];
-    if (![writer canAddInput:input]) return NO;
+    AVAssetWriterInput *audioInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
+                                                                       outputSettings:nil];
+    audioInput.expectsMediaDataInRealTime = NO;
+    if (![writer canAddInput:input]) { fprintf(stderr, "cannot add video input\n"); return NO; }
+    if (![writer canAddInput:audioInput]) { fprintf(stderr, "cannot add audio input\n"); return NO; }
     [writer addInput:input];
-    if (![writer startWriting]) return NO;
+    [writer addInput:audioInput];
+
+    AudioStreamBasicDescription asbd = { 0 };
+    asbd.mSampleRate = 44100.0;
+    asbd.mFormatID = kAudioFormatLinearPCM;
+    asbd.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+    asbd.mBytesPerPacket = sizeof(int16_t);
+    asbd.mFramesPerPacket = 1;
+    asbd.mBytesPerFrame = sizeof(int16_t);
+    asbd.mChannelsPerFrame = 1;
+    asbd.mBitsPerChannel = 16;
+    CMFormatDescriptionRef audioFormat = NULL;
+    if (CMAudioFormatDescriptionCreate(kCFAllocatorDefault, &asbd, 0, NULL, 0, NULL, NULL,
+                                       &audioFormat) != noErr || !audioFormat) {
+        fprintf(stderr, "audio format create failed\n");
+        return NO;
+    }
+    if (![writer startWriting]) {
+        fprintf(stderr, "start writing: %s\n", [[writer.error description] UTF8String]);
+        CFRelease(audioFormat);
+        return NO;
+    }
     [writer startSessionAtSourceTime:kCMTimeZero];
+    const CMItemCount chunkSamples = 1024;
+    CMItemCount audioStart = 0;
     for (int frame = 0; frame < 10; frame++) {
         while (!input.readyForMoreMediaData) usleep(1000);
         CVPixelBufferRef buffer = RLVCreateSolidBuffer(64, 48);
         BOOL ok = buffer && [adaptor appendPixelBuffer:buffer withPresentationTime:CMTimeMake(frame, 15)];
         if (buffer) CFRelease(buffer);
         if (!ok) {
+            fprintf(stderr, "video append failed: %s\n", [[writer.error description] UTF8String]);
+            CFRelease(audioFormat);
             [writer cancelWriting];
             return NO;
         }
+        for (int chunk = 0; chunk < 3; chunk++) {
+            while (!audioInput.readyForMoreMediaData) usleep(1000);
+            CMSampleBufferRef audioSample = RLVCreateAudioSampleBuffer(audioFormat, audioStart, chunkSamples);
+            ok = audioSample && [audioInput appendSampleBuffer:audioSample];
+            if (audioSample) CFRelease(audioSample);
+            if (!ok) {
+                fprintf(stderr, "audio append failed at %lld: %s\n", (long long)audioStart,
+                        [[writer.error description] UTF8String]);
+                CFRelease(audioFormat);
+                [writer cancelWriting];
+                return NO;
+            }
+            audioStart += chunkSamples;
+        }
     }
+    CFRelease(audioFormat);
     [input markAsFinished];
+    [audioInput markAsFinished];
     dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
     [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(semaphore); }];
     dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (writer.status != AVAssetWriterStatusCompleted) {
+        fprintf(stderr, "finish writing: %s\n", [[writer.error description] UTF8String]);
+    }
     return writer.status == AVAssetWriterStatusCompleted;
 }
 
@@ -136,6 +209,19 @@ int main(void)
         if (!CGAffineTransformEqualToTransform(sourceTrack.preferredTransform, outputTrack.preferredTransform)) {
             RLVFail(@"output preferred transform was not preserved");
         }
+        AVAssetTrack *sourceAudioTrack = [[sourceAsset tracksWithMediaType:AVMediaTypeAudio] lastObject];
+        AVAssetTrack *outputAudioTrack = [[outputAsset tracksWithMediaType:AVMediaTypeAudio] lastObject];
+        if (!sourceAudioTrack || !outputAudioTrack) RLVFail(@"output audio track was not preserved");
+        AVAssetReader *audioReader = [[AVAssetReader alloc] initWithAsset:outputAsset error:&error];
+        AVAssetReaderTrackOutput *audioOutput = [AVAssetReaderTrackOutput
+            assetReaderTrackOutputWithTrack:outputAudioTrack outputSettings:nil];
+        if (!audioReader || ![audioReader canAddOutput:audioOutput]) RLVFail(@"could not read output audio");
+        [audioReader addOutput:audioOutput];
+        if (![audioReader startReading]) RLVFail(@"could not start reading output audio");
+        CMSampleBufferRef audioSample = [audioOutput copyNextSampleBuffer];
+        if (!audioSample) RLVFail(@"output audio track produced no samples");
+        CFRelease(audioSample);
+        [audioReader cancelReading];
 
         AVAssetReader *reader = [[AVAssetReader alloc] initWithAsset:outputAsset error:&error];
         AVAssetReaderTrackOutput *output = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:outputTrack
@@ -168,9 +254,9 @@ int main(void)
             CFRelease(sample);
         }
         if (reader.status != AVAssetReaderStatusCompleted) RLVFail([NSString stringWithFormat:@"reader failed: %@", reader.error]);
-        if (frameCount <= 0 || !sawPixel) RLVFail(@"no filtered frames produced");
+        if (frameCount != 10 || !sawPixel) RLVFail(@"expected 10 filtered frames");
         [[NSFileManager defaultManager] removeItemAtURL:directory error:NULL];
-        printf("PASS video filter renderer: transform preserved, %d frames filtered\n", frameCount);
+        printf("PASS video filter renderer: transform and audio preserved, %d frames filtered\n", frameCount);
     }
     return 0;
 }

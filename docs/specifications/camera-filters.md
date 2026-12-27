@@ -127,7 +127,7 @@ selected filter; reopening the camera restores it before capture preparation.
   `RLVPreviewInteractionController` keeps using its geometry for tap-to-focus
   coordinate conversion and software-zoom framing.
 - Legacy rendering runs on its own serial queue and drops frames while the previous
-  frame is still processing; submissions happen directly on the sample-buffer
+  frame is still rendering or awaiting delivery on the main thread; submissions happen directly on the sample-buffer
   queue so they are not delayed behind `_sessionQueue` work such as
   rolling-motion appends. The UI keeps the native preview visible until the
   first filtered frame arrives, then swaps to the filtered surface, avoiding a
@@ -301,19 +301,21 @@ selected filter; reopening the camera restores it before capture preparation.
 
 - Both camera schemes compile without raising either deployment target or
   using APIs newer than iOS 6 on Legacy or iOS 7 on Classic.
-- `tools/test-camera-filters/run.sh` covers identifier round-trip, cycle wrap,
+- `tools/test-camera-filters/run.sh` covers identifier round-trip,
   filter count, invalid input fallback, identity for Original, the standalone
-  3×3 RGB matrix, BGRA in-place pixel output for every filter, and agreement
-  between the fixed-point composed YCbCr matrix and the double-precision RGB
-  reference for every filter in video and full range.
+  3×3 RGB matrix, BGRA and RGBA in-place pixel output for every filter, the
+  general biplanar vImage fallback, and agreement between the fixed-point
+  composed YCbCr matrix and the double-precision RGB reference for every
+  filter in video and full range.
 - `tools/test-video-filter-renderer/run.sh` synthesizes a transformed source
-  movie, runs `RLVVideoFilterRenderer`, and verifies the output frame count,
-  preferred transform, and filtered pixels on both targets. It also renders all
-  eight Classic effects and checks their identifiers.
+  movie with an audio track, runs `RLVVideoFilterRenderer`, and verifies the
+  exact 10-frame output count, preferred transform, filtered pixels, and audio
+  track preservation on both targets. It also renders all eight Classic
+  effects and checks their identifiers.
 - `tools/test-asset-store` covers adjusted asset transactions for motion and
   photo-only assets, preserving manifest fields and captions while updating
-  hashes, lengths, and thumbnail data, plus abandoned-staging recovery and
-  backup recovery.
+  hashes, lengths, and thumbnail data, plus malformed manifest rejection,
+  abandoned-staging recovery and backup recovery.
 - Existing manifest, transfer-router, localization (139 camera keys × 9
   languages), and `git diff --check` gates still pass.
 - No Manifest schema, OpenAPI, or Importer resource changes are introduced.

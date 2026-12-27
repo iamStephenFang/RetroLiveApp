@@ -65,6 +65,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 
 @interface RLVFilterChooserView () <UIScrollViewDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, strong) UIView *separator;
 @property (nonatomic, strong) NSMutableArray *cells;
 @end
 
@@ -84,7 +85,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         UIView *separator = [[UIView alloc] initWithFrame:CGRectZero];
         separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
         separator.userInteractionEnabled = NO;
-        separator.tag = 9001;
+        self.separator = separator;
         [self addSubview:separator];
 
         _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
@@ -104,7 +105,6 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
             RLVCameraFilter filter = (RLVCameraFilter)index;
             RLVFilterChooserCell *cell = [[RLVFilterChooserCell alloc] initWithFrame:CGRectZero];
             cell.filter = filter;
-            cell.tag = (NSInteger)index;
             NSString *name = RLVCameraFilterLocalizedName(filter);
             cell.titleLabel.text = name;
             cell.accessibilityLabel = name;
@@ -130,12 +130,12 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     [super layoutSubviews];
     CGFloat width = CGRectGetWidth(self.bounds);
     CGFloat height = CGRectGetHeight(self.bounds);
-    UIView *separator = [self viewWithTag:9001];
+    UIView *separator = self.separator;
     CGFloat hairline = 1.0 / MAX(1.0, [[UIScreen mainScreen] scale]);
     separator.frame = CGRectMake(0.0, 0.0, width, hairline);
     CGFloat contentHeight = height - hairline;
     self.scrollView.frame = CGRectMake(0.0, hairline, width, contentHeight);
-    CGFloat cellHeight = height - RLVFilterChooserTopInset - 6.0;
+    CGFloat cellHeight = MAX(0.0, height - RLVFilterChooserTopInset - 6.0);
     BOOL sideways = fabs(self.controlTransform.b) > 0.5 || fabs(self.controlTransform.c) > 0.5;
     CGFloat visualWidth = sideways ? cellHeight : RLVFilterCellWidth;
     CGFloat centerY = sideways ? contentHeight * 0.5
@@ -171,7 +171,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 
 - (void)updateSelectionAppearance
 {
-    UIColor *activeColor = [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0];
+    UIColor *activeColor = RLVFilterActiveTintColor();
     UIColor *idleBorder = [UIColor colorWithWhite:1.0 alpha:0.22];
     for (RLVFilterChooserCell *cell in self.cells) {
         BOOL selected = cell.filter == self.selectedFilter;

@@ -78,12 +78,6 @@ NSString *RLVCameraFilterIdentifier(RLVCameraFilter filter)
     return [NSString stringWithUTF8String:RLVFilterDefinitions[filter].identifier];
 }
 
-RLVCameraFilter RLVCameraFilterNext(RLVCameraFilter filter)
-{
-    if (!RLVCameraFilterIsValid(filter)) return RLVCameraFilterOriginal;
-    return (RLVCameraFilter)(((NSUInteger)filter + 1) % RLVFilterDefinitionCount);
-}
-
 NSString *RLVCameraFilterLocalizedName(RLVCameraFilter filter)
 {
     if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;

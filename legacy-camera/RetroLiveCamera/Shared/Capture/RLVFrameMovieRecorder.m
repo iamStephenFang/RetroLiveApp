@@ -8,8 +8,8 @@
 #import <stdlib.h>
 
 #if !RLV_CLASSIC
-/// Crops a centered region and scales it back to the original plane size.
-/// vImage keeps the 4S frame path fast enough for real-time rolling capture.
+/// Applies the selected filter and optional software zoom to a rolling motion
+/// sample, producing a full-size BGRA buffer.
 static CVPixelBufferRef RLVCreateFilteredPixelBuffer(CMSampleBufferRef sample, RLVCameraFilter filter,
                                                      CGFloat zoomFactor, CVPixelBufferPoolRef pool,
                                                      RLVFilterScratch *scratch)
@@ -44,6 +44,8 @@ static CVPixelBufferRef RLVCreateFilteredPixelBuffer(CMSampleBufferRef sample, R
 
 #endif
 
+/// Crops a centered region and scales it back to the original plane size.
+/// vImage keeps the 4S frame path fast enough for real-time rolling capture.
 static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGFloat factor,
                                                    CVPixelBufferPoolRef pool)
 {

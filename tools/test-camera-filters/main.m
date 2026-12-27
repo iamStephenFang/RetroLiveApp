@@ -67,21 +67,18 @@ int main(void)
         NSCAssert(!RLVCameraFilterIsValid((RLVCameraFilter)99), @"too large invalid");
         if (RLVCameraFilterCount() != 6) RLVFail(@"filter count must be 6");
 
-        RLVCameraFilter filter = RLVCameraFilterOriginal;
         for (NSUInteger step = 0; step < RLVCameraFilterCount(); step++) {
+            RLVCameraFilter filter = (RLVCameraFilter)step;
             NSString *identifier = RLVCameraFilterIdentifier(filter);
             if (RLVCameraFilterFromIdentifier(identifier) != filter) {
                 RLVFail([NSString stringWithFormat:@"identifier round trip %@", identifier]);
             }
             NSString *localizedName = RLVCameraFilterLocalizedName(filter);
             if (!localizedName.length) RLVFail(@"missing localized filter name");
-            filter = RLVCameraFilterNext(filter);
         }
-        if (filter != RLVCameraFilterOriginal) RLVFail(@"cycle must wrap to original");
         if (RLVCameraFilterFromIdentifier(nil) != RLVCameraFilterOriginal) RLVFail(@"nil identifier falls back");
         if (RLVCameraFilterFromIdentifier(@"unknown") != RLVCameraFilterOriginal) RLVFail(@"unknown identifier falls back");
         if (RLVCameraFilterFromIdentifier(@"") != RLVCameraFilterOriginal) RLVFail(@"empty identifier falls back");
-        if (RLVCameraFilterNext((RLVCameraFilter)99) != RLVCameraFilterOriginal) RLVFail(@"invalid cycle falls back");
         if (![RLVCameraFilterIdentifier((RLVCameraFilter)99) isEqualToString:@"original"]) RLVFail(@"invalid identifier falls back");
 
         RLVFilterColorTransform identity = RLVFilterColorTransformForFilter(RLVCameraFilterOriginal);
@@ -198,6 +195,10 @@ int main(void)
             10, 40, 200, 17,   255, 255, 255, 255,   0, 0, 0, 0,
             128, 128, 128, 255,  30, 180, 60, 255,   220, 50, 20, 255
         };
+        uint8_t sourceRGBA[24] = {
+            200, 40, 10, 17,   255, 255, 255, 255,   0, 0, 0, 0,
+            128, 128, 128, 255,  60, 180, 30, 255,   20, 50, 220, 255
+        };
         for (RLVCameraFilter sampleFilter = RLVCameraFilterOriginal;
              sampleFilter <= RLVCameraFilterVivid; sampleFilter++) {
             uint8_t pixels[24];
@@ -222,6 +223,31 @@ int main(void)
                         out[0], out[1], out[2], out[3], expected[2], expected[1], expected[0]]);
                 }
                 if (sampleFilter != RLVCameraFilterOriginal) RLVAssertClose(out[3], 255.0, 0.01, @"BGRA opaque alpha");
+                checks++;
+            }
+
+            memcpy(pixels, sourceRGBA, sizeof(pixels));
+            if (!RLVFilterApplyRGBA8888InPlace(pixels, pixelWidth, pixelHeight, pixelStride,
+                                               sampleFilter)) {
+                RLVFail(@"RGBA in-place filter failed");
+            }
+            for (size_t pixel = 0; pixel < pixelWidth * pixelHeight; pixel++) {
+                uint8_t *src = sourceRGBA + pixel * 4;
+                double rgb[3] = { src[0], src[1], src[2] };
+                uint8_t expected[3];
+                RLVFilterApplyRGB(sampleFilter, rgb, expected);
+                uint8_t *out = pixels + pixel * 4;
+                if (fabs((double)out[0] - (double)expected[0]) > 2.0 ||
+                    fabs((double)out[1] - (double)expected[1]) > 2.0 ||
+                    fabs((double)out[2] - (double)expected[2]) > 2.0) {
+                    RLVFail([NSString stringWithFormat:@"RGBA pixel %zu filter %@ src %d,%d,%d,%d out %d,%d,%d,%d expected %d,%d,%d",
+                        pixel, RLVCameraFilterIdentifier(sampleFilter), src[0], src[1], src[2], src[3],
+                        out[0], out[1], out[2], out[3], expected[0], expected[1], expected[2]]);
+                }
+                if (fabs((double)out[3] - (double)src[3]) > 1.0) {
+                    RLVFail([NSString stringWithFormat:@"RGBA alpha %d filter %@ changed to %d",
+                        src[3], RLVCameraFilterIdentifier(sampleFilter), out[3]]);
+                }
                 checks++;
             }
         }
@@ -327,6 +353,22 @@ int main(void)
             RLVFail(@"sampled cropped biplanar path returned black");
         }
         free(zoomPixels);
+        checks++;
+
+        // Exercise the general vImage fallback when the requested output is
+        // larger than the zoomed crop and does not match a fast downsample path.
+        uint8_t *fallbackPixels = (uint8_t *)malloc(48 * 36 * 4);
+        if (!fallbackPixels) RLVFail(@"could not allocate fallback fixture");
+        RLVFilterScratch fallbackScratch = { NULL, 0 };
+        if (!RLVFilterRenderBiPlanarToBGRX(biPlanar, 1.5, 48, 36,
+                                           RLVCameraFilterCool, fallbackPixels, 48 * 4, &fallbackScratch)) {
+            RLVFail(@"general vImage fallback biplanar path failed");
+        }
+        RLVFilterScratchReset(&fallbackScratch);
+        uint8_t fb = fallbackPixels[0], fg = fallbackPixels[1], fr = fallbackPixels[2];
+        if (fr == 0 && fg == 0 && fb == 0) RLVFail(@"general vImage fallback returned black");
+        if ((int)fb <= (int)fr + 4) RLVFail(@"general vImage fallback lost coolness");
+        free(fallbackPixels);
         checks++;
 
         free(previewPixels);
