@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-/// Maximum UTF-8 length of a pairing payload accepted by the parser.
+/// Maximum UTF-8 length of a pairing payload produced by the builder.
 extern const NSUInteger RLVQRPairingPayloadMaximumLength;
 
 /// Value object for the `retrolive://connect/<ipv4>/<port>/<code>?v=1&n=<name>` pairing payload.
@@ -20,10 +20,6 @@ extern const NSUInteger RLVQRPairingPayloadMaximumLength;
                                            port:(NSUInteger)port
                                            code:(NSString *)code
                                            name:(NSString *)name;
-
-/// Strictly parses a payload string. Returns nil for malformed schemes, addresses, ports,
-/// codes, versions, percent escapes, or empty names.
-+ (RLVQRPairingPayload *)payloadWithString:(NSString *)string;
 
 /// Canonical URL string with a percent-encoded name.
 - (NSString *)stringValue;

@@ -150,38 +150,19 @@ struct PairingScannerSheet: View {
                 .background(RetroPalette.surface, in: Circle())
                 .accessibilityHidden(true)
 
+            Text(L10n.text("pairing.scan.confirm.title"))
+                .font(.headline)
+                .foregroundStyle(RetroPalette.ink)
+                .multilineTextAlignment(.center)
+            cameraIdentity(payload)
+            pairingCode(payload)
             if let failure {
-                Text(L10n.text("pairing.scan.confirm.title"))
-                    .font(.headline)
-                    .foregroundStyle(RetroPalette.ink)
-                    .multilineTextAlignment(.center)
-                cameraIdentity(payload)
-                pairingCode(payload)
                 Text(failure.errorDescription ?? L10n.text("pairing.scan.not_camera"))
                     .font(.subheadline)
                     .foregroundStyle(RetroPalette.destructive)
                     .multilineTextAlignment(.center)
-                VStack(spacing: 10) {
-                    Button {
-                        confirm(payload)
-                    } label: {
-                        Text(L10n.text("common.retry"))
-                    }
-                    .buttonStyle(ImporterPrimaryButtonStyle())
-                    Button {
-                        resetToScanning()
-                    } label: {
-                        Text(L10n.text("pairing.scan.scan_again"))
-                    }
-                    .buttonStyle(ImporterSecondaryButtonStyle())
-                }
-            } else if checking {
-                Text(L10n.text("pairing.scan.confirm.title"))
-                    .font(.headline)
-                    .foregroundStyle(RetroPalette.ink)
-                    .multilineTextAlignment(.center)
-                cameraIdentity(payload)
-                pairingCode(payload)
+            }
+            if checking {
                 HStack(spacing: 9) {
                     ProgressView()
                     Text(L10n.text("pairing.scan.checking"))
@@ -189,17 +170,11 @@ struct PairingScannerSheet: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(RetroPalette.secondaryInk)
             } else {
-                Text(L10n.text("pairing.scan.confirm.title"))
-                    .font(.headline)
-                    .foregroundStyle(RetroPalette.ink)
-                    .multilineTextAlignment(.center)
-                cameraIdentity(payload)
-                pairingCode(payload)
                 VStack(spacing: 10) {
                     Button {
                         confirm(payload)
                     } label: {
-                        Text(L10n.text("pairing.scan.confirm.action"))
+                        Text(L10n.text(failure == nil ? "pairing.scan.confirm.action" : "common.retry"))
                     }
                     .buttonStyle(ImporterPrimaryButtonStyle())
                     Button {

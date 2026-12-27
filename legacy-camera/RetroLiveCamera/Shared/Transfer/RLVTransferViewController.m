@@ -22,7 +22,6 @@
 @property (nonatomic, strong) NSLayoutConstraint *qrHeightConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *qrCenterXConstraint;
 @property (nonatomic, assign) BOOL usingQRLayout;
-@property (nonatomic, assign) BOOL showingQRCode;
 @property (nonatomic, copy) NSString *cachedQRImageKey;
 @property (nonatomic, strong) UIImage *cachedQRImage;
 @end
@@ -300,12 +299,9 @@
     self.qrImageView.hidden = NO;
     self.qrNoWiFiLabel.hidden = YES;
     self.qrCardView.isAccessibilityElement = YES;
-    self.qrCardView.accessibilityLabel = NSLocalizedString(@"transfer.qr.label", nil);
     self.qrCardView.accessibilityValue = code;
-    self.qrCardView.accessibilityHint = NSLocalizedString(@"transfer.qr.hint", nil);
     self.qrCardView.hidden = NO;
     [self setQRLayoutActive:YES];
-    self.showingQRCode = YES;
 }
 
 - (void)showNoWiFiMessage
@@ -318,7 +314,6 @@
     self.qrCardView.isAccessibilityElement = NO;
     self.qrCardView.hidden = NO;
     [self setQRLayoutActive:YES];
-    self.showingQRCode = NO;
 }
 
 - (void)hideQRSlot
@@ -328,7 +323,6 @@
     self.qrImageView.hidden = YES;
     self.qrNoWiFiLabel.hidden = YES;
     [self setQRLayoutActive:NO];
-    self.showingQRCode = NO;
 }
 
 - (void)clearQRCode
@@ -379,7 +373,6 @@
 @synthesize qrHeightConstraint = _qrHeightConstraint;
 @synthesize qrCenterXConstraint = _qrCenterXConstraint;
 @synthesize usingQRLayout = _usingQRLayout;
-@synthesize showingQRCode = _showingQRCode;
 @synthesize cachedQRImageKey = _cachedQRImageKey;
 @synthesize cachedQRImage = _cachedQRImage;
 

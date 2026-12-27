@@ -317,9 +317,9 @@ final class ImporterViewModel: ObservableObject {
     }
 
     private func scannedFailure(for error: Error) -> ScannedPairingFailure {
-        if error is CancellationError { return .unreachable }
-        if error is URLError { return .unreachable }
-        if (error as NSError).domain == NSURLErrorDomain { return .unreachable }
+        if error is CancellationError || (error as NSError).domain == NSURLErrorDomain {
+            return .unreachable
+        }
         return .notRetroLiveCamera
     }
 

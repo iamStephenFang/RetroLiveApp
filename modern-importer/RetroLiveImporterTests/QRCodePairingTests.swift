@@ -3,27 +3,6 @@ import Foundation
 import XCTest
 @testable import RetroLiveImporter
 
-private final class QRMockURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        do {
-            guard let handler = Self.handler else { throw URLError(.badServerResponse) }
-            let (response, data) = try handler(request)
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-
-    override func stopLoading() {}
-}
-
 private final class QRRequestLog: @unchecked Sendable {
     struct Entry: Sendable {
         let method: String
@@ -178,7 +157,21 @@ final class QRCodePairingTests: XCTestCase {
             "retrolive://connect/192.168.1.20/08080/123456?v=1",
             "retrolive://connect/192.168.1.20/+8080/123456?v=1",
             "retrolive://connect/192.168.1.20/8080/123456?v=1&n=bad%ZZ",
-            "retrolive://connect/192.168.1.20/8080/123456?v=1&n=bad%00name"
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&n=bad%00name",
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&n=bad%2",
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&n=A&n=B",
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&v=1",
+            "retrolive://connect/192.168.1.20/8080/123456?v=01",
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&extra=ignored&x",
+            "retrolive://connect/192.168.1.20/8080/123456?v=1&n=a\nb",
+            "retrolive://connect/192.168.1.20/8080/123456",
+            "retrolive://CONNECT/192.168.1.20/8080/123456?v=1",
+            "retrolive://pair/192.168.1.20/8080/123456?v=1",
+            "retrolive://connect/[2001:db8::1]/8080/123456?v=1",
+            "retrolive://connect/192.168.1/8080/123456?v=1",
+            "retrolive://connect/192.168.1.20.3/8080/123456?v=1",
+            "retrolive://connect/192.168.1.-1/8080/123456?v=1",
+            "retrolive://connect/192.168.1.20/8080x/123456?v=1"
         ]
         for value in rejected {
             XCTAssertNil(QRPayloadParser.parse(value), "Expected rejection of \(value)")
@@ -519,7 +512,7 @@ final class QRCodePairingTests: XCTestCase {
         log: QRRequestLog,
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> Environment {
-        QRMockURLProtocol.handler = { request in
+        MockURLProtocol.handler = { request in
             log.append(request)
             return try handler(request)
         }
@@ -548,7 +541,7 @@ final class QRCodePairingTests: XCTestCase {
 
     private func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [QRMockURLProtocol.self]
+        configuration.protocolClasses = [MockURLProtocol.self]
         return URLSession(configuration: configuration)
     }
 
@@ -556,7 +549,7 @@ final class QRCodePairingTests: XCTestCase {
         _ handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data),
         _ operation: () async throws -> T
     ) async throws -> T {
-        QRMockURLProtocol.handler = handler
+        MockURLProtocol.handler = handler
         return try await operation()
     }
 

@@ -10,12 +10,6 @@ static void RLVAssert(BOOL condition, NSString *message)
     }
 }
 
-static void RLVAssertRejected(NSString *payload, NSString *reason)
-{
-    RLVAssert([RLVQRPairingPayload payloadWithString:payload] == nil,
-              [NSString stringWithFormat:@"parser accepted %@ (%@)", reason, payload]);
-}
-
 static NSString *RLVMatrixString(RLVQRCodeMatrix *matrix)
 {
     NSMutableString *result = [NSMutableString stringWithCapacity:matrix.size * (matrix.size + 1)];
@@ -74,27 +68,8 @@ static void RLVAssertMatchesGolden(NSString *payload, NSString *goldenName)
 int main(void)
 {
     @autoreleasepool {
-        // Payload contract: accepted forms and canonical builder output.
+        // Payload builder: canonical output, percent-encoded name, and rejected inputs.
         NSString *canonical = @"retrolive://connect/192.168.1.20/8080/482913?v=1&n=RetroLive-1A2B";
-        RLVQRPairingPayload *payload = [RLVQRPairingPayload payloadWithString:canonical];
-        RLVAssert(payload != nil, @"parse canonical payload");
-        RLVAssert([payload.ipv4Address isEqualToString:@"192.168.1.20"] &&
-                  payload.port == 8080 &&
-                  [payload.pairingCode isEqualToString:@"482913"] &&
-                  [payload.deviceName isEqualToString:@"RetroLive-1A2B"], @"canonical fields");
-        RLVAssert([[payload stringValue] isEqualToString:canonical], @"canonical round trip");
-
-        RLVQRPairingPayload *withoutName = [RLVQRPairingPayload payloadWithString:
-            @"retrolive://connect/10.0.0.255/65535/000001?v=1"];
-        RLVAssert(withoutName != nil && withoutName.deviceName == nil &&
-                  [[withoutName stringValue] isEqualToString:
-                   @"retrolive://connect/10.0.0.255/65535/000001?v=1"], @"optional name");
-
-        RLVQRPairingPayload *withEncoding = [RLVQRPairingPayload payloadWithString:
-            @"retrolive://connect/192.168.100.254/8080/123456?v=1&n=Stephen%27s%20iPhone%204S%20%E2%80%94%20%E6%97%A7%E6%89%8B%E6%9C%BA"];
-        RLVAssert(withEncoding != nil &&
-                  [withEncoding.deviceName isEqualToString:@"Stephen's iPhone 4S — 旧手机"], @"percent-decoded name");
-
         RLVQRPairingPayload *built = [RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.20"
                                                                             port:8080
                                                                             code:@"482913"
@@ -108,58 +83,22 @@ int main(void)
             @"retrolive://connect/192.168.100.254/8080/123456?v=1&n=Stephen%27s%20iPhone%204S%20%E2%80%94%20%E6%97%A7%E6%89%8B%E6%9C%BA"],
             @"builder percent encoding");
 
-        RLVQRPairingPayload *unknownQuery = [RLVQRPairingPayload payloadWithString:
-            @"retrolive://connect/192.168.1.2/1/123456?v=1&extra=ignored&x"];
-        RLVAssert(unknownQuery == nil, @"valueless query parameter rejected");
-
-        RLVQRPairingPayload *ignoredQuery = [RLVQRPairingPayload payloadWithString:
-            @"retrolive://connect/192.168.1.2/1/123456?v=1&extra=ignored"];
-        RLVAssert(ignoredQuery != nil && ignoredQuery.deviceName == nil, @"unknown query key ignored");
-
-        // Rejections mandated by the payload contract.
-        RLVAssertRejected(@"retrolive://connect/2001:db8::1/8080/123456?v=1", @"IPv6");
-        RLVAssertRejected(@"retrolive://connect/[2001:db8::1]/8080/123456?v=1", @"bracketed IPv6");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.256/8080/123456?v=1", @"octet > 255");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.01/8080/123456?v=1", @"leading zero octet");
-        RLVAssertRejected(@"retrolive://connect/192.168.1/8080/123456?v=1", @"three octets");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2.3/8080/123456?v=1", @"five octets");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.-1/8080/123456?v=1", @"signed octet");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/0/123456?v=1", @"port zero");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/65536/123456?v=1", @"port > 65535");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/+8080/123456?v=1", @"signed port");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/08080/123456?v=1", @"padded port");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080x/123456?v=1", @"non-numeric port");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/12345?v=1", @"five-digit code");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/1234567?v=1", @"seven-digit code");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/12345a?v=1", @"non-digit code");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456", @"missing query");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=2", @"unknown version");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=01", @"padded version");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?n=Test", @"missing version");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&v=1", @"duplicate version");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=", @"empty name");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=A&n=B", @"duplicate name");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=bad%2", @"truncated percent escape");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=bad%ZZ", @"invalid percent escape");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=bad%00name", @"percent-encoded control byte");
-        RLVAssertRejected(@"https://connect/192.168.1.2/8080/123456?v=1", @"wrong scheme");
-        RLVAssertRejected(@"retrolive://pair/192.168.1.2/8080/123456?v=1", @"wrong host");
-        RLVAssertRejected(@"retrolive://connect/192.168.1.2/8080/123456?v=1&n=a\nb", @"control character");
-        RLVAssertRejected(@"not a URL", @"non-URL");
-        NSString *oversized = [@"retrolive://connect/192.168.1.2/8080/123456?v=1&n="
-            stringByAppendingString:[@"" stringByPaddingToLength:RLVQRPairingPayloadMaximumLength
-                                                   withString:@"a"
-                                              startingAtIndex:0]];
-        RLVAssertRejected(oversized, @"oversized payload");
-        RLVAssert([RLVQRPairingPayload payloadWithString:@"retrolive://CONNECT/192.168.1.2/8080/123456?v=1"] == nil,
-                  @"case-sensitive scheme and host");
-
         RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.256" port:8080 code:@"123456" name:nil] == nil,
                   @"builder rejects octet > 255");
+        RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.01" port:8080 code:@"123456" name:nil] == nil,
+                  @"builder rejects leading zero octet");
+        RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1" port:8080 code:@"123456" name:nil] == nil,
+                  @"builder rejects three octets");
+        RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"2001:db8::1" port:8080 code:@"123456" name:nil] == nil,
+                  @"builder rejects IPv6");
         RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.2" port:0 code:@"123456" name:nil] == nil,
                   @"builder rejects port zero");
+        RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.2" port:65536 code:@"123456" name:nil] == nil,
+                  @"builder rejects port > 65535");
         RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.2" port:8080 code:@"12345" name:nil] == nil,
                   @"builder rejects short code");
+        RLVAssert([RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.2" port:8080 code:@"12345a" name:nil] == nil,
+                  @"builder rejects non-digit code");
         RLVQRPairingPayload *emptyNameBuilt = [RLVQRPairingPayload payloadWithIPv4Address:@"192.168.1.2"
                                                                                      port:8080
                                                                                      code:@"123456"
@@ -210,7 +149,7 @@ int main(void)
             @"retrolive://connect/192.168.100.254/8080/123456?v=1&n=Stephen%27s%20iPhone%204S%20%E2%80%94%20%E6%97%A7%E6%89%8B%E6%9C%BA",
             @"encoded-name.txt");
 
-        printf("PASS qr encoder: payload parser/builder, version tables, deterministic golden matrices\n");
+        printf("PASS qr encoder: payload builder, version tables, deterministic golden matrices\n");
     }
     return 0;
 }

@@ -480,7 +480,6 @@ static NSUInteger RLVQRLowPenaltyScore(const uint8_t *modules, NSUInteger size)
         free(isFunction);
         return nil;
     }
-    NSUInteger bestMask = 0;
     NSUInteger bestScore = NSUIntegerMax;
     for (NSUInteger mask = 0; mask < 8; mask++) {
         memcpy(candidate, modules, size * size);
@@ -496,7 +495,6 @@ static NSUInteger RLVQRLowPenaltyScore(const uint8_t *modules, NSUInteger size)
         NSUInteger score = RLVQRLowPenaltyScore(candidate, size);
         if (score < bestScore) {
             bestScore = score;
-            bestMask = mask;
             memcpy(best, candidate, size * size);
         }
     }
@@ -509,7 +507,6 @@ static NSUInteger RLVQRLowPenaltyScore(const uint8_t *modules, NSUInteger size)
     matrix.size = size;
     matrix.moduleData = [NSData dataWithBytes:best length:size * size];
     free(best);
-    (void)bestMask;
     return matrix;
 }
 
