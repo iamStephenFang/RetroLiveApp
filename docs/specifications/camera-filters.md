@@ -70,7 +70,8 @@ selected filter; reopening the camera restores it before capture preparation.
    across the portrait width (and in mirrored landscape-right order) through
    equal-width layout spacers. The icon is a bold three-ring filter glyph drawn by
    `RLVFilterUI` at the 24-point raster-icon weight rather than a filter name; non-Original selections and an open
-   chooser use the active yellow tint, otherwise the Live toggle's dimmed idle white.
+   chooser use the active yellow tint, otherwise full-opacity white like the flash
+   and camera-switch glyphs.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
    96-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally

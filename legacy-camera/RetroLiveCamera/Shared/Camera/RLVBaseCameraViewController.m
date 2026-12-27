@@ -679,12 +679,12 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     BOOL highlighted = supported && (filter != RLVCameraFilterOriginal || self.filterChooserVisible);
     UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                                       : [UIColor colorWithWhite:0.72 alpha:1.0];
+                                       : [UIColor colorWithWhite:0.95 alpha:1.0];
     UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
-                                        : [UIColor colorWithWhite:0.58 alpha:1.0];
-    // Match the Live toggle's idle/active brightness so the custom filter glyph
-    // sits in the same iOS 6 top-chrome family as the raster icons.
-    self.filterButton.alpha = highlighted ? 1.0 : 0.72;
+                                        : [UIColor colorWithWhite:0.62 alpha:1.0];
+    // Keep the idle glyph at full opacity like the raster camera chrome; the
+    // Live toggle's dimmed off state made the filter glyph look washed out.
+    self.filterButton.alpha = 1.0;
     [self.filterButton setImage:RLVFilterIconImage(normalColor, 24.0) forState:UIControlStateNormal];
     [self.filterButton setImage:RLVFilterIconImage(pressedColor, 24.0) forState:UIControlStateHighlighted];
     [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 24.0)
