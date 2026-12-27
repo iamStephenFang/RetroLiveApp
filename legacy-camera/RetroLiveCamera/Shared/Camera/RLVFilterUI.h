@@ -6,8 +6,16 @@ FOUNDATION_EXPORT CGFloat const RLVFilterChooserHeight;
 
 FOUNDATION_EXPORT CGFloat const RLVFilterIconSide;
 
-/// Returns the three-circle filter glyph used for camera and detail controls.
+/// Canvas side of the flat asset-detail toolbar variant of the filter glyph.
+FOUNDATION_EXPORT CGFloat const RLVFilterToolbarIconSide;
+
+/// Returns the three-circle filter glyph used for camera and legacy detail controls.
 FOUNDATION_EXPORT UIImage *RLVFilterIconImage(UIColor *color, CGFloat size);
+
+/// Returns the 24-point, pixel-snapped three-circle glyph used in the
+/// Classic (iOS 7+) asset-detail toolbar. The returned image uses a 32-point
+/// canvas so the glyph has the same optical weight as neighboring system items.
+FOUNDATION_EXPORT UIImage *RLVFilterToolbarIconImage(UIColor *color);
 
 /// Decodes an orientation-corrected preview image from encoded image data,
 /// bounded to `maximumPixelSize` on the long edge.

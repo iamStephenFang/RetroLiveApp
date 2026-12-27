@@ -5,6 +5,7 @@
 
 CGFloat const RLVFilterChooserHeight = 96.0;
 CGFloat const RLVFilterIconSide = 24.0;
+CGFloat const RLVFilterToolbarIconSide = 32.0;
 
 static UIImage *RLVFilterNormalizedImage(UIImage *image)
 {
@@ -38,6 +39,51 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
     for (NSUInteger index = 0; index < 3; index++) {
         CGPoint center = centers[index];
         CGContextStrokeEllipseInRect(context, CGRectMake(center.x * unit - radius, center.y * unit - radius,
+                                                         radius * 2.0, radius * 2.0));
+    }
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return image;
+}
+
+UIImage *RLVFilterToolbarIconImage(UIColor *color)
+{
+    UIColor *stroke = color ?: [UIColor whiteColor];
+    CGFloat scale = [[UIScreen mainScreen] scale];
+    if (scale <= 0.0) scale = 1.0;
+    const CGFloat side = RLVFilterToolbarIconSide;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, scale);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) {
+        UIGraphicsEndImageContext();
+        return nil;
+    }
+    // iOS 7 toolbar glyphs have ~25-point optical extents, while the camera
+    // canvas (24 points) only carries an 18 x 17.5 point glyph. Draw the
+    // detail variant at 24 points inside a 32-point canvas and snap every
+    // geometry value to the device pixel grid so the rings stay crisp instead
+    // of blurring from fractional stroke extents.
+    CGFloat canvasPixels = round(side * scale);
+    CGFloat glyphPixels = round(24.0 * scale);
+    CGFloat strokePixels = MAX(1.0, round(2.0 * scale));
+    CGFloat radiusPixels = MAX(1.0, round(6.4 * scale));
+    CGFloat offsetPixels = (glyphPixels - strokePixels) * 0.5 - radiusPixels;
+    CGFloat centerStepPixels = (glyphPixels - strokePixels) - radiusPixels * 2.0;
+    CGFloat marginPixels = (canvasPixels - glyphPixels) * 0.5;
+    CGFloat topCenterPixels = marginPixels + radiusPixels + strokePixels * 0.5;
+    CGFloat radius = radiusPixels / scale;
+    CGFloat offset = offsetPixels / scale;
+    CGFloat centerX = canvasPixels * 0.5 / scale;
+    const CGPoint centers[] = {
+        { centerX, topCenterPixels / scale },
+        { centerX - offset, (topCenterPixels + centerStepPixels) / scale },
+        { centerX + offset, (topCenterPixels + centerStepPixels) / scale }
+    };
+    CGContextSetStrokeColorWithColor(context, stroke.CGColor);
+    CGContextSetLineWidth(context, strokePixels / scale);
+    for (NSUInteger index = 0; index < 3; index++) {
+        CGPoint center = centers[index];
+        CGContextStrokeEllipseInRect(context, CGRectMake(center.x - radius, center.y - radius,
                                                          radius * 2.0, radius * 2.0));
     }
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();

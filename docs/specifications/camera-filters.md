@@ -74,9 +74,9 @@ selected filter; reopening the camera restores it before capture preparation.
    `rotatingControls`. The four top controls share equal edge-to-edge gaps
    across the portrait width (and in mirrored landscape-right order) through
    equal-width layout spacers. The icon is the original three-overlapping-ring
-   filter glyph drawn by `RLVFilterUI`. Both targets use a 24-point canvas.
-   At 2x the glyph measures 36 × 35 pixels with a 3-pixel stroke. The rings
-   are white while idle. On both targets,
+   filter glyph drawn by `RLVFilterUI`. Both targets use a 24-point canvas
+   for this top-chrome variant. At 2x the glyph measures 36 × 35 pixels with
+   a 3-pixel stroke. The rings are white while idle. On both targets,
    non-Original selections and an open chooser use the active yellow tint.
    Filtered-preview content, bounds, and camera-specific transform updates must
    disable implicit CALayer animations so the first filtered frame and the first
@@ -182,11 +182,16 @@ selected filter; reopening the camera restores it before capture preparation.
    in its bottom toolbar. Tapping it toggles a 96-point-high chooser strip
    above the toolbar with one color-swatch cell per filter; the selected cell
    uses the same yellow border and label as the camera chooser.
-   Tapping a cell selects that filter directly instead of cycling. The icon
-   uses the active yellow tint while the chooser is open or a non-Original
-   detail filter is active, and its accessibility label uses
-   `camera.filter.value` with the localized filter name. The icon is disabled
-   while an adjustment is running or when no asset is selected.
+   Tapping a cell selects that filter directly instead of cycling. On Legacy
+   (iOS 6) the icon uses the camera glyph: white while idle and the active
+   yellow tint while the chooser is open or a non-Original detail filter is
+   active. On Classic (iOS 7+) the toolbar's system items are template-tinted
+   by the bar tint (default system blue), so the detail icon uses a 32-point
+   canvas carrying a pixel-snapped 24-point three-ring glyph in the toolbar's
+   tint color; pressed and disabled states use reduced alpha instead of the
+   yellow active tint. Its accessibility label uses `camera.filter.value`
+   with the localized filter name. The icon is disabled while an adjustment
+   is running or when no asset is selected.
 2. The detail chooser uses the same static color swatches as the camera; it
    never decodes the asset photo or runs a background render to open the panel.
    A paging change, dismissal, or full-screen preview closes the chooser.

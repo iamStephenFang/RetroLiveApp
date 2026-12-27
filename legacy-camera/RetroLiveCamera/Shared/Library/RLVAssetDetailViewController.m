@@ -608,16 +608,29 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self.filterButton setTitle:nil forState:UIControlStateHighlighted];
     [self.filterButton setTitle:nil forState:UIControlStateDisabled];
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
-    BOOL highlighted = self.filterChooserVisible ||
-        (enabled && self.detailFilter != RLVCameraFilterOriginal);
-    UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                                       : [UIColor whiteColor];
-    UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
-                                        : [UIColor colorWithWhite:1.0 alpha:0.6];
-    [self.filterButton setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
-    [self.filterButton setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide) forState:UIControlStateHighlighted];
-    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
-                       forState:UIControlStateDisabled];
+    if (RLVUsesFlatInterfaceStyle()) {
+        // On iOS 7+ the toolbar renders share, info, and delete as system-tint
+        // template glyphs. Match that tint and size so the filter control sits
+        // naturally among them instead of appearing as a tiny white outlier.
+        UIColor *tint = self.toolbar.tintColor ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
+        [self.filterButton setImage:RLVFilterToolbarIconImage(tint) forState:UIControlStateNormal];
+        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.4])
+                            forState:UIControlStateHighlighted];
+        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.35])
+                            forState:UIControlStateDisabled];
+    } else {
+        BOOL highlighted = self.filterChooserVisible ||
+            (enabled && self.detailFilter != RLVCameraFilterOriginal);
+        UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
+                                           : [UIColor whiteColor];
+        UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
+                                            : [UIColor colorWithWhite:1.0 alpha:0.6];
+        [self.filterButton setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
+        [self.filterButton setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide)
+                           forState:UIControlStateHighlighted];
+        [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
+                           forState:UIControlStateDisabled];
+    }
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"camera.filter.value", nil), name];
 }
 
