@@ -133,6 +133,13 @@
 "camera.filter.value" = "Filtro, %@";
 "camera.filter.original" = "Original";
 "camera.filter.mono" = "Mono";
+"camera.filter.tonal" = "Tonal";
+"camera.filter.noir" = "Noir";
+"camera.filter.fade" = "Atenuado";
+"camera.filter.chrome" = "Cromo";
+"camera.filter.process" = "Proceso";
+"camera.filter.transfer" = "Transferencia";
+"camera.filter.instant" = "Instantáneo";
 "camera.filter.sepia" = "Sepia";
 "camera.filter.warm" = "Cálido";
 "camera.filter.cool" = "Frío";

@@ -1,7 +1,65 @@
 #import "RLVFilterPipeline.h"
+#import <ImageIO/ImageIO.h>
+
+#if RLV_CLASSIC
+#import <dispatch/dispatch.h>
+
+CIImage *RLVFilteredImage(CIImage *image, RLVCameraFilter filter)
+{
+    if (!image || filter == RLVCameraFilterOriginal) return image;
+    NSString *name = RLVCameraFilterEffectName(filter);
+    if (!name) return nil;
+    // CIFilter is mutable. Each graph gets its own instance, even when the
+    // preview, writer and full-resolution still are using the same effect.
+    CIFilter *effect = [CIFilter filterWithName:name];
+    [effect setValue:image forKey:kCIInputImageKey];
+    return effect.outputImage;
+}
+
+CIContext *RLVFilterImageContext(void)
+{
+    // An 8 MP still can exceed the GPU texture limit on iOS 7 hardware.
+    static CIContext *context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        context = [CIContext contextWithOptions:@{ kCIContextUseSoftwareRenderer: @YES }];
+    });
+    return context;
+}
+
+CGImageRef RLVCreateFilteredImage(CGImageRef image, RLVCameraFilter filter)
+{
+    if (!image) return NULL;
+    if (filter == RLVCameraFilterOriginal) return CGImageRetain(image);
+    CIImage *input = [CIImage imageWithCGImage:image];
+    CIImage *output = RLVFilteredImage(input, filter);
+    return output ? [RLVFilterImageContext() createCGImage:output fromRect:input.extent] : NULL;
+}
+
+BOOL RLVRenderFilteredFrame(CVPixelBufferRef source, CVPixelBufferRef destination, RLVCameraFilter filter)
+{
+    if (!source || !destination ||
+        CVPixelBufferGetWidth(source) != CVPixelBufferGetWidth(destination) ||
+        CVPixelBufferGetHeight(source) != CVPixelBufferGetHeight(destination) ||
+        CVPixelBufferGetPixelFormatType(destination) != kCVPixelFormatType_32BGRA) return NO;
+    // CIContext is thread-safe. Keep the video context separate from the
+    // preview drawable and the full-resolution photo renderer.
+    static CIContext *context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        context = [CIContext contextWithOptions:nil];
+    });
+    @autoreleasepool {
+        CIImage *input = [CIImage imageWithCVPixelBuffer:source];
+        CIImage *output = RLVFilteredImage(input, filter);
+        if (!context || !output) return NO;
+        [context render:output toCVPixelBuffer:destination];
+        return YES;
+    }
+}
+#else
 #import "RLVZoomMath.h"
 #import <Accelerate/Accelerate.h>
-#import <ImageIO/ImageIO.h>
 #import <math.h>
 #import <stdlib.h>
 #import <dispatch/dispatch.h>
@@ -450,7 +508,7 @@ BOOL RLVFilterApplyBGRA8888InPlace(uint8_t *pixels,
     }
     return error == kvImageNoError;
 }
-
+#endif
 NSData *RLVFilterJPEGDataPreservingMetadata(NSData *jpegData, RLVCameraFilter filter)
 {
     if (!jpegData.length) return nil;
@@ -464,6 +522,10 @@ NSData *RLVFilterJPEGDataPreservingMetadata(NSData *jpegData, RLVCameraFilter fi
         if (properties) CFRelease(properties);
         return nil;
     }
+#if RLV_CLASSIC
+    CGImageRef filteredImage = RLVCreateFilteredImage(image, filter);
+    CGImageRelease(image);
+#else
     size_t width = CGImageGetWidth(image);
     size_t height = CGImageGetHeight(image);
     size_t bytesPerRow = width * 4u;
@@ -485,6 +547,7 @@ NSData *RLVFilterJPEGDataPreservingMetadata(NSData *jpegData, RLVCameraFilter fi
     CGImageRef filteredImage = applied ? CGBitmapContextCreateImage(context) : NULL;
     CGContextRelease(context);
     free(pixels);
+#endif
     if (!filteredImage) {
         if (properties) CFRelease(properties);
         return nil;

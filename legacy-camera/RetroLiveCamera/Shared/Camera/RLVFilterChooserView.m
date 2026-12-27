@@ -30,7 +30,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         _thumbnailView.contentMode = UIViewContentModeScaleAspectFill;
         _thumbnailView.clipsToBounds = YES;
         _thumbnailView.userInteractionEnabled = NO;
-        _thumbnailView.layer.cornerRadius = 4.0;
+        _thumbnailView.layer.cornerRadius = 11.0;
         _thumbnailView.layer.borderWidth = 1.0;
         [self addSubview:_thumbnailView];
 

@@ -8,6 +8,9 @@ NSString * const RLVCameraFilterDefaultsKey = @"RLVCameraFilter";
 typedef struct {
     const char *identifier;
     const char *nameKey;
+#if RLV_CLASSIC
+    const char *effectName;
+#else
     double saturation;
     double contrast;
     double brightness;
@@ -17,21 +20,36 @@ typedef struct {
     double greenBias;
     double blueGain;
     double blueBias;
+#endif
 } RLVFilterDefinition;
 
 static const RLVFilterDefinition RLVFilterDefinitions[] = {
+#if RLV_CLASSIC
+    { "original", "camera.filter.original", NULL },
+    { "tonal", "camera.filter.tonal", "CIPhotoEffectTonal" },
+    { "noir", "camera.filter.noir", "CIPhotoEffectNoir" },
+    { "mono", "camera.filter.mono", "CIPhotoEffectMono" },
+    { "fade", "camera.filter.fade", "CIPhotoEffectFade" },
+    { "chrome", "camera.filter.chrome", "CIPhotoEffectChrome" },
+    { "process", "camera.filter.process", "CIPhotoEffectProcess" },
+    { "transfer", "camera.filter.transfer", "CIPhotoEffectTransfer" },
+    { "instant", "camera.filter.instant", "CIPhotoEffectInstant" }
+#else
     { "original", "camera.filter.original", 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0 },
     { "mono", "camera.filter.mono", 0.0, 1.08, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0 },
     { "sepia", "camera.filter.sepia", 0.0, 1.05, 0.0, 1.08, 16.0, 0.98, 8.0, 0.80, 0.0 },
     { "warm", "camera.filter.warm", 1.08, 1.02, 0.0, 1.05, 6.0, 1.0, 2.0, 0.90, 0.0 },
     { "cool", "camera.filter.cool", 1.05, 1.02, 0.0, 0.89, 0.0, 0.98, 3.0, 1.06, 8.0 },
     { "vivid", "camera.filter.vivid", 1.35, 1.10, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0 }
+#endif
 };
 
 static const size_t RLVFilterDefinitionCount = sizeof(RLVFilterDefinitions) / sizeof(RLVFilterDefinitions[0]);
+#if !RLV_CLASSIC
 static const double RLVLumaRed = 0.299;
 static const double RLVLumaGreen = 0.587;
 static const double RLVLumaBlue = 0.114;
+#endif
 
 BOOL RLVCameraFilterIsValid(RLVCameraFilter filter)
 {
@@ -72,6 +90,14 @@ NSString *RLVCameraFilterLocalizedName(RLVCameraFilter filter)
     return NSLocalizedString([NSString stringWithUTF8String:RLVFilterDefinitions[filter].nameKey], nil);
 }
 
+#if RLV_CLASSIC
+NSString *RLVCameraFilterEffectName(RLVCameraFilter filter)
+{
+    if (!RLVCameraFilterIsValid(filter)) return nil;
+    const char *name = RLVFilterDefinitions[filter].effectName;
+    return name ? [NSString stringWithUTF8String:name] : nil;
+}
+#else
 RLVFilterColorTransform RLVFilterColorTransformForFilter(RLVCameraFilter filter)
 {
     RLVFilterColorTransform transform;
@@ -220,3 +246,4 @@ BOOL RLVFilterBuildRGBAMatrix(RLVCameraFilter filter,
     postBias[3] = divisor / 2;
     return YES;
 }
+#endif

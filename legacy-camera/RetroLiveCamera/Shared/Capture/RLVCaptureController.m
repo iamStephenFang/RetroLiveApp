@@ -228,19 +228,27 @@ static CGImageRef RLVCreateVideoImage(CVPixelBufferRef imageBuffer, CGFloat zoom
     }
     CVPixelBufferUnlockBaseAddress(imageBuffer, kCVPixelBufferLock_ReadOnly);
 
+#if !RLV_CLASSIC
     if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
     if (filter != RLVCameraFilterOriginal &&
         !RLVFilterApplyRGBA8888InPlace(pixels, outWidth, outHeight, rowLength, filter)) {
         free(pixels);
         return NULL;
     }
-
+#endif
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, rowLength * outHeight, RLVFreePixelBytes);
     CGImageRef image = CGImageCreate(outWidth, outHeight, 8, 32, rowLength, colorSpace,
                                      (CGBitmapInfo)kCGImageAlphaNoneSkipLast, provider, NULL, false, kCGRenderingIntentDefault);
     CGDataProviderRelease(provider);
     CGColorSpaceRelease(colorSpace);
+#if RLV_CLASSIC
+    if (image && filter != RLVCameraFilterOriginal) {
+        CGImageRef filtered = RLVCreateFilteredImage(image, filter);
+        CGImageRelease(image);
+        return filtered;
+    }
+#endif
     return image;
 }
 
@@ -301,7 +309,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         NSDate *cleanupCutoffDate = [NSDate date];
         _filterPreviewRenderer = [[RLVFilteredPreviewRenderer alloc] init];
         __weak RLVCaptureController *controller = self;
-        _filterPreviewRenderer.frameHandler = ^(CGImageRef image, NSUInteger generation) {
+        _filterPreviewRenderer.frameHandler = ^(RLVPreviewImage image, NSUInteger generation) {
             RLVCaptureController *strongController = controller;
             if (!strongController) return;
             if (generation != strongController.filterPreviewRenderer.generation) return;
@@ -1254,11 +1262,12 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         !self.isSwitchingCamera && !self.cameraSwitchAwaitingFirstFrame) {
         // Submit straight from the sample-buffer queue so preview filtering is
         // never delayed behind recorder appends or session work on _sessionQueue.
+        NSUInteger generation = self.filterPreviewRenderer.generation;
         RLVCameraFilter activeFilter = self.filter;
         if (activeFilter != RLVCameraFilterOriginal) {
             [self.filterPreviewRenderer submitSampleBuffer:sample
                                                     filter:activeFilter
-                                                generation:self.filterPreviewRenderer.generation];
+                                                generation:generation];
         }
     }
     CFRetain(sample);

@@ -1,4 +1,4 @@
-#import "RLVCameraFilter.h"
+#import "RLVFilteredPreviewRenderer.h"
 #import "RLVCaptureEvent.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -123,6 +123,6 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 /// Reports a capture failure that the controller could not recover or degrade around.
 - (void)captureController:(RLVCaptureController *)controller didFailWithError:(NSError *)error;
 /// Delivers filtered preview frames on the main thread in sensor orientation; the
-/// CGImage reference is only valid for the duration of the callback.
-- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(CGImageRef)image;
+/// image reference is only valid for the duration of the callback.
+- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(RLVPreviewImage)image;
 @end

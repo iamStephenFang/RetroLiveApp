@@ -133,6 +133,13 @@
 "camera.filter.value" = "مرشح، %@";
 "camera.filter.original" = "الأصل";
 "camera.filter.mono" = "أحادي";
+"camera.filter.tonal" = "درجات";
+"camera.filter.noir" = "داكن";
+"camera.filter.fade" = "باهت";
+"camera.filter.chrome" = "كروم";
+"camera.filter.process" = "معالجة";
+"camera.filter.transfer" = "نقل";
+"camera.filter.instant" = "فوري";
 "camera.filter.sepia" = "سيبيا";
 "camera.filter.warm" = "دافئ";
 "camera.filter.cool" = "بارد";

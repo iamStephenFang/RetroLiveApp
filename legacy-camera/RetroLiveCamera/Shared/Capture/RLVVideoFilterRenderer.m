@@ -16,6 +16,7 @@ static NSError *RLVVideoFilterMakeError(NSInteger code, NSString *description)
                                                                forKey:NSLocalizedDescriptionKey]];
 }
 
+#if !RLV_CLASSIC
 static BOOL RLVVideoFilterCopyAndApply(CVPixelBufferRef source,
                                        CVPixelBufferRef destination,
                                        RLVCameraFilter filter,
@@ -54,6 +55,8 @@ static BOOL RLVVideoFilterCopyAndApply(CVPixelBufferRef source,
     CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
     return copied;
 }
+
+#endif
 
 static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef pool,
                                                         size_t width,
@@ -116,7 +119,11 @@ static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef poo
         return NO;
     }
     NSDictionary *videoReaderSettings = @{
+#if RLV_CLASSIC
+        (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+#else
         (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)
+#endif
     };
     AVAssetReaderTrackOutput *videoOutput = [AVAssetReaderTrackOutput
         assetReaderTrackOutputWithTrack:videoTrack outputSettings:videoReaderSettings];
@@ -211,7 +218,9 @@ static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef poo
         return NO;
     }
 
+#if !RLV_CLASSIC
     RLVFilterScratch scratch = { NULL, 0 };
+#endif
     BOOL videoDone = NO;
     BOOL audioDone = audioOutput == nil;
     BOOL failed = NO;
@@ -245,7 +254,11 @@ static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef poo
                     CVPixelBufferRef destination = RLVVideoFilterCreateDestination(
                         pixelBufferAdaptor.pixelBufferPool, (size_t)width, (size_t)height);
                     if (!destination ||
+#if RLV_CLASSIC
+                        !RLVRenderFilteredFrame(sourcePixelBuffer, destination, filter) ||
+#else
                         !RLVVideoFilterCopyAndApply(sourcePixelBuffer, destination, filter, &scratch) ||
+#endif
                         ![pixelBufferAdaptor appendPixelBuffer:destination withPresentationTime:presentationTime]) {
                         failed = YES;
                     }
@@ -287,7 +300,9 @@ static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef poo
         }
     }
     if (pendingAudio) CFRelease(pendingAudio);
+#if !RLV_CLASSIC
     RLVFilterScratchReset(&scratch);
+#endif
 
     if (!failed) {
         if (reader.status == AVAssetReaderStatusFailed || reader.status == AVAssetReaderStatusCancelled) {

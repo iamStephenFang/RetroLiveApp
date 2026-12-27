@@ -4,6 +4,7 @@
 #import <math.h>
 
 CGFloat const RLVFilterChooserHeight = 96.0;
+CGFloat const RLVFilterIconSide = 24.0;
 
 static UIImage *RLVFilterNormalizedImage(UIImage *image)
 {
@@ -27,27 +28,17 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
         UIGraphicsEndImageContext();
         return nil;
     }
-    // Keep the original three overlapping rings; snap the stroke, radius, and
-    // centers to the device pixel grid and draw at explicit Retina scale so the
-    // glyph stays crisp at the larger 26 pt raster-icon size.
-    CGFloat pixel = 1.0 / scale;
-    CGFloat halfPixel = pixel * 0.5;
-    CGFloat lineWidth = MAX(1.5, round((size * 0.095) / pixel) * pixel);
-    CGFloat radius = round((size * 0.20) / halfPixel) * halfPixel;
+    // The solid rings need a smaller outline than Live’s dotted perimeter.
+    // At 2x the 36 x 35 px glyph keeps all four stroke extrema on whole pixels.
+    CGFloat unit = size / 24.0;
+    CGFloat radius = 4.75 * unit;
     CGContextSetStrokeColorWithColor(context, stroke.CGColor);
-    CGContextSetLineWidth(context, lineWidth);
-    CGContextSetLineCap(context, kCGLineCapRound);
-    CGContextSetLineJoin(context, kCGLineJoinRound);
-    const CGPoint normalized[3] = {
-        { 0.50, 0.335 },
-        { 0.35, 0.655 },
-        { 0.65, 0.655 }
-    };
+    CGContextSetLineWidth(context, 1.5 * unit);
+    const CGPoint centers[] = { {12, 8.5}, {8.5, 15}, {15.5, 15} };
     for (NSUInteger index = 0; index < 3; index++) {
-        CGFloat x = round((size * normalized[index].x) / pixel) * pixel;
-        CGFloat y = round((size * normalized[index].y) / pixel) * pixel;
-        CGContextAddArc(context, x, y, radius, 0.0, (CGFloat)(2.0 * M_PI), 1);
-        CGContextStrokePath(context);
+        CGPoint center = centers[index];
+        CGContextStrokeEllipseInRect(context, CGRectMake(center.x * unit - radius, center.y * unit - radius,
+                                                         radius * 2.0, radius * 2.0));
     }
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
@@ -98,6 +89,13 @@ UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter fi
         outputWidth = (size_t)width;
         outputHeight = (size_t)height;
     }
+#if RLV_CLASSIC
+    CIImage *input = [CIImage imageWithCGImage:sourceRef];
+    CGAffineTransform resize = CGAffineTransformMakeScale(outputWidth / width, outputHeight / height);
+    CIImage *scaled = [input imageByApplyingTransform:resize];
+    CIImage *result = RLVFilteredImage(scaled, filter);
+    CGImageRef output = result ? [RLVFilterImageContext() createCGImage:result fromRect:scaled.extent] : NULL;
+#else
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = CGBitmapContextCreate(NULL, outputWidth, outputHeight, 8, 0, colorSpace,
         (CGBitmapInfo)(kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little));
@@ -123,25 +121,69 @@ UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter fi
     return image;
 }
 
-static void RLVFilterSwatchColor(RLVCameraFilter filter, double r, double g, double b,
-                                 CGFloat alpha, CGFloat components[4])
+// Fixed palettes represent each look's highlights, midtones, shadows and
+// two accent lights. Opening the chooser never runs the live filter pipeline.
+static void RLVDrawFilterStyle(CGContextRef context, RLVCameraFilter filter, CGFloat side)
 {
-    double rgb[3] = { r, g, b };
-    double mapped[3] = { r, g, b };
-#if !RLV_CLASSIC
-    uint8_t filtered[3] = { 0, 0, 0 };
-    RLVFilterApplyRGB(filter, rgb, filtered);
-    mapped[0] = filtered[0];
-    mapped[1] = filtered[1];
-    mapped[2] = filtered[2];
-#else
-    (void)filter;
-    (void)rgb;
+    static const uint32_t colors[][5] = {
+        [RLVCameraFilterOriginal] = { 0xF9F4E9, 0xA69D91, 0x27282D, 0xBBD5DF, 0xEDC59C },
+#if RLV_CLASSIC
+        [RLVCameraFilterTonal]    = { 0xF5F5F5, 0xBEBEBE, 0x484848, 0xE8E8E8, 0x9D9D9D },
+        [RLVCameraFilterNoir]     = { 0xFFFFFF, 0x535353, 0x030303, 0x989898, 0x242424 },
 #endif
-    components[0] = (CGFloat)mapped[0] / 255.0;
-    components[1] = (CGFloat)mapped[1] / 255.0;
-    components[2] = (CGFloat)mapped[2] / 255.0;
-    components[3] = alpha;
+        [RLVCameraFilterMono]     = { 0xFFFFFF, 0x999999, 0x111111, 0xDFDFDF, 0x666666 },
+#if RLV_CLASSIC
+        [RLVCameraFilterFade]     = { 0xFFF7E4, 0xD8B8AE, 0x636274, 0xC0D9C8, 0xE2A799 },
+        [RLVCameraFilterChrome]   = { 0xFFF2C2, 0xF4543B, 0x211345, 0xFFAC22, 0x3659F0 },
+        [RLVCameraFilterProcess]  = { 0xFEF6BB, 0x45AEAD, 0x111E44, 0x91ECCA, 0x3575AA },
+        [RLVCameraFilterTransfer] = { 0xFFE7C9, 0xCF7854, 0x243D35, 0xFFC070, 0x838747 },
+        [RLVCameraFilterInstant]  = { 0xFFF4DB, 0xE69B7B, 0x51364F, 0xFFE39C, 0xCE788D }
+#else
+        [RLVCameraFilterSepia]    = { 0xFFEFCC, 0xC79361, 0x40261C, 0xF8CB8E, 0x94522E },
+        [RLVCameraFilterWarm]     = { 0xFFF0C6, 0xDD7452, 0x542237, 0xFFAC48, 0xFF746F },
+        [RLVCameraFilterCool]     = { 0xE6FDFF, 0x4799BF, 0x172446, 0x86EDDB, 0x5770DC },
+        [RLVCameraFilterVivid]    = { 0xFFE0C9, 0xE43984, 0x31165B, 0xFF892F, 0x566CFF }
+#endif
+    };
+    CGFloat stops[5][4];
+    for (NSUInteger i = 0; i < 5; i++) {
+        uint32_t rgb = colors[filter][i];
+        stops[i][0] = ((rgb >> 16) & 255) / 255.0;
+        stops[i][1] = ((rgb >> 8) & 255) / 255.0;
+        stops[i][2] = (rgb & 255) / 255.0;
+        stops[i][3] = 1.0;
+    }
+
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGFloat locations[] = { 0.0, 0.48, 1.0 };
+    CGGradientRef ramp = CGGradientCreateWithColorComponents(space, &stops[0][0], locations, 3);
+    if (ramp) {
+        CGContextDrawLinearGradient(context, ramp, CGPointZero, CGPointMake(side * 0.28, side),
+                                    kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+        CGGradientRelease(ramp);
+    }
+    for (NSUInteger i = 0; i < 2; i++) {
+        CGFloat *color = stops[i + 3];
+        CGFloat glow[] = { color[0], color[1], color[2], 0.95, color[0], color[1], color[2], 0.0 };
+        CGGradientRef light = CGGradientCreateWithColorComponents(space, glow, NULL, 2);
+        if (!light) continue;
+        CGPoint center = i ? CGPointMake(side, side * 0.57) : CGPointMake(side * 0.08, side * 0.30);
+        CGContextDrawRadialGradient(context, light, center, 0.0, center, side * 0.79, 0);
+        CGGradientRelease(light);
+    }
+    CGColorSpaceRelease(space);
+
+    // The fixed grid shares the same spacing and alignment across styles.
+    CGFloat step = floor(side / 8.0);
+    CGFloat radius = side / 96.0;
+    for (NSInteger row = -3; row <= 3; row++) {
+        CGContextSetRGBFillColor(context, 1.0, 1.0, 1.0, 0.34 + row * 0.055);
+        for (NSInteger column = -3; column <= 3; column++) {
+            CGContextFillEllipseInRect(context, CGRectMake(side * 0.5 + column * step - radius,
+                                                           side * 0.5 + row * step - radius,
+                                                           radius * 2, radius * 2));
+        }
+    }
 }
 
 UIImage *RLVFilterSwatchImage(RLVCameraFilter filter, CGFloat pointSize)
@@ -155,138 +197,9 @@ UIImage *RLVFilterSwatchImage(RLVCameraFilter filter, CGFloat pointSize)
         UIGraphicsEndImageContext();
         return nil;
     }
-    // A tiny static landscape painted with filter-aware pigments: sky, cream
-    // cloud and sun, teal hills, green meadow, and a warm path. It gives each
-    // filter a recognizable, appealing color preview without reading camera
-    // frames or decoding assets. Legacy maps each pigment through the filter
-    // transform; Classic applies Core Image once to the finished tile.
-    const CGFloat s = pointSize;
-    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    CGFloat c[4] = { 0.0, 0.0, 0.0, 1.0 };
-
-    // Sky: cool blue at top fading to a warm horizon.
-    CGFloat skyComponents[12];
-    RLVFilterSwatchColor(filter, 66, 142, 214, 1.0, &skyComponents[0]);
-    RLVFilterSwatchColor(filter, 132, 190, 226, 1.0, &skyComponents[4]);
-    RLVFilterSwatchColor(filter, 252, 208, 164, 1.0, &skyComponents[8]);
-    CGFloat skyLocations[3] = { 0.0, 0.62, 1.0 };
-    CGGradientRef sky = CGGradientCreateWithColorComponents(colorSpace, skyComponents, skyLocations, 3);
-    if (sky) {
-        CGContextDrawLinearGradient(context, sky,
-            CGPointMake(0.0, 0.0), CGPointMake(0.0, s * 0.62), 0.0);
-        CGGradientRelease(sky);
-    }
-
-    // Soft cream cloud in the upper left, balanced against the sun.
-    RLVFilterSwatchColor(filter, 248, 243, 234, 0.92, c);
-    CGContextSetRGBFillColor(context, c[0], c[1], c[2], c[3]);
-    CGContextFillEllipseInRect(context, CGRectMake(s * 0.10, s * 0.22, s * 0.28, s * 0.075));
-    CGContextFillEllipseInRect(context, CGRectMake(s * 0.17, s * 0.16, s * 0.16, s * 0.09));
-    CGContextFillEllipseInRect(context, CGRectMake(s * 0.23, s * 0.21, s * 0.19, s * 0.07));
-
-    // Sun with a soft warm halo.
-    CGFloat glowComponents[8];
-    RLVFilterSwatchColor(filter, 255, 244, 205, 0.55, &glowComponents[0]);
-    RLVFilterSwatchColor(filter, 255, 232, 164, 0.0, &glowComponents[4]);
-    CGFloat glowLocations[2] = { 0.0, 1.0 };
-    CGGradientRef glow = CGGradientCreateWithColorComponents(colorSpace, glowComponents, glowLocations, 2);
-    CGPoint sunCenter = CGPointMake(s * 0.69, s * 0.31);
-    if (glow) {
-        CGContextDrawRadialGradient(context, glow, sunCenter, 0.0, sunCenter, s * 0.32, 0.0);
-        CGGradientRelease(glow);
-    }
-    RLVFilterSwatchColor(filter, 255, 232, 164, 1.0, c);
-    CGContextSetRGBFillColor(context, c[0], c[1], c[2], c[3]);
-    CGContextFillEllipseInRect(context, CGRectMake(s * 0.56, s * 0.185, s * 0.26, s * 0.26));
-
-    // Distant teal ridge.
-    RLVFilterSwatchColor(filter, 78, 138, 146, 1.0, c);
-    CGContextSetRGBFillColor(context, c[0], c[1], c[2], c[3]);
-    CGMutablePathRef distant = CGPathCreateMutable();
-    CGPathMoveToPoint(distant, NULL, 0.0, s * 0.62);
-    CGPathAddCurveToPoint(distant, NULL, s * 0.12, s * 0.54, s * 0.28, s * 0.48, s * 0.42, s * 0.52);
-    CGPathAddCurveToPoint(distant, NULL, s * 0.62, s * 0.48, s * 0.82, s * 0.52, s, s * 0.60);
-    CGPathAddLineToPoint(distant, NULL, s, s);
-    CGPathAddLineToPoint(distant, NULL, 0.0, s);
-    CGPathCloseSubpath(distant);
-    CGContextAddPath(context, distant);
-    CGContextFillPath(context);
-    CGPathRelease(distant);
-
-    // Mid green ridge.
-    RLVFilterSwatchColor(filter, 92, 150, 108, 1.0, c);
-    CGContextSetRGBFillColor(context, c[0], c[1], c[2], c[3]);
-    CGMutablePathRef mid = CGPathCreateMutable();
-    CGPathMoveToPoint(mid, NULL, 0.0, s * 0.72);
-    CGPathAddCurveToPoint(mid, NULL, s * 0.18, s * 0.64, s * 0.42, s * 0.68, s * 0.58, s * 0.63);
-    CGPathAddCurveToPoint(mid, NULL, s * 0.78, s * 0.58, s * 0.92, s * 0.62, s, s * 0.72);
-    CGPathAddLineToPoint(mid, NULL, s, s);
-    CGPathAddLineToPoint(mid, NULL, 0.0, s);
-    CGPathCloseSubpath(mid);
-    CGContextAddPath(context, mid);
-    CGContextFillPath(context);
-    CGPathRelease(mid);
-
-    // Foreground meadow.
-    CGFloat meadowComponents[8];
-    RLVFilterSwatchColor(filter, 104, 154, 92, 1.0, &meadowComponents[0]);
-    RLVFilterSwatchColor(filter, 54, 92, 66, 1.0, &meadowComponents[4]);
-    CGFloat meadowLocations[2] = { 0.0, 1.0 };
-    CGGradientRef meadow = CGGradientCreateWithColorComponents(colorSpace, meadowComponents, meadowLocations, 2);
-    if (meadow) {
-        CGContextSaveGState(context);
-        CGContextClipToRect(context, CGRectMake(0.0, s * 0.78, s, s * 0.22));
-        CGContextDrawLinearGradient(context, meadow,
-            CGPointMake(0.0, s * 0.78), CGPointMake(0.0, s), 0.0);
-        CGContextRestoreGState(context);
-        CGGradientRelease(meadow);
-    }
-
-    // Warm path leading into the scene.
-    RLVFilterSwatchColor(filter, 226, 176, 112, 0.92, c);
-    CGContextSetRGBFillColor(context, c[0], c[1], c[2], c[3]);
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, s * 0.36, s);
-    CGPathAddCurveToPoint(path, NULL, s * 0.46, s * 0.92, s * 0.56, s * 0.86, s * 0.62, s * 0.80);
-    CGPathAddLineToPoint(path, NULL, s * 0.68, s * 0.80);
-    CGPathAddCurveToPoint(path, NULL, s * 0.62, s * 0.86, s * 0.58, s * 0.92, s * 0.54, s);
-    CGPathCloseSubpath(path);
-    CGContextAddPath(context, path);
-    CGContextFillPath(context);
-    CGPathRelease(path);
-
-    // Subtle sheen and bottom vignette give the tile a finished, polished feel.
-    CGFloat sheenComponents[8];
-    RLVFilterSwatchColor(filter, 255, 255, 255, 0.13, &sheenComponents[0]);
-    RLVFilterSwatchColor(filter, 255, 255, 255, 0.0, &sheenComponents[4]);
-    CGFloat sheenLocations[2] = { 0.0, 1.0 };
-    CGGradientRef sheen = CGGradientCreateWithColorComponents(colorSpace, sheenComponents, sheenLocations, 2);
-    if (sheen) {
-        CGPoint sheenCenter = CGPointMake(s * 0.20, s * 0.10);
-        CGContextDrawRadialGradient(context, sheen, sheenCenter, 0.0, sheenCenter, s * 0.85, 0.0);
-        CGGradientRelease(sheen);
-    }
-    CGFloat vignetteComponents[8];
-    RLVFilterSwatchColor(filter, 0, 0, 0, 0.0, &vignetteComponents[0]);
-    RLVFilterSwatchColor(filter, 0, 0, 0, 0.20, &vignetteComponents[4]);
-    CGGradientRef vignette = CGGradientCreateWithColorComponents(colorSpace, vignetteComponents, sheenLocations, 2);
-    if (vignette) {
-        CGContextDrawLinearGradient(context, vignette,
-            CGPointMake(0.0, s * 0.40), CGPointMake(0.0, s), 0.0);
-        CGGradientRelease(vignette);
-    }
-    CGColorSpaceRelease(colorSpace);
+    RLVDrawFilterStyle(context, filter, pointSize);
 
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
-#if RLV_CLASSIC
-    if (filter != RLVCameraFilterOriginal && image.CGImage) {
-        CGFloat scale = image.scale > 0.0 ? image.scale : 1.0;
-        UIImage *filtered = RLVFilterImageByApplyingFilter(image, filter, pointSize * scale);
-        if (filtered.CGImage) {
-            image = [UIImage imageWithCGImage:filtered.CGImage scale:scale orientation:UIImageOrientationUp];
-        }
-    }
-#endif
     return image;
 }

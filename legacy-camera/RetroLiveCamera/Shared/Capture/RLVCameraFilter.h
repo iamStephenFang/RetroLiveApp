@@ -4,21 +4,34 @@
 /// Color looks offered by the camera preview, still, and rolling-motion pipelines.
 typedef NS_ENUM(NSInteger, RLVCameraFilter) {
     RLVCameraFilterOriginal = 0,
+#if RLV_CLASSIC
+    RLVCameraFilterTonal,
+    RLVCameraFilterNoir,
+    RLVCameraFilterMono,
+    RLVCameraFilterFade,
+    RLVCameraFilterChrome,
+    RLVCameraFilterProcess,
+    RLVCameraFilterTransfer,
+    RLVCameraFilterInstant
+#else
     RLVCameraFilterMono,
     RLVCameraFilterSepia,
     RLVCameraFilterWarm,
     RLVCameraFilterCool,
     RLVCameraFilterVivid
+#endif
 };
 
 /// User-defaults key storing the selected filter identifier across launches.
 FOUNDATION_EXPORT NSString * const RLVCameraFilterDefaultsKey;
 
+#if !RLV_CLASSIC
 /// An affine RGB color transform: out = matrix * in + bias, with 0...255 channels.
 typedef struct {
     double matrix[3][3];
     double bias[3];
 } RLVFilterColorTransform;
+#endif
 
 FOUNDATION_EXPORT BOOL RLVCameraFilterIsValid(RLVCameraFilter filter);
 /// Number of filters in the canonical enum order.
@@ -28,6 +41,9 @@ FOUNDATION_EXPORT NSString *RLVCameraFilterIdentifier(RLVCameraFilter filter);
 FOUNDATION_EXPORT RLVCameraFilter RLVCameraFilterNext(RLVCameraFilter filter);
 FOUNDATION_EXPORT NSString *RLVCameraFilterLocalizedName(RLVCameraFilter filter);
 
+#if RLV_CLASSIC
+FOUNDATION_EXPORT NSString *RLVCameraFilterEffectName(RLVCameraFilter filter);
+#else
 FOUNDATION_EXPORT RLVFilterColorTransform RLVFilterColorTransformForFilter(RLVCameraFilter filter);
 /// Applies the floating-point reference transform to one RGB sample and clamps to 0...255.
 FOUNDATION_EXPORT void RLVFilterApplyRGB(RLVCameraFilter filter, const double rgb[3], uint8_t outRGB[3]);
@@ -52,3 +68,4 @@ FOUNDATION_EXPORT BOOL RLVFilterBuildRGBAMatrix(RLVCameraFilter filter,
                                                 int16_t matrix[16],
                                                 int32_t postBias[4],
                                                 int32_t divisor);
+#endif

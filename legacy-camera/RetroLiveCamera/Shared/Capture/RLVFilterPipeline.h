@@ -3,6 +3,16 @@
 #import <Foundation/Foundation.h>
 #import "RLVCameraFilter.h"
 
+#if RLV_CLASSIC
+#import <CoreImage/CoreImage.h>
+
+FOUNDATION_EXPORT CIContext *RLVFilterImageContext(void);
+/// The lazy image graph retains its source until the caller finishes drawing.
+FOUNDATION_EXPORT CIImage *RLVFilteredImage(CIImage *image, RLVCameraFilter filter);
+FOUNDATION_EXPORT CGImageRef RLVCreateFilteredImage(CGImageRef image, RLVCameraFilter filter) CF_RETURNS_RETAINED;
+FOUNDATION_EXPORT BOOL RLVRenderFilteredFrame(CVPixelBufferRef source, CVPixelBufferRef destination,
+                                              RLVCameraFilter filter);
+#else
 /// Reusable scratch storage for frame-filtering operations. Owned by one serial queue.
 typedef struct {
     void *bytes;
@@ -39,6 +49,7 @@ FOUNDATION_EXPORT BOOL RLVFilterApplyBGRA8888InPlace(uint8_t *pixels,
                                                      size_t bytesPerRow,
                                                      RLVCameraFilter filter,
                                                      RLVFilterScratch *scratch);
+#endif
 
 /// Decodes a JPEG, applies the filter, and re-encodes JPEG quality 0.9 while
 /// preserving the source ImageIO property dictionary. Returns nil on failure.

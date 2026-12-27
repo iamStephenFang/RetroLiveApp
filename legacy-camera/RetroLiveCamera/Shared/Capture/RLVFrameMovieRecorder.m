@@ -7,6 +7,7 @@
 #import <math.h>
 #import <stdlib.h>
 
+#if !RLV_CLASSIC
 /// Crops a centered region and scales it back to the original plane size.
 /// vImage keeps the 4S frame path fast enough for real-time rolling capture.
 static CVPixelBufferRef RLVCreateFilteredPixelBuffer(CMSampleBufferRef sample, RLVCameraFilter filter,
@@ -40,6 +41,8 @@ static CVPixelBufferRef RLVCreateFilteredPixelBuffer(CMSampleBufferRef sample, R
     }
     return destination;
 }
+
+#endif
 
 static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGFloat factor,
                                                    CVPixelBufferPoolRef pool)
@@ -168,7 +171,9 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
 
 @implementation RLVFrameMovieRecorder {
     CGFloat _softwareZoomFactor;
+#if !RLV_CLASSIC
     RLVFilterScratch _filterScratch;
+#endif
 }
 
 - (id)initWithURL:(NSURL *)url
@@ -189,16 +194,16 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
         _startTime = kCMTimeInvalid;
         _softwareZoomFactor = 1.0;
         _filter = RLVCameraFilterOriginal;
-        _filterScratch.bytes = NULL;
-        _filterScratch.capacity = 0;
     }
     return self;
 }
 
+#if !RLV_CLASSIC
 - (void)dealloc
 {
     RLVFilterScratchReset(&_filterScratch);
 }
+#endif
 
 - (void)setSoftwareZoomFactor:(CGFloat)softwareZoomFactor
 {
@@ -321,9 +326,20 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
     BOOL appended = NO;
     CVPixelBufferRef outputBuffer = NULL;
     if (self.filter != RLVCameraFilterOriginal) {
+#if RLV_CLASSIC
+        CVPixelBufferPoolRef pool = self.pixelBufferAdaptor.pixelBufferPool;
+        if (pool) {
+            CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &outputBuffer);
+        }
+        if (outputBuffer && !RLVRenderFilteredFrame(CMSampleBufferGetImageBuffer(sample), outputBuffer, self.filter)) {
+            CFRelease(outputBuffer);
+            outputBuffer = NULL;
+        }
+#else
         outputBuffer = RLVCreateFilteredPixelBuffer(sample, self.filter, self.softwareZoomFactor,
                                                     self.pixelBufferAdaptor.pixelBufferPool,
                                                     &_filterScratch);
+#endif
     } else if (self.softwareZoomFactor > 1.0001) {
         outputBuffer = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
                                                   self.pixelBufferAdaptor.pixelBufferPool);

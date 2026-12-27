@@ -4,13 +4,9 @@
 #import <math.h>
 #import <stdlib.h>
 
-#if RLV_CLASSIC
-static const size_t RLVPreviewMaximumEdge = 480;
-#else
 // Legacy/4S preview frame is at most ~289 x 386 points; 320 x 240 keeps the
 // sensor's 2x box-downsample fast path and is still slightly above 1:1.
 static const size_t RLVPreviewMaximumEdge = 320;
-#endif
 
 static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
 {

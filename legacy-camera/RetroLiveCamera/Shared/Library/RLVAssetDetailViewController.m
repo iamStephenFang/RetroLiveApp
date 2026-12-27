@@ -614,9 +614,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                                        : [UIColor whiteColor];
     UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
                                         : [UIColor colorWithWhite:1.0 alpha:0.6];
-    [self.filterButton setImage:RLVFilterIconImage(normalColor, 26.0) forState:UIControlStateNormal];
-    [self.filterButton setImage:RLVFilterIconImage(pressedColor, 26.0) forState:UIControlStateHighlighted];
-    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], 26.0)
+    [self.filterButton setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
+    [self.filterButton setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide) forState:UIControlStateHighlighted];
+    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
                        forState:UIControlStateDisabled];
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"camera.filter.value", nil), name];
 }

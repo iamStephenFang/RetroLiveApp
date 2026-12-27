@@ -133,6 +133,13 @@
 "camera.filter.value" = "濾鏡，%@";
 "camera.filter.original" = "原圖";
 "camera.filter.mono" = "黑白";
+"camera.filter.tonal" = "色調";
+"camera.filter.noir" = "黑白電影";
+"camera.filter.fade" = "褪色";
+"camera.filter.chrome" = "鉻黃";
+"camera.filter.process" = "沖印";
+"camera.filter.transfer" = "歲月";
+"camera.filter.instant" = "即時";
 "camera.filter.sepia" = "棕褐";
 "camera.filter.warm" = "暖陽";
 "camera.filter.cool" = "清冷";

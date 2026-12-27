@@ -133,6 +133,13 @@
 "camera.filter.value" = "フィルター、%@";
 "camera.filter.original" = "オリジナル";
 "camera.filter.mono" = "モノクロ";
+"camera.filter.tonal" = "トーナル";
+"camera.filter.noir" = "ノアール";
+"camera.filter.fade" = "フェード";
+"camera.filter.chrome" = "クローム";
+"camera.filter.process" = "プロセス";
+"camera.filter.transfer" = "トランスファー";
+"camera.filter.instant" = "インスタント";
 "camera.filter.sepia" = "セピア";
 "camera.filter.warm" = "ウォーム";
 "camera.filter.cool" = "クール";

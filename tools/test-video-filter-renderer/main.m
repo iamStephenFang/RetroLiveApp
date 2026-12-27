@@ -1,4 +1,7 @@
 #import "RLVVideoFilterRenderer.h"
+#if RLV_CLASSIC
+#import "RLVFilterPipeline.h"
+#endif
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
@@ -80,6 +83,28 @@ static BOOL RLVWriteSourceMovie(NSURL *url, CGAffineTransform transform)
     return writer.status == AVAssetWriterStatusCompleted;
 }
 
+#if RLV_CLASSIC
+static void RLVCheckClassicEffects(void)
+{
+    NSArray *names = @[@"Tonal", @"Noir", @"Mono", @"Fade", @"Chrome", @"Process", @"Transfer", @"Instant"];
+    if (RLVCameraFilterCount() != names.count + 1) RLVFail(@"Unexpected Classic catalogue size");
+    if (RLVCameraFilterFromIdentifier(@"sepia") != RLVCameraFilterOriginal) RLVFail(@"Stale selection");
+    CIImage *source = [[CIImage imageWithColor:[CIColor colorWithRed:0.8 green:0.3 blue:0.1]]
+        imageByCroppingToRect:CGRectMake(0, 0, 32, 24)];
+    if (RLVFilteredImage(source, RLVCameraFilterOriginal) != source) RLVFail(@"Original was changed");
+    for (NSString *name in names) {
+        RLVCameraFilter filter = RLVCameraFilterFromIdentifier(name.lowercaseString);
+        NSString *expected = [@"CIPhotoEffect" stringByAppendingString:name];
+        if (![RLVCameraFilterEffectName(filter) isEqualToString:expected]) RLVFail(expected);
+        CIImage *output = RLVFilteredImage(source, filter);
+        CGImageRef image = output ? [RLVFilterImageContext() createCGImage:output fromRect:source.extent] : NULL;
+        if (!image || CGImageGetWidth(image) != 32 || CGImageGetHeight(image) != 24) RLVFail(expected);
+        CGImageRelease(image);
+    }
+    printf("PASS Classic catalogue and eight Core Image renders\n");
+}
+#endif
+
 int main(void)
 {
     @autoreleasepool {
@@ -91,9 +116,15 @@ int main(void)
         CGAffineTransform sourceTransform = CGAffineTransformMakeRotation((CGFloat)M_PI_2);
         if (!RLVWriteSourceMovie(inputURL, sourceTransform)) RLVFail(@"could not write source movie");
 
+#if RLV_CLASSIC
+        RLVCheckClassicEffects();
+        RLVCameraFilter filter = RLVCameraFilterNoir;
+#else
+        RLVCameraFilter filter = RLVCameraFilterSepia;
+#endif
         NSError *error = nil;
         if (![RLVVideoFilterRenderer writeFilteredMovieFromURL:inputURL toURL:outputURL
-                                                       filter:RLVCameraFilterSepia error:&error]) {
+                                                       filter:filter error:&error]) {
             RLVFail([NSString stringWithFormat:@"video filter render failed: %@", error]);
         }
 
@@ -125,7 +156,11 @@ int main(void)
                 const uint8_t *base = (const uint8_t *)CVPixelBufferGetBaseAddress(pixelBuffer);
                 uint8_t b = base[0], g = base[1], r = base[2];
                 CVPixelBufferUnlockBaseAddress(pixelBuffer, kCVPixelBufferLock_ReadOnly);
+#if RLV_CLASSIC
+                if (abs((int)r - g) > 3 || abs((int)b - g) > 3 || r == 0 || r == 255) {
+#else
                 if (!(r > g && g > b) || (b == 20 && g == 40 && r == 200)) {
+#endif
                     RLVFail([NSString stringWithFormat:@"filtered pixel unexpected: %u,%u,%u", r, g, b]);
                 }
                 sawPixel = YES;

@@ -42,8 +42,8 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | `RLVFocusReticleView`, `RLVZoomIndicatorView`, `RLVLiveCaptureIndicatorView` | Self-managed indicator presentation, animation, and accessibility text | Camera state, capture requests, or layout of sibling controls |
 | `RLVThumbnailLoader` | Manifest/asset lookup, downsampled thumbnail decoding, and stale-request cancellation | View updates or queue ownership beyond its own work |
 | `RLVCaptureController` | Capture session, inputs/outputs, audio fallback session, still and rolling-motion capture, zoom capability clamping, active filter and shutter-time snapshot | Permanent asset-directory commits |
-| `RLVCameraFilter` and `RLVFilterPipeline` | Filter catalogue, affine color transforms, vImage frame and JPEG filtering | Camera session lifecycle, UI, or asset paths |
-| `RLVFilteredPreviewRenderer` | Coalesced preview-frame filtering and CGImage output | Camera state, view layout, or capture requests |
+| `RLVCameraFilter` and `RLVFilterPipeline` | Filter catalogues, Classic Core Image effects, Legacy vImage transforms and JPEG filtering | Camera session lifecycle, UI, or asset paths |
+| `RLVFilteredPreviewRenderer` | Coalesced preview delivery via Classic GLKView or Legacy CGImage | Camera state, view layout, or capture requests |
 | `RLVFrameMovieRecorder` | Rolling-movie sample encoding, software center-crop zoom, active-filter frame transformation, and audio/video muxing | Camera session lifecycle or permanent asset commits |
 | `RLVCameraOrientationCoordinator` | Preview, capture, Manifest, movie, and control orientation mapping | Media storage |
 | `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, and committed-asset discovery | Camera session or HTTP request parsing |
