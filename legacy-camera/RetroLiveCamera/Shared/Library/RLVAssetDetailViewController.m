@@ -778,12 +778,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         [items addObject:self.filterItem];
         [items addObject:RLVFlexibleToolbarSpace()];
     }
+    [items addObject:self.infoItem];
+    [items addObject:RLVFlexibleToolbarSpace()];
     if (self.asset != nil && [self.asset hasMotion]) {
         [items addObject:self.frameItem];
         [items addObject:RLVFlexibleToolbarSpace()];
     }
-    [items addObject:self.infoItem];
-    [items addObject:RLVFlexibleToolbarSpace()];
     [items addObject:self.trashItem];
     self.toolbar.items = items;
 }

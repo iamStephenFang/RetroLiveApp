@@ -26,10 +26,11 @@ Captions continue to use their independent sidecar.
 
 ## Product boundary
 
-- The photo detail preview places the **Choose Frame** control in the bottom
-  menu bar alongside Share, Filter (when enabled), Info, and Delete. The control
-  is shown only for motion assets and is hidden for photo-only assets; immersive
-  full-screen mode hides the whole toolbar.
+- The photo detail preview places the **Choose Frame** control in the fourth
+  slot of the bottom menu bar, after Share, Filter (when enabled), and Info and
+  before Delete, so Info stays in the middle slot. The control is shown only for
+  motion assets and is hidden for photo-only assets; immersive full-screen mode
+  hides the whole toolbar.
 - Selecting the control pauses playback and presents a full-screen picker with
   the current frame preview, a thumbnail filmstrip scrubber anchored at the
   bottom across the safe motion range with a fixed center selection window, a
