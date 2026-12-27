@@ -154,6 +154,10 @@ tears it down before preparing the newly settled asset.
 - The information button opens a scrollable grouped panel beneath the current
   image and above the fixed toolbar. The system's grouped table appearance
   follows the iOS 6 Legacy and iOS 7/8 Classic styles.
+- Show and hide transitions slide the panel from its anchored edge (bottom in
+  portrait, trailing side in landscape) at its final size. The hidden panel
+  stays laid out offscreen instead of at `CGRectZero`, so it never grows
+  diagonally from the origin or resizes while entering.
 - Show the shutter date, camera model when known, JPEG dimensions and file size,
   and available EXIF lens and exposure properties. Omit unavailable fields and
   empty sections. Update the panel when paging settles on another asset.

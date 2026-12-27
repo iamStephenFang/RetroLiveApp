@@ -546,17 +546,29 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     CGFloat chooserHeight = chooserShown ? RLVFilterChooserHeight : 0.0;
     CGRect bounds = rootBounds;
     bounds.size.height = MAX(0.0, CGRectGetHeight(rootBounds) - toolbarHeight - chooserHeight);
-    if (self.metadataView.hidden) {
-        self.metadataView.frame = CGRectZero;
-    } else if (CGRectGetWidth(bounds) > CGRectGetHeight(rootBounds)) {
+    BOOL metadataShown = self.metadataVisible && !self.isFullScreenPreview;
+    if (CGRectGetWidth(bounds) > CGRectGetHeight(rootBounds)) {
         // Leave enough height for the photo and Live control on 320pt screens.
         CGFloat infoWidth = MIN(320.0, floor(CGRectGetWidth(bounds) * 0.50));
-        bounds.size.width -= infoWidth;
-        self.metadataView.frame = CGRectMake(CGRectGetMaxX(bounds), 0.0, infoWidth, CGRectGetHeight(bounds));
+        if (metadataShown) {
+            bounds.size.width -= infoWidth;
+            self.metadataView.frame = CGRectMake(CGRectGetMaxX(bounds), 0.0, infoWidth, CGRectGetHeight(bounds));
+        } else {
+            // Keep the hidden panel at its full size just past the trailing edge
+            // so showing it slides in instead of growing from a zero frame.
+            self.metadataView.frame = CGRectMake(CGRectGetMaxX(bounds), 0.0,
+                infoWidth, CGRectGetHeight(bounds));
+        }
     } else {
         CGFloat infoHeight = MIN(320.0, floor(CGRectGetHeight(bounds) * 0.60));
-        bounds.size.height -= infoHeight;
-        self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
+        if (metadataShown) {
+            bounds.size.height -= infoHeight;
+            self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
+        } else {
+            // Keep the hidden panel at its full size just below the content
+            // area so showing it slides up instead of resizing diagonally from (0, 0).
+            self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
+        }
     }
     self.pagingScrollView.frame = bounds;
     // Keep the chooser at its full height even while hidden so its cells keep
@@ -1165,13 +1177,26 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)toggleMetadata:(id)sender
 {
     (void)sender;
-    self.metadataVisible = !self.metadataVisible;
-    if (self.metadataVisible && self.filterChooserVisible) {
+    if (self.metadataVisible) {
+        self.metadataVisible = NO;
+        [self.view setNeedsLayout];
+        [UIView animateWithDuration:0.2 animations:^{
+            [self.view layoutIfNeeded];
+        } completion:^(BOOL finished) {
+            (void)finished;
+            [self updatePreviewChromeVisibility];
+        }];
+        return;
+    }
+    if (self.filterChooserVisible) {
         [self setFilterChooserVisible:NO animated:YES];
     }
+    self.metadataVisible = YES;
     [self updatePreviewChromeVisibility];
     [self.view setNeedsLayout];
-    [UIView animateWithDuration:0.2 animations:^{ [self.view layoutIfNeeded]; }];
+    [UIView animateWithDuration:0.2 animations:^{
+        [self.view layoutIfNeeded];
+    }];
 }
 
 - (void)assetInfoView:(RLVAssetInfoView *)view editCaption:(NSString *)caption forAsset:(RLVAsset *)asset
