@@ -124,6 +124,7 @@ final class ImporterViewModel: ObservableObject {
     private let rememberedDeviceStore: any RememberedDeviceStoring
     private var loadingThumbnailIds: Set<String> = []
     private var failedThumbnailIds: Set<String> = []
+    private var assetAspectRatios: [String: ManifestV1.AspectRatio] = [:]
     private var cancellationRequestedItemIds: Set<UUID> = []
     private var pendingQueuePersistenceItemIds: Set<UUID> = []
     private var isResumingQueue = false
@@ -186,6 +187,7 @@ final class ImporterViewModel: ObservableObject {
         assets = []
         assetStates = [:]
         thumbnailImages = [:]
+        assetAspectRatios = [:]
         selectionMode = false
         selectedAssetIds = []
         pairingErrorMessage = nil
@@ -304,21 +306,42 @@ final class ImporterViewModel: ObservableObject {
         }
     }
 
-    func previewImage(for summary: CameraAssetSummary) async throws -> UIImage {
-        if let cached = try await downloadStore.cachedAsset(assetId: summary.assetId),
-           let image = await Task.detached(priority: .userInitiated, operation: {
-               UIImage(contentsOfFile: cached.photoURL.path)
-           }).value {
-            return image
+    func aspectRatio(for summary: CameraAssetSummary) async throws -> ManifestV1.AspectRatio {
+        if let cached = assetAspectRatios[summary.assetId] { return cached }
+        if let cachedAsset = try? await downloadStore.cachedAsset(assetId: summary.assetId) {
+            assetAspectRatios[summary.assetId] = cachedAsset.manifest.aspectRatio
+            return cachedAsset.manifest.aspectRatio
         }
         guard let api else { throw CameraAPIError.unauthorized }
-        let data = try await api.photoData(for: summary)
-        guard let image = await Task.detached(priority: .userInitiated, operation: {
-            UIImage(data: data)
-        }).value else {
-            throw CameraAPIError.invalidPayload("photo")
+        let manifest = try ManifestParser().parse(
+            try await api.manifestData(assetId: summary.assetId)
+        )
+        assetAspectRatios[summary.assetId] = manifest.aspectRatio
+        return manifest.aspectRatio
+    }
+
+    func previewImage(for summary: CameraAssetSummary) async throws -> UIImage {
+        let aspectRatio = try await aspectRatio(for: summary)
+        let image: UIImage?
+        if let cached = try await downloadStore.cachedAsset(assetId: summary.assetId),
+           let cachedImage = await Task.detached(priority: .userInitiated, operation: {
+               UIImage(contentsOfFile: cached.photoURL.path)
+           }).value {
+            image = cachedImage
+        } else {
+            guard let api else { throw CameraAPIError.unauthorized }
+            let data = try await api.photoData(for: summary)
+            guard let remoteImage = await Task.detached(priority: .userInitiated, operation: {
+                UIImage(data: data)
+            }).value else {
+                throw CameraAPIError.invalidPayload("photo")
+            }
+            image = remoteImage
         }
-        return image
+        guard let image else { throw CameraAPIError.invalidPayload("photo") }
+        return await Task.detached(priority: .userInitiated, operation: {
+            ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
+        }).value
     }
 
     func livePhotoPreview(for summary: CameraAssetSummary) async throws -> RemoteLivePhotoPreview {
@@ -327,6 +350,7 @@ final class ImporterViewModel: ObservableObject {
         try await requireSufficientStorage(for: [summary], api: api)
         let cached = try await downloadStore.download(summary: summary, api: api)
         try Task.checkCancellation()
+        assetAspectRatios[summary.assetId] = cached.manifest.aspectRatio
         let assembled = try await preparedAssembly(for: cached)
         guard let pairedVideoURL = assembled.pairedVideoURL else {
             throw LivePhotoAssemblyError.missingVideoTrack
@@ -847,7 +871,8 @@ final class ImporterViewModel: ObservableObject {
                     localIdentifier: localIdentifier,
                     kind: kind,
                     importedAt: Date(),
-                    caption: caption
+                    caption: caption,
+                    aspectRatio: validated.manifest.aspectRatio
                 ))
             } catch {
                 try await setQueueStatus(id, .needsConfirmation)
@@ -1011,6 +1036,7 @@ final class ImporterViewModel: ObservableObject {
                     photoURL: entry.photoURL,
                     pairedPhotoURL: assembled?.photoURL,
                     pairedVideoURL: assembled?.pairedVideoURL,
+                    aspectRatio: entry.aspectRatio,
                     isInActiveQueue: activeIds.contains(entry.assetId)
                 )
             }
@@ -1023,6 +1049,7 @@ final class ImporterViewModel: ObservableObject {
                     photoURL: entry.photoURL,
                     pairedPhotoURL: entry.photoURL,
                     pairedVideoURL: entry.pairedVideoURL,
+                    aspectRatio: nil,
                     isInActiveQueue: activeIds.contains(assetId)
                 )
             }
@@ -1119,8 +1146,10 @@ final class ImporterViewModel: ObservableObject {
         let photoURL: URL
         let pairedVideoURL: URL?
         let captureDate: Date
+        let aspectRatio: ManifestV1.AspectRatio?
         if let cached {
             captureDate = cached.manifest.createdAt
+            aspectRatio = cached.manifest.aspectRatio
             if cached.motionURL != nil {
                 let assembled = try await preparedAssembly(for: cached)
                 guard let videoURL = assembled.pairedVideoURL else {
@@ -1136,6 +1165,7 @@ final class ImporterViewModel: ObservableObject {
             }
         } else if let committed, let videoURL = committed.pairedVideoURL {
             captureDate = item.date ?? Date()
+            aspectRatio = nil
             kind = .livePhoto
             photoURL = committed.photoURL
             pairedVideoURL = videoURL
@@ -1184,7 +1214,8 @@ final class ImporterViewModel: ObservableObject {
                     localIdentifier: localIdentifier,
                     kind: kind,
                     importedAt: Date(),
-                    caption: caption
+                    caption: caption,
+                    aspectRatio: aspectRatio
                 ))
             } catch {
                 assetStates[assetId] = .needsConfirmation
@@ -1316,6 +1347,7 @@ final class ImporterViewModel: ObservableObject {
         assets = []
         assetStates = [:]
         thumbnailImages = [:]
+        assetAspectRatios = [:]
         loadingThumbnailIds = []
         failedThumbnailIds = []
         selectedAssetIds = []

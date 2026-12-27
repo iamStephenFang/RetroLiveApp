@@ -1,10 +1,48 @@
 #import "RLVFrameMovieRecorder.h"
+#import "RLVFilterPipeline.h"
 #import "RLVZoomMath.h"
 #import <Accelerate/Accelerate.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreVideo/CoreVideo.h>
 #import <math.h>
 #import <stdlib.h>
+
+#if !RLV_CLASSIC
+/// Applies the selected filter and optional software zoom to a rolling motion
+/// sample, producing a full-size BGRA buffer.
+static CVPixelBufferRef RLVCreateFilteredPixelBuffer(CMSampleBufferRef sample, RLVCameraFilter filter,
+                                                     CGFloat zoomFactor, CVPixelBufferPoolRef pool,
+                                                     RLVFilterScratch *scratch)
+{
+    if (!pool) return NULL;
+    CVImageBufferRef imageBuffer = CMSampleBufferGetImageBuffer(sample);
+    if (!imageBuffer) return NULL;
+    size_t width = CVPixelBufferGetWidth(imageBuffer);
+    size_t height = CVPixelBufferGetHeight(imageBuffer);
+    if (width < 2 || height < 2) return NULL;
+    CVPixelBufferRef destination = NULL;
+    if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &destination) != kCVReturnSuccess ||
+        !destination || CVPixelBufferGetPixelFormatType(destination) != kCVPixelFormatType_32BGRA) {
+        if (destination) CFRelease(destination);
+        return NULL;
+    }
+    CVPixelBufferLockBaseAddress(destination, 0);
+    uint8_t *base = (uint8_t *)CVPixelBufferGetBaseAddress(destination);
+    size_t bytesPerRow = CVPixelBufferGetBytesPerRow(destination);
+    BOOL ok = NO;
+    if (base) {
+        ok = RLVFilterRenderBiPlanarToBGRX(imageBuffer, zoomFactor, width, height, filter,
+                                           base, bytesPerRow, scratch);
+    }
+    CVPixelBufferUnlockBaseAddress(destination, 0);
+    if (!ok) {
+        CFRelease(destination);
+        return NULL;
+    }
+    return destination;
+}
+
+#endif
 
 /// Crops a centered region and scales it back to the original plane size.
 /// vImage keeps the 4S frame path fast enough for real-time rolling capture.
@@ -135,6 +173,9 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
 
 @implementation RLVFrameMovieRecorder {
     CGFloat _softwareZoomFactor;
+#if !RLV_CLASSIC
+    RLVFilterScratch _filterScratch;
+#endif
 }
 
 - (id)initWithURL:(NSURL *)url
@@ -154,9 +195,17 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
         _completion = [completion copy];
         _startTime = kCMTimeInvalid;
         _softwareZoomFactor = 1.0;
+        _filter = RLVCameraFilterOriginal;
     }
     return self;
 }
+
+#if !RLV_CLASSIC
+- (void)dealloc
+{
+    RLVFilterScratchReset(&_filterScratch);
+}
+#endif
 
 - (void)setSoftwareZoomFactor:(CGFloat)softwareZoomFactor
 {
@@ -225,7 +274,9 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
     [self.writer addInput:self.videoInput];
 
     CVImageBufferRef firstImageBuffer = CMSampleBufferGetImageBuffer(sample);
-    OSType pixelFormat = firstImageBuffer ? CVPixelBufferGetPixelFormatType(firstImageBuffer) : 0;
+    OSType pixelFormat = self.filter != RLVCameraFilterOriginal
+        ? kCVPixelFormatType_32BGRA
+        : (firstImageBuffer ? CVPixelBufferGetPixelFormatType(firstImageBuffer) : 0);
     if (pixelFormat != 0) {
         NSDictionary *sourceAttributes = @{
             (id)kCVPixelBufferPixelFormatTypeKey: @(pixelFormat),
@@ -275,14 +326,32 @@ static CVPixelBufferRef RLVCreateZoomedPixelBuffer(CMSampleBufferRef sample, CGF
     }
     if (!self.videoInput.readyForMoreMediaData) return NO;
     BOOL appended = NO;
-    CVPixelBufferRef zoomed = NULL;
-    if (self.softwareZoomFactor > 1.0001) {
-        zoomed = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
-                                            self.pixelBufferAdaptor.pixelBufferPool);
+    CVPixelBufferRef outputBuffer = NULL;
+    if (self.filter != RLVCameraFilterOriginal) {
+#if RLV_CLASSIC
+        CVPixelBufferPoolRef pool = self.pixelBufferAdaptor.pixelBufferPool;
+        if (pool) {
+            CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &outputBuffer);
+        }
+        if (outputBuffer && !RLVRenderFilteredFrame(CMSampleBufferGetImageBuffer(sample), outputBuffer, self.filter)) {
+            CFRelease(outputBuffer);
+            outputBuffer = NULL;
+        }
+#else
+        outputBuffer = RLVCreateFilteredPixelBuffer(sample, self.filter, self.softwareZoomFactor,
+                                                    self.pixelBufferAdaptor.pixelBufferPool,
+                                                    &_filterScratch);
+#endif
+    } else if (self.softwareZoomFactor > 1.0001) {
+        outputBuffer = RLVCreateZoomedPixelBuffer(sample, self.softwareZoomFactor,
+                                                  self.pixelBufferAdaptor.pixelBufferPool);
     }
-    if (zoomed) {
-        appended = [self.pixelBufferAdaptor appendPixelBuffer:zoomed withPresentationTime:time];
-        CFRelease(zoomed);
+    if (outputBuffer) {
+        appended = [self.pixelBufferAdaptor appendPixelBuffer:outputBuffer withPresentationTime:time];
+        CFRelease(outputBuffer);
+    } else if (self.filter != RLVCameraFilterOriginal) {
+        [self finishWithError:nil];
+        return NO;
     } else {
         appended = [self.videoInput appendSampleBuffer:sample];
     }

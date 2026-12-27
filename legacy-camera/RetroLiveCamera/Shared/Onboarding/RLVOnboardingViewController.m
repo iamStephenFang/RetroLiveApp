@@ -170,9 +170,11 @@ static UIColor *RLVOnboardingInkColor(void)
 
     self.skipButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.skipButton.titleLabel.font = [UIFont systemFontOfSize:RLVUsesFlatInterfaceStyle() ? 13.0 : 14.0];
-    [self.skipButton setTitleColor:RLVUsesFlatInterfaceStyle()
-        ? RLVOnboardingInkColor() : [UIColor whiteColor]
-        forState:UIControlStateNormal];
+#if RLV_CLASSIC
+    [self.skipButton setTitleColor:RLVOnboardingInkColor() forState:UIControlStateNormal];
+#else
+    [self.skipButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+#endif
     [self.skipButton setTitleColor:[UIColor grayColor] forState:UIControlStateHighlighted];
     [self.skipButton setTitle:NSLocalizedString(@"onboarding.location.skip", nil) forState:UIControlStateNormal];
     [self.skipButton addTarget:self action:@selector(finishOnboarding) forControlEvents:UIControlEventTouchUpInside];

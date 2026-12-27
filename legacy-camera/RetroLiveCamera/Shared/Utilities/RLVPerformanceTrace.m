@@ -73,10 +73,12 @@ static void RLVAppendPerformanceRecord(NSDictionary *record)
     self = [super init];
     if (self) {
         _startedAt = mach_absolute_time();
+        _wallStartedAt = [[NSDate date] timeIntervalSince1970];
         _kind = [kind copy];
         _identifier = [identifier copy];
         _context = [context copy];
         _timestamps = [[NSMutableDictionary alloc] init];
+        _accumulated = [[NSMutableDictionary alloc] init];
     }
     return self;
 }
@@ -91,13 +93,25 @@ static void RLVAppendPerformanceRecord(NSDictionary *record)
     }
 }
 
+- (void)addMilliseconds:(double)milliseconds forStage:(NSString *)stage
+{
+    if (!stage || !isfinite(milliseconds)) return;
+    @synchronized (self) {
+        if (_finished) return;
+        double total = [[_accumulated objectForKey:stage] doubleValue] + milliseconds;
+        [_accumulated setObject:@(total) forKey:stage];
+    }
+}
+
 - (void)finish:(NSString *)result error:(NSError *)error
 {
     NSDictionary *ticks;
+    NSDictionary *accumulated;
     @synchronized (self) {
         if (_finished) return;
         _finished = YES;
         ticks = [_timestamps copy];
+        accumulated = [_accumulated copy];
     }
 
     static mach_timebase_info_data_t timebase;
@@ -122,11 +136,15 @@ static void RLVAppendPerformanceRecord(NSDictionary *record)
     for (NSString *stage in ticks) {
         [elapsed setObject:@([[ticks objectForKey:stage] unsignedLongLongValue] * millisecondsPerTick) forKey:stage];
     }
+    for (NSString *stage in accumulated) {
+        double total = [[accumulated objectForKey:stage] doubleValue] + [[elapsed objectForKey:stage] doubleValue];
+        [elapsed setObject:@(total) forKey:stage];
+    }
 
     NSMutableDictionary *record = [NSMutableDictionary dictionaryWithDictionary:buildInfo];
     [record addEntriesFromDictionary:@{
         @"schema": @1, @"kind": _kind, @"id": _identifier, @"result": result,
-        @"context": _context, @"elapsed_ms": elapsed
+        @"started_at": @(_wallStartedAt), @"context": _context, @"elapsed_ms": elapsed
     }];
     if (error) {
         [record setObject:error.domain forKey:@"error_domain"];

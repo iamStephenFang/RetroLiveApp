@@ -173,6 +173,155 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     });
 }
 
+- (void)updateAsset:(RLVAsset *)asset
+      withPhotoData:(NSData *)photoData
+         motionData:(NSData *)motionData
+         completion:(void (^)(RLVAsset *, NSError *))completion
+{
+    dispatch_async(_fileQueue, ^{
+        NSError *error = nil;
+        RLVAsset *updatedAsset = nil;
+        NSFileManager *manager = [NSFileManager defaultManager];
+        NSURL *directory = [self committedDirectoryForAsset:asset];
+        NSURL *manifestURL = directory ? [directory URLByAppendingPathComponent:@"manifest.json"] : nil;
+        NSData *manifestData = manifestURL ? [NSData dataWithContentsOfURL:manifestURL options:0 error:&error] : nil;
+        id parsedManifest = manifestData
+            ? [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:&error] : nil;
+        NSMutableDictionary *manifest = [parsedManifest isKindOfClass:[NSDictionary class]]
+            ? [parsedManifest mutableCopy] : nil;
+        id manifestAssetId = [manifest objectForKey:@"assetId"];
+        id manifestThumbnail = [manifest objectForKey:@"thumbnail"];
+        BOOL hasThumbnail = manifestThumbnail != nil && manifestThumbnail != (id)[NSNull null];
+        id manifestMotion = [manifest objectForKey:@"motion"];
+        BOOL hasMotion = manifestMotion != nil && [manifestMotion isKindOfClass:[NSDictionary class]];
+        BOOL malformedMotion = manifestMotion != nil && manifestMotion != (id)[NSNull null] && !hasMotion;
+        if (error == nil && (!directory || !photoData || !manifest ||
+                             ![manifestAssetId isKindOfClass:[NSString class]] ||
+                             ![manifestAssetId isEqualToString:asset.assetId])) {
+            error = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
+        } else if (error == nil &&
+                   (![[manifest objectForKey:@"photo"] isKindOfClass:[NSDictionary class]] ||
+                    (hasThumbnail && ![manifestThumbnail isKindOfClass:[NSDictionary class]]) ||
+                    malformedMotion)) {
+            error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+        }
+        if (error == nil && ((hasMotion && !motionData) || (!hasMotion && motionData))) {
+            error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+        }
+        CGImageSourceRef imageSource = error == nil ? CGImageSourceCreateWithData((__bridge CFDataRef)photoData, NULL) : NULL;
+        if (error == nil && !imageSource) {
+            error = [self errorWithCode:1 description:NSLocalizedString(@"asset.error.invalid_jpeg", nil)];
+        }
+        if (imageSource) CFRelease(imageSource);
+        NSData *thumbnailData = error == nil ? [self thumbnailDataForPhotoData:photoData maxPixelSize:320] : nil;
+        if (error == nil && !thumbnailData) {
+            error = [self errorWithCode:1 description:NSLocalizedString(@"asset.error.invalid_jpeg", nil)];
+        }
+
+        NSURL *stagingURL = error == nil
+            ? [self.temporaryURL URLByAppendingPathComponent:asset.assetId isDirectory:YES] : nil;
+        if (stagingURL) [manager removeItemAtURL:stagingURL error:NULL];
+        BOOL createdStaging = error == nil &&
+            [manager createDirectoryAtURL:stagingURL withIntermediateDirectories:NO attributes:nil error:&error];
+        NSURL *photoURL = [stagingURL URLByAppendingPathComponent:@"photo.jpg"];
+        if (error == nil && !createdStaging) {
+            error = [self errorWithCode:4 description:NSLocalizedString(@"asset.filter.failed", nil)];
+        }
+        if (error == nil && ![photoData writeToURL:photoURL options:NSDataWritingAtomic error:&error]) {
+            // error populated by NSData
+        }
+        NSURL *thumbnailURL = [stagingURL URLByAppendingPathComponent:@"thumbnail.jpg"];
+        if (error == nil && ![thumbnailData writeToURL:thumbnailURL options:NSDataWritingAtomic error:&error]) {
+            // error populated by NSData
+        }
+        if (error == nil && hasMotion) {
+            NSURL *motionURL = [stagingURL URLByAppendingPathComponent:@"motion.mov"];
+            if (![motionData writeToURL:motionURL options:NSDataWritingAtomic error:&error]) {
+                // error populated by NSData
+            }
+        }
+        if (error == nil) {
+            NSURL *captionURL = [directory URLByAppendingPathComponent:@"caption.txt"];
+            if ([manager fileExistsAtPath:[captionURL path]]) {
+                NSError *captionError = nil;
+                if (![manager copyItemAtURL:captionURL
+                                      toURL:[stagingURL URLByAppendingPathComponent:@"caption.txt"]
+                                      error:&captionError]) {
+                    error = captionError ?: [self errorWithCode:3
+                        description:NSLocalizedString(@"asset.filter.failed", nil)];
+                }
+            }
+        }
+
+        if (error == nil) {
+            NSMutableDictionary *updatedManifest = [manifest mutableCopy];
+            NSMutableDictionary *photo = [[manifest objectForKey:@"photo"] mutableCopy];
+            [photo setObject:@([photoData length]) forKey:@"byteLength"];
+            [photo setObject:[RLVManifest SHA256ForData:photoData] forKey:@"sha256"];
+            [updatedManifest setObject:photo forKey:@"photo"];
+
+            NSMutableDictionary *thumbnail = hasThumbnail
+                ? [manifestThumbnail mutableCopy] : [NSMutableDictionary dictionary];
+            [thumbnail setObject:@([thumbnailData length]) forKey:@"byteLength"];
+            [thumbnail setObject:[RLVManifest SHA256ForData:thumbnailData] forKey:@"sha256"];
+            [updatedManifest setObject:thumbnail forKey:@"thumbnail"];
+
+            if (hasMotion) {
+                NSMutableDictionary *motion = [[manifest objectForKey:@"motion"] mutableCopy];
+                [motion setObject:@([motionData length]) forKey:@"byteLength"];
+                [motion setObject:[RLVManifest SHA256ForData:motionData] forKey:@"sha256"];
+                [updatedManifest setObject:motion forKey:@"motion"];
+            }
+            NSData *updatedManifestData = [RLVManifest JSONDataForManifest:updatedManifest error:&error];
+            NSURL *outputManifestURL = [stagingURL URLByAppendingPathComponent:@"manifest.json"];
+            if (updatedManifestData && ![updatedManifestData writeToURL:outputManifestURL
+                                                               options:NSDataWritingAtomic error:&error]) {
+                // error populated by NSData
+            }
+        }
+        if (error == nil) {
+            updatedAsset = [self loadAssetAtURL:stagingURL verifyHashes:YES error:&error];
+        }
+        NSURL *finalURL = directory;
+        NSURL *backupURL = error == nil
+            ? [self.temporaryURL URLByAppendingPathComponent:
+                [NSString stringWithFormat:@"backup.%@", asset.assetId] isDirectory:YES] : nil;
+        if (error == nil && updatedAsset) {
+            [manager removeItemAtURL:backupURL error:NULL];
+            if (![manager moveItemAtURL:finalURL toURL:backupURL error:&error]) {
+                updatedAsset = nil;
+            } else if (![manager moveItemAtURL:stagingURL toURL:finalURL error:&error]) {
+                [manager moveItemAtURL:backupURL toURL:finalURL error:NULL];
+                updatedAsset = nil;
+            } else {
+                RLVAsset *reloaded = [self loadAssetAtURL:finalURL verifyHashes:NO error:&error];
+                if (reloaded) {
+                    updatedAsset = reloaded;
+                    [manager removeItemAtURL:backupURL error:NULL];
+                    self.cachedAssets = nil;
+                } else {
+                    // Keep the previous directory reachable if reading back
+                    // the committed replacement fails.
+                    [manager removeItemAtURL:finalURL error:NULL];
+                    [manager moveItemAtURL:backupURL toURL:finalURL error:NULL];
+                    updatedAsset = nil;
+                }
+            }
+        } else {
+            updatedAsset = nil;
+        }
+        if (createdStaging && [manager fileExistsAtPath:[stagingURL path]]) {
+            [manager removeItemAtURL:stagingURL error:NULL];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (updatedAsset) {
+                [[NSNotificationCenter defaultCenter] postNotificationName:RLVAssetStoreDidChangeNotification object:self];
+            }
+            if (completion) completion(updatedAsset, error);
+        });
+    });
+}
+
 - (NSArray *)loadAssets:(NSError **)error
 {
     __block NSArray *assets = nil;
@@ -426,10 +575,20 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
 
 - (void)recoverIncompleteAssets
 {
-    NSArray *children = [[NSFileManager defaultManager] contentsOfDirectoryAtURL:self.temporaryURL
-                                                      includingPropertiesForKeys:nil options:0 error:NULL];
+    NSFileManager *manager = [NSFileManager defaultManager];
+    NSArray *children = [manager contentsOfDirectoryAtURL:self.temporaryURL
+                               includingPropertiesForKeys:nil options:0 error:NULL];
     for (NSURL *url in children) {
-        [[NSFileManager defaultManager] removeItemAtURL:url error:NULL];
+        NSString *name = [url lastPathComponent];
+        if ([name hasPrefix:@"backup."]) {
+            NSString *assetId = [name substringFromIndex:[@"backup." length]];
+            NSURL *finalURL = [self.assetsURL URLByAppendingPathComponent:assetId isDirectory:YES];
+            if (assetId.length && ![manager fileExistsAtPath:[finalURL path]] &&
+                [manager moveItemAtURL:url toURL:finalURL error:NULL]) {
+                continue;
+            }
+        }
+        [manager removeItemAtURL:url error:NULL];
     }
 }
 

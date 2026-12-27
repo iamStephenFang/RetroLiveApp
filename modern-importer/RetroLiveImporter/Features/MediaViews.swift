@@ -353,12 +353,18 @@ struct StorageAssetPreviewView: View {
     }
 
     private func load() async {
-        guard let photoURL = item.photoURL else {
+        let displayURL = item.pairedPhotoURL ?? item.photoURL
+        guard let displayURL else {
             error = L10n.text("preview.unavailable")
             return
         }
+        let aspectRatio = item.pairedPhotoURL == nil ? item.aspectRatio : nil
         let loadedImage = await Task.detached(priority: .userInitiated) {
-            UIImage(contentsOfFile: photoURL.path)
+            guard let image = UIImage(contentsOfFile: displayURL.path) else {
+                return nil as UIImage?
+            }
+            guard let aspectRatio else { return image }
+            return ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
         }.value
         guard !Task.isCancelled else { return }
         guard let loadedImage else {
@@ -430,6 +436,7 @@ private enum AssetPreviewPage: Hashable, Identifiable {
 
 private struct LoadedAssetPreview {
     let page: AssetPreviewPage
+    var placeholder: UIImage?
     var image: UIImage?
     var livePhoto: PHLivePhoto?
     var error: String?
@@ -565,7 +572,7 @@ private struct AssetPreviewBrowser: View {
                 )
             } else if let image = preview?.image {
                 ZoomableImageView(image: image, onZoomChange: { updateZoom($0, for: page) })
-            } else if let thumbnail = thumbnail(for: page) {
+            } else if let thumbnail = preview?.placeholder ?? thumbnail(for: page) {
                 Image(uiImage: thumbnail)
                     .resizable()
                     .scaledToFit()
@@ -618,6 +625,15 @@ private struct AssetPreviewBrowser: View {
             switch page {
             case .remote(let asset):
                 guard let cameraModel else { return }
+                let aspectRatio = try await cameraModel.aspectRatio(for: asset)
+                try Task.checkCancellation()
+                if let thumbnail = thumbnail(for: page) {
+                    let placeholder = await Task.detached(priority: .userInitiated) {
+                        ImageFraming.croppedImage(thumbnail, aspectRatio: aspectRatio)
+                    }.value
+                    try Task.checkCancellation()
+                    loaded = LoadedAssetPreview(page: page, placeholder: placeholder)
+                }
                 if asset.hasMotion == true {
                     let result = try await cameraModel.livePhotoPreview(for: asset)
                     try Task.checkCancellation()

@@ -41,6 +41,17 @@ Captions continue to use their independent sidecar.
   Cancelling leaves the asset and playback mode alone.
 - Photo-only assets never expose frame selection and reject persistence.
 
+## Interaction with filters
+
+- The filter chooser and frame picker are mutually exclusive: opening the frame
+  picker closes an open filter chooser, and the Choose Frame control is disabled
+  while a filter is being applied.
+- Filtering an asset preserves `motion.stillImageTimeSeconds` in the Manifest.
+  After the filter write commits, cached presentation and key-frame images from
+  the previous media bytes are discarded and the cover frame is extracted again
+  from the filtered motion clip. If applying a filter fails, the previous
+  stationary cover image is restored.
+
 ## Selection normalization
 
 `RLVFrameSelection` owns the shared time rules:

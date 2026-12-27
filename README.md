@@ -160,7 +160,7 @@ Changes should preserve these project boundaries:
 - Keep the `RLV` prefix for shared and legacy Objective-C symbols.
 - Keep the iOS 6 target under ARC and use APIs available to its intended SDK.
 - Let `RLVCaptureController` own AVFoundation capture, `RLVAssetStore` own asset paths and commits, and the transfer router serve only committed assets.
-- Never modify camera originals or verified downloads in place. Assembly belongs in a separate working directory.
+- Never modify camera or verified download files in place; only `RLVAssetStore`'s staged, recoverable replacement transaction may replace a committed asset's media for library detail filters. Assembly belongs in a separate working directory.
 - Add user-visible text to all supported localization resources for every affected target, including the generic Traditional Chinese fallback.
 - Do not treat a current-SDK build, simulator test, or host runner as evidence of old-device camera, Wi-Fi, PhotoKit, or Live Photo behavior.
 
@@ -176,6 +176,13 @@ Run the shared examples and generated boundary cases through the production Obje
 
 ```sh
 python3 tools/test-manifest-fixtures/run.py
+```
+
+Run the camera filter matrix/pixel and detail video renderer checks:
+
+```sh
+tools/test-camera-filters/run.sh
+tools/test-video-filter-renderer/run.sh
 ```
 
 Build and run the transactional asset-store integration check:

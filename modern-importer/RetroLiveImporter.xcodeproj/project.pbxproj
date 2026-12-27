@@ -33,6 +33,7 @@
 		A10000000000000000000036 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* PrivacyInfo.xcprivacy */; };
 		A10000000000000000000037 /* WebsiteLanguageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* WebsiteLanguageTests.swift */; };
 		A10000000000000000000038 /* InAppBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* InAppBrowser.swift */; };
+		A10000000000000000000039 /* ImageFraming.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* ImageFraming.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +91,7 @@
 		A20000000000000000000036 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A20000000000000000000037 /* WebsiteLanguageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebsiteLanguageTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000038 /* InAppBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppBrowser.swift; sourceTree = "<group>"; };
+		A20000000000000000000039 /* ImageFraming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFraming.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -212,6 +214,7 @@
 				A2000000000000000000000E /* PhotoLibraryImporter.swift */,
 				A2000000000000000000000F /* LivePhotoAssembler.swift */,
 				A20000000000000000000031 /* ImportQueue.swift */,
+				A20000000000000000000039 /* ImageFraming.swift */,
 			);
 			path = Import;
 			sourceTree = "<group>";
@@ -345,6 +348,7 @@
 				A10000000000000000000034 /* SettingsView.swift in Sources */,
 				A10000000000000000000035 /* OnboardingView.swift in Sources */,
 				A10000000000000000000038 /* InAppBrowser.swift in Sources */,
+				A10000000000000000000039 /* ImageFraming.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

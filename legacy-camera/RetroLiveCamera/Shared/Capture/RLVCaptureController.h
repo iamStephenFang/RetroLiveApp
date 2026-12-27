@@ -1,5 +1,7 @@
+#import "RLVFilteredPreviewRenderer.h"
 #import "RLVCaptureEvent.h"
 #import <AVFoundation/AVFoundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
 /// Lifecycle states reported by the capture controller.
@@ -51,6 +53,12 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @property (nonatomic, assign, readonly, getter=isRecordingMotion) BOOL recordingMotion;
 /// Whether rolling motion should accompany stills when the device supports it.
 @property (nonatomic, assign, getter=isMotionCaptureEnabled) BOOL motionCaptureEnabled;
+/// Active capture filter. Invalid values resolve to Original. Set on the main
+/// thread; changing it while rolling restarts the segment with the new look.
+@property (atomic, assign) RLVCameraFilter filter;
+/// YES when the active capture pipeline delivers video frames that can feed the
+/// filtered preview and rolling motion.
+@property (atomic, assign, readonly) BOOL supportsFilters;
 
 /// Configures capture devices and outputs. A nil error means the controller is ready to start.
 - (void)prepareWithCompletion:(void (^)(NSError *error))completion;
@@ -73,6 +81,10 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 - (void)updateVideoOrientation:(AVCaptureVideoOrientation)videoOrientation;
 /// Switches between available front and rear cameras while preserving session ownership.
 - (void)switchCamera;
+/// Returns a downscaled snapshot of the latest preview frame, rotated to
+/// match the portrait-locked preview layer for the active camera.
+/// Returns NULL when no frame is available. The caller owns the image.
+- (CGImageRef)copyLatestPreviewSnapshotImage CF_RETURNS_RETAINED;
 /// Applies a supported flash mode to the active camera; unsupported modes are ignored.
 - (void)setFlashMode:(AVCaptureFlashMode)flashMode;
 /// Requests a continuous capture-pipeline zoom update. Values are clamped to
@@ -96,6 +108,8 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 - (void)captureController:(RLVCaptureController *)controller didChangeState:(RLVCaptureState)state;
 - (void)captureController:(RLVCaptureController *)controller didChangePreviewFrameReady:(BOOL)ready;
 - (void)captureController:(RLVCaptureController *)controller didChangeCameraPosition:(AVCaptureDevicePosition)position;
+/// Reports the first video frame produced by the new input after a camera switch.
+- (void)captureController:(RLVCaptureController *)controller didReceiveFirstFrameForCameraPosition:(AVCaptureDevicePosition)position;
 - (void)captureController:(RLVCaptureController *)controller
        didChangeZoomFactor:(CGFloat)zoomFactor
          maximumZoomFactor:(CGFloat)maximumZoomFactor
@@ -108,4 +122,7 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
                     event:(RLVCaptureEvent *)event;
 /// Reports a capture failure that the controller could not recover or degrade around.
 - (void)captureController:(RLVCaptureController *)controller didFailWithError:(NSError *)error;
+/// Delivers filtered preview frames on the main thread in sensor orientation; the
+/// image reference is only valid for the duration of the callback.
+- (void)captureController:(RLVCaptureController *)controller didRenderFilteredPreviewImage:(RLVPreviewImage)image;
 @end
