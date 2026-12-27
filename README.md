@@ -193,11 +193,13 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   -I legacy-camera/RetroLiveCamera/Shared/Asset \
   -I legacy-camera/RetroLiveCamera/Shared/Capture \
   -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
   tools/test-asset-store/main.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
   legacy-camera/RetroLiveCamera/Shared/Capture/RLVCaptureEvent.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
   -o /tmp/retrolive-asset-store
 /tmp/retrolive-asset-store
 ```
@@ -211,12 +213,14 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   -I legacy-camera/RetroLiveCamera/Shared/Asset \
   -I legacy-camera/RetroLiveCamera/Shared/Capture \
   -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
   tools/test-transfer-router/main.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVHTTPResponse.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVTransferRouter.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
   -o /tmp/retrolive-transfer-router
 /tmp/retrolive-transfer-router
 ```

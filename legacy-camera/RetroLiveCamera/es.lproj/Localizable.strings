@@ -52,6 +52,10 @@
 "asset.live.badge.still" = "FIJA";
 "asset.live.bounce.unsupported.title" = "Rebote no disponible";
 "asset.live.bounce.unsupported.message" = "Este dispositivo no puede reproducir este clip de vídeo en sentido inverso.";
+"asset.frame.select" = "Elegir fotograma";
+"asset.frame.time" = "%.2f s / %.2f s";
+"asset.frame.save" = "Usar como portada";
+"asset.frame.failed.title" = "No se pudo guardar el fotograma";
 "transfer.title" = "Transferencia";
 "transfer.error.title" = "Error de transferencia";
 "transfer.status.on" = "Compartiendo en red local";
@@ -79,6 +83,7 @@
 "capture.error.frame_outside" = "El fotograma fijo queda fuera de la línea de tiempo del movimiento recortado.";
 "capture.error.session_failed" = "Falló la sesión de captura.";
 "asset.error.invalid_jpeg" = "Los datos capturados no son una imagen JPEG válida.";
+"asset.error.no_motion" = "Esta foto no tiene un vídeo de foto Live.";
 "asset.error.uuid_required" = "El identificador del elemento debe ser un UUID canónico.";
 "asset.error.already_exists" = "El identificador del elemento ya existe.";
 "asset.error.invalid_id" = "El identificador del elemento no es válido.";

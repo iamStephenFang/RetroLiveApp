@@ -52,6 +52,10 @@
 "asset.live.badge.still" = "静止画";
 "asset.live.bounce.unsupported.title" = "バウンスを利用できません";
 "asset.live.bounce.unsupported.message" = "このデバイスではこの動画を逆再生できません。";
+"asset.frame.select" = "フレームを選択";
+"asset.frame.time" = "%.2f 秒 / %.2f 秒";
+"asset.frame.save" = "カバーに設定";
+"asset.frame.failed.title" = "フレームを保存できません";
 "transfer.title" = "転送";
 "transfer.error.title" = "転送エラー";
 "transfer.status.on" = "ローカルネットワークで共有中";
@@ -79,6 +83,7 @@
 "capture.error.frame_outside" = "静止フレームがトリミング後の動画範囲外にあります。";
 "capture.error.session_failed" = "撮影セッションに失敗しました。";
 "asset.error.invalid_jpeg" = "撮影データが有効なJPEG画像ではありません。";
+"asset.error.no_motion" = "この写真には Live Photo の動画がありません。";
 "asset.error.uuid_required" = "項目の識別子は標準形式のUUIDである必要があります。";
 "asset.error.already_exists" = "項目の識別子は既に存在します。";
 "asset.error.invalid_id" = "項目の識別子が無効です。";

@@ -14,6 +14,10 @@
 @property (nonatomic, assign) NSUInteger height;
 @property (nonatomic, assign) NSUInteger motionWidth;
 @property (nonatomic, assign) NSUInteger motionHeight;
+/// Zero for photo-only assets; otherwise the committed motion timeline duration.
+@property (nonatomic, assign) NSTimeInterval motionDurationSeconds;
+/// Normalized selected still-frame time within the motion timeline; zero for photo-only assets.
+@property (nonatomic, assign) NSTimeInterval stillImageTimeSeconds;
 @property (nonatomic, assign) RLVCaptureOrientation orientation;
 @property (nonatomic, copy) NSString *captureDevice;
 @property (nonatomic, copy) NSString *aspectRatio;

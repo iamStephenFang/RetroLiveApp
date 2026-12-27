@@ -52,6 +52,10 @@
 "asset.live.badge.still" = "靜止";
 "asset.live.bounce.unsupported.title" = "無法來回播放";
 "asset.live.bounce.unsupported.message" = "此裝置無法反向播放這段動態影片。";
+"asset.frame.select" = "選幀";
+"asset.frame.time" = "%.2f 秒 / %.2f 秒";
+"asset.frame.save" = "設為封面";
+"asset.frame.failed.title" = "無法儲存選幀";
 "transfer.title" = "傳輸";
 "transfer.error.title" = "傳輸錯誤";
 "transfer.status.on" = "正在透過區域網路共享";
@@ -79,6 +83,7 @@
 "capture.error.frame_outside" = "靜態影格超出裁剪後的動態影片時間軸。";
 "capture.error.session_failed" = "拍攝工作階段失敗。";
 "asset.error.invalid_jpeg" = "拍攝資料不是有效的 JPEG 影像。";
+"asset.error.no_motion" = "這張照片沒有實況動態影片。";
 "asset.error.uuid_required" = "素材識別碼必須是標準 UUID。";
 "asset.error.already_exists" = "素材識別碼已存在。";
 "asset.error.invalid_id" = "素材識別碼無效。";

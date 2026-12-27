@@ -135,6 +135,10 @@ tears it down before preparing the newly settled asset.
   update when the aperture is unchanged. It must not reset zoom, relayout the
   page, briefly clear the image, or recreate the player.
 - Keep only a small cache of display-sized images, keyed by immutable asset ID.
+- For motion assets in Live, Loop, and Bounce idle states, present the normalized
+  key frame from `motion.stillImageTimeSeconds` as the cover. Still mode keeps
+  showing the original JPEG. Frame selection is owned by
+  [Live Photo Frame Selection](live-photo-frame-selection.md).
 - Load, orient, crop, resize, and pre-decode photos off the main thread. Retain
   the current page at its available source resolution for detail zoom. Decode
   only the adjacent reusable pages to viewport resolution; promote an adjacent
@@ -169,8 +173,10 @@ tears it down before preparing the newly settled asset.
 - The caption row always comes last, below the map when present. Selecting it
   opens an editor. Store the caption locally in an atomic
   `caption.txt` sidecar inside the committed asset directory. Clearing the
-  caption returns the row to its add state. The original JPEG, MOV, and
-  Manifest remain immutable, and the caption is removed with its asset.
+  caption returns the row to its add state. The original JPEG and MOV remain
+  immutable, the caption is removed with its asset, and the Manifest is updated
+  only by the explicit [Live Photo Frame Selection](live-photo-frame-selection.md)
+  action.
 - When the original JPEG has valid GPS coordinates, display a pinned map
   preview and coordinates. Selecting the map opens a full interactive map.
   Leave this section absent for unlocated photos. Map tiles depend on the

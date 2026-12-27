@@ -52,6 +52,10 @@
 "asset.live.badge.still" = "ثابت";
 "asset.live.bounce.unsupported.title" = "الارتداد غير متاح";
 "asset.live.bounce.unsupported.message" = "لا يمكن لهذا الجهاز تشغيل مقطع الحركة هذا بالعكس.";
+"asset.frame.select" = "اختيار إطار";
+"asset.frame.time" = "%.2f ث / %.2f ث";
+"asset.frame.save" = "تعيين كغلاف";
+"asset.frame.failed.title" = "تعذر حفظ الإطار";
 "transfer.title" = "نقل";
 "transfer.error.title" = "خطأ في النقل";
 "transfer.status.on" = "المشاركة على الشبكة المحلية";
@@ -79,6 +83,7 @@
 "capture.error.frame_outside" = "الإطار الثابت خارج المخطط الزمني للحركة المقتطعة.";
 "capture.error.session_failed" = "فشلت جلسة الالتقاط.";
 "asset.error.invalid_jpeg" = "البيانات الملتقطة ليست صورة JPEG صالحة.";
+"asset.error.no_motion" = "لا تحتوي هذه الصورة على مقطع فيديو Live Photo.";
 "asset.error.uuid_required" = "يجب أن يكون معرّف العنصر UUID بالصيغة القياسية.";
 "asset.error.already_exists" = "معرّف العنصر موجود بالفعل.";
 "asset.error.invalid_id" = "معرّف العنصر غير صالح.";
