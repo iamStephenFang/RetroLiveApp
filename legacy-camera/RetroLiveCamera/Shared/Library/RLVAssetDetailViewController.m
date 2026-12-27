@@ -668,6 +668,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated
 {
     if (self.filterChooserVisible == visible) return;
+    if (visible && self.metadataVisible) {
+        self.metadataVisible = NO;
+        [self updatePreviewChromeVisibility];
+    }
     self.filterChooserVisible = visible;
     if (visible) {
         self.filterChooserView.selectedFilter = self.detailFilter;
@@ -1166,6 +1170,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     (void)sender;
     self.metadataVisible = !self.metadataVisible;
+    if (self.metadataVisible && self.filterChooserVisible) {
+        [self setFilterChooserVisible:NO animated:YES];
+    }
     [self updatePreviewChromeVisibility];
     [self.view setNeedsLayout];
     [UIView animateWithDuration:0.2 animations:^{ [self.view layoutIfNeeded]; }];

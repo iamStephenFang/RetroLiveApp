@@ -181,7 +181,9 @@ selected filter; reopening the camera restores it before capture preparation.
 1. `RLVAssetDetailViewController` places one 44 × 44 point filter icon control
    in its bottom toolbar. Tapping it toggles a 96-point-high chooser strip
    above the toolbar with one color-swatch cell per filter; the selected cell
-   uses the same yellow border and label as the camera chooser.
+   uses the same yellow border and label as the camera chooser. The chooser and
+   the info/metadata panel are mutually exclusive: opening either panel closes
+   the other, so at most one auxiliary panel occupies preview space at a time.
    Tapping a cell selects that filter directly instead of cycling. On Legacy
    (iOS 6) the icon uses the camera glyph: white while idle and the active
    yellow tint while the chooser is open or a non-Original detail filter is
