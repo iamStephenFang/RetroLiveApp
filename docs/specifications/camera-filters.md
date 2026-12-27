@@ -189,8 +189,9 @@ selected filter; reopening the camera restores it before capture preparation.
    yellow tint while the chooser is open or a non-Original detail filter is
    active. On Classic (iOS 7+) the toolbar's system items are template-tinted
    by the bar tint (default system blue), so the detail icon uses a 32-point
-   canvas carrying a pixel-snapped 24-point three-ring glyph in the toolbar's
-   tint color; pressed and disabled states use reduced alpha instead of the
+   canvas carrying a pixel-snapped 24-point three-ring glyph with a 1-point
+   stroke matching neighboring system toolbar items in the toolbar's tint
+   color; pressed and disabled states use reduced alpha instead of the
    yellow active tint. Its accessibility label uses `camera.filter.value`
    with the localized filter name. The icon is disabled while an adjustment
    is running or when no asset is selected.

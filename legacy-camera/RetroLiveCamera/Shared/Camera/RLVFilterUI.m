@@ -79,14 +79,14 @@ UIImage *RLVFilterToolbarIconImage(UIColor *color)
         UIGraphicsEndImageContext();
         return nil;
     }
-    // iOS 7 toolbar glyphs have ~25-point optical extents, while the camera
-    // canvas (24 points) only carries an 18 x 17.5 point glyph. Draw the
-    // detail variant at 24 points inside a 32-point canvas and snap every
-    // geometry value to the device pixel grid so the rings stay crisp instead
-    // of blurring from fractional stroke extents.
+    // iOS 7 toolbar glyphs have ~25-point optical extents and a 1-point
+    // stroke, while the camera canvas (24 points) only carries an 18 x 17.5
+    // point glyph. Draw the detail variant at 24 points inside a 32-point
+    // canvas and snap every geometry value to the device pixel grid so the
+    // rings stay crisp and match the weight of neighboring system items.
     CGFloat canvasPixels = round(side * scale);
     CGFloat glyphPixels = round(24.0 * scale);
-    CGFloat strokePixels = MAX(1.0, round(2.0 * scale));
+    CGFloat strokePixels = MAX(1.0, round(1.0 * scale));
     CGFloat radiusPixels = MAX(1.0, round(6.4 * scale));
     CGFloat offsetPixels = (glyphPixels - strokePixels) * 0.5 - radiusPixels;
     CGFloat centerStepPixels = (glyphPixels - strokePixels) - radiusPixels * 2.0;
