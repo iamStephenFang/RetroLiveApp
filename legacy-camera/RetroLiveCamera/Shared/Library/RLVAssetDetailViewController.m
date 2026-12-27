@@ -2051,6 +2051,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         }
     };
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:picker];
+    navigation.navigationBar.barStyle = UIBarStyleBlack;
     navigation.modalPresentationStyle = UIModalPresentationFullScreen;
     navigation.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
     [self presentViewController:navigation animated:YES completion:nil];

@@ -31,9 +31,10 @@ Captions continue to use their independent sidecar.
   is shown only for motion assets and is hidden for photo-only assets; immersive
   full-screen mode hides the whole toolbar.
 - Selecting the control pauses playback and presents a full-screen picker with
-  the current frame preview, a thumbnail filmstrip scrubber across the safe
-  motion range with a fixed center selection window, a time readout, and
-  Cancel / Set Cover actions.
+  the current frame preview, a thumbnail filmstrip scrubber anchored at the
+  bottom across the safe motion range with a fixed center selection window, a
+  time readout above the strip, and Cancel / Set Cover actions. Its navigation
+  bar uses the same black bar style as the library navigation stack.
 - During normal preview browsing, Live, Loop, and Bounce idle states show the
   selected key frame extracted from the motion clip. Still mode continues to
   show the independently captured high-quality JPEG.

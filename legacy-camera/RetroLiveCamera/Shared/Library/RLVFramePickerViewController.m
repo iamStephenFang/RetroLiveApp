@@ -128,6 +128,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
 
     self.stripContainerView = [[UIView alloc] initWithFrame:CGRectZero];
     self.stripContainerView.backgroundColor = [UIColor colorWithWhite:0.72 alpha:1.0];
+    self.stripContainerView.layer.cornerRadius = 2.0;
     self.stripContainerView.clipsToBounds = YES;
     [root addSubview:self.stripContainerView];
 
@@ -235,12 +236,14 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     CGFloat side = 16.0;
     CGFloat contentWidth = MAX(0.0, width - side * 2.0);
 
-    CGFloat timeHeight = 22.0;
-    CGFloat timeY = height - 14.0 - timeHeight;
-    self.timeLabel.frame = CGRectMake(side, timeY, contentWidth, timeHeight);
-
-    CGFloat stripY = timeY - 8.0 - self.stripHeight;
+    // Keep the filmstrip scrubber anchored to the bottom edge, with the time
+    // readout directly above it and the preview taking the remaining space.
+    CGFloat stripY = height - 10.0 - self.stripHeight;
     self.stripContainerView.frame = CGRectMake(side, stripY, contentWidth, self.stripHeight);
+
+    CGFloat timeHeight = 22.0;
+    CGFloat timeY = stripY - 6.0 - timeHeight;
+    self.timeLabel.frame = CGRectMake(side, timeY, contentWidth, timeHeight);
 
     CGFloat stripWidth = CGRectGetWidth(self.stripContainerView.bounds);
     self.stripScrollView.frame = self.stripContainerView.bounds;
@@ -277,7 +280,7 @@ static NSInteger RLVFrameStripFrameCount(NSTimeInterval motionDuration)
     self.suppressScrollUpdates = NO;
 
     CGFloat previewTop = 12.0;
-    CGFloat previewBottom = stripY - 14.0;
+    CGFloat previewBottom = timeY - 12.0;
     CGRect available = CGRectMake(side, previewTop, contentWidth, MAX(0.0, previewBottom - previewTop));
     if (CGRectGetWidth(available) <= 0.0 || CGRectGetHeight(available) <= 0.0) {
         self.previewImageView.frame = CGRectZero;
