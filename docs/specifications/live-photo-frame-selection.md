@@ -31,6 +31,10 @@ Captions continue to use their independent sidecar.
   before Delete, so Info stays in the middle slot. The control is shown only for
   motion assets and is hidden for photo-only assets; immersive full-screen mode
   hides the whole toolbar.
+- On iOS 7 and later the Choose Frame glyph uses the same 26-point regular
+  (20-point compact) canvas and 24-point (18-point compact) optical width as the
+  filter glyph, with a 19-point (15-point compact) tall filmstrip so the entry
+  matches the neighboring system bar items instead of reading as undersized.
 - Selecting the control pauses playback and presents a full-screen picker with
   the current frame preview, a thumbnail filmstrip scrubber anchored at the
   bottom across the safe motion range with a fixed center selection window, a
