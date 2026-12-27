@@ -15,7 +15,7 @@
 "device.model" = "设备";
 "device.system" = "系统";
 "device.remembered" = "已记住";
-"device.remembered.hint" = "保存的会话有效时无需再次输入配对码。";
+"device.remembered.hint" = "已保存设备凭证，无需再次输入配对码。";
 "device.connect.hint" = "打开配对页面。";
 "device.forget" = "忘记这台设备";
 "device.remember_failed" = "无法安全保存这台设备（钥匙串 %d）。";
@@ -26,10 +26,13 @@
 "pairing.in_progress" = "正在配对…";
 "pairing.action" = "配对";
 "pairing.remember" = "记住这台设备";
-"pairing.remember.note" = "临时会话会安全保存到钥匙串，六位配对码不会被保存。";
-"pairing.saved_expired" = "保存的连接已经失效，请重新输入旧 iPhone 上显示的配对码。";
+"pairing.remember.note" = "设备凭证（旧版相机为临时会话）会安全保存到钥匙串，六位配对码不会被保存。";
+"pairing.saved_expired" = "保存的设备凭证已经失效，请重新输入旧 iPhone 上显示的配对码。";
+"pairing.reconnect_failed.title" = "无法连接到已记住的设备";
+"pairing.reconnect_failed.description" = "请确认旧 iPhone 的“传输”页面仍在共享，并让两台设备连接同一 Wi-Fi。";
+"pairing.repair" = "重新配对";
 "pairing.reconnecting" = "正在连接已记住的设备…";
-"pairing.reconnecting.note" = "正在检查安全保存的会话。";
+"pairing.reconnecting.note" = "正在验证已保存的设备凭证。";
 "pairing.note" = "请保持旧 iPhone 的“传输”页面开启，并让两台设备连接到同一 Wi-Fi。";
 "asset.count" = "素材";
 "asset.section" = "素材";
@@ -89,7 +92,7 @@
 "devices.remembered.note" = "清除配对记录，保留缓存和所有照片。";
 "devices.forget_all.action" = "忘记所有已配对设备";
 "devices.forget_all.confirm.title" = "忘记所有已配对设备？";
-"devices.forget_all.confirm.message" = "保存的配对会话将被删除。下次连接时，需要重新输入每台设备上的六位配对码。缓存不会受到影响。";
+"devices.forget_all.confirm.message" = "保存的设备凭证将被删除。下次连接时，需要重新输入每台设备上的六位配对码。缓存不会受到影响。";
 "devices.forget_all.confirm.action" = "忘记设备";
 "storage.insufficient" = "预计本次导入还需要 %@ 空间，但当前只有 %@ 可用。请释放空间或清理 RetroLive 缓存后重试。";
 "discovery.search_failed" = "无法搜索局域网设备（%@）。";

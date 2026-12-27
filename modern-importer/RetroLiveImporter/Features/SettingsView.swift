@@ -217,7 +217,7 @@ private extension ImporterStorageSettingsView {
 
 private struct ImporterDeviceSettingsView: View {
     @ObservedObject var model: ImporterViewModel
-    @State private var deviceToForget: RememberedDeviceSummary?
+    @State private var deviceToForget: RememberedDeviceRecord?
     @State private var confirmsForgettingDevices = false
 
     var body: some View {
@@ -298,7 +298,7 @@ private struct ImporterDeviceSettingsView: View {
         }
     }
 
-    private func deviceRow(_ device: RememberedDeviceSummary) -> some View {
+    private func deviceRow(_ device: RememberedDeviceRecord) -> some View {
         HStack(spacing: 12) {
             settingsIcon("iphone.gen1")
 
@@ -313,7 +313,7 @@ private struct ImporterDeviceSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-                if !device.hasValidSession {
+                if !device.canReconnectWithoutPairingCode {
                     Text(L10n.text("devices.session_expired"))
                         .font(.caption)
                         .foregroundStyle(.secondary)

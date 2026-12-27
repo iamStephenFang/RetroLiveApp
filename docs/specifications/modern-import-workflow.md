@@ -61,7 +61,8 @@ view without altering the history journal.
 
 - NetServiceBrowser discovers and resolves _retrolive._tcp. services on the local network.
 - CameraAPIClient owns API paths, JSON decoding, bearer authorization, status-code mapping, and URLSession requests.
-- Pairing uses the six-digit code displayed by the camera. The token remains in memory and is discarded when the device session is disconnected.
+- QR confirmation and typing six digits share the same pairing flow. A confirmed scan uses the displayed code even if an earlier session exists. Reconnect matches the device ID across Bonjour and scanned endpoints. Only older cameras require a temporary session in Keychain. New cameras exchange a challenge proof for a fresh 15-minute bearer session.
+- Keep the saved credential when offline or when an address now belongs to a different device. Offer retry or manual pairing. A rejected credential returns the importer to pairing.
 - DownloadStore owns Application Support/RetroLive/Downloads.
 - Downloads first fetch and parse Manifest V1, then stream photo and optional motion resources into Temporary/{assetId}.
 - Existing partial files use Range bytes=N-. A 206 response appends; a 200 response safely restarts that resource.
@@ -74,7 +75,7 @@ view without altering the history journal.
 1. Discovery, pairing, device information, pagination, manifest loading, and bearer request construction are represented by production code.
 2. Download code supports complete responses and Range resume without loading the full movie into memory.
 3. Manifest parsing, safe filenames, expected byte lengths, and SHA-256 are enforced before commit.
-4. The SwiftUI flow displays discovery, pairing, asset list, busy/progress, retryable failure, cached, and imported states.
+4. The SwiftUI flow displays discovery, pairing, restoring, unreachable-remembered-device, asset list, busy/progress, retryable failure, cached, and imported states without flashing the pairing screen for a remembered device.
 5. API and store boundaries accept injected URLSession and filesystem roots for deterministic tests.
 6. The importer target and test bundle compile with the current iOS SDK; protocol and legacy-camera regression checks remain green.
 7. Selected assets enter a durable queue that runs one import pipeline at a time,
@@ -92,11 +93,12 @@ view without altering the history journal.
 
 1. Discover and resolve one iOS 6 Legacy and one iOS 8 Classic camera over Bonjour.
 2. Reject an incorrect code, pair with the displayed code, and recover from expired/replaced tokens.
-3. Paginate at least 120 assets without duplicates or missing identifiers.
-4. Interrupt and resume at least three photo and three movie downloads; committed bytes and SHA-256 match the Manifest.
-5. Relaunch during a partial download and resume without exposing the partial asset.
-6. Lose and restore Wi-Fi, stop and restart camera sharing, and recover through a clear retry path.
-7. Verify progress remains responsive and cache cleanup never modifies camera-side originals.
+3. Pair once with **Remember This Device**, stop and restart camera sharing, relaunch both apps, and reconnect without entering the pairing code again. When the camera is unreachable, verify the retry and re-pair actions appear while the saved credential remains intact.
+4. Paginate at least 120 assets without duplicates or missing identifiers.
+5. Interrupt and resume at least three photo and three movie downloads; committed bytes and SHA-256 match the Manifest.
+6. Relaunch during a partial download and resume without exposing the partial asset.
+7. Lose and restore Wi-Fi, stop and restart camera sharing, and recover through a clear retry path without re-pairing a remembered device.
+8. Verify progress remains responsive and cache cleanup never modifies camera-side originals.
 
 ## Assemble and import
 

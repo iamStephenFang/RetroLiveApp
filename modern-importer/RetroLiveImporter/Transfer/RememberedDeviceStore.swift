@@ -1,32 +1,29 @@
 import Foundation
 import Security
 
-struct RememberedDeviceRecord: Codable, Equatable, Sendable {
+struct RememberedDeviceRecord: Codable, Equatable, Identifiable, Sendable {
     let serviceName: String
     let deviceId: String
     let deviceName: String
+    var clientId: String? = nil
+    var deviceToken: String? = nil
+    /// Temporary bearer session, retained for cameras that do not issue device credentials.
     var session: PairingSession?
     let lastConnectedAt: Date
     /// Last known IPv4 endpoint, stored for scanned or remembered cameras so a later visit can
     /// reconnect without waiting for Bonjour discovery. Nil for records saved before QR pairing.
     var host: String? = nil
     var port: Int? = nil
-}
-
-struct RememberedDeviceSummary: Identifiable, Equatable, Sendable {
-    let serviceName: String
-    let deviceName: String
-    let lastConnectedAt: Date
-    let sessionExpiresAt: Date?
 
     var id: String { serviceName }
-    var hasValidSession: Bool { sessionExpiresAt.map { $0 > Date() } ?? false }
 
-    init(record: RememberedDeviceRecord) {
-        serviceName = record.serviceName
-        deviceName = record.deviceName
-        lastConnectedAt = record.lastConnectedAt
-        sessionExpiresAt = record.session?.expiresAt
+    var hasDeviceCredential: Bool {
+        clientId != nil && (deviceToken?.count ?? 0) >= 32
+    }
+
+    /// Whether the device can reconnect without asking for a new pairing code.
+    var canReconnectWithoutPairingCode: Bool {
+        hasDeviceCredential || (session?.isValid ?? false)
     }
 }
 
@@ -66,6 +63,7 @@ final class KeychainRememberedDeviceStore: RememberedDeviceStoring {
               var record = try? JSONDecoder().decode(RememberedDeviceRecord.self, from: data) else {
             return nil
         }
+        if record.hasDeviceCredential { return record }
         guard let session = record.session else { return nil }
         guard session.isValid else {
             record.session = nil

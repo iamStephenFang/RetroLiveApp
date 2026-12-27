@@ -339,6 +339,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
     if (status == 400) return @"Bad Request";
     if (status == 401) return @"Unauthorized";
     if (status == 404) return @"Not Found";
+    if (status == 409) return @"Conflict";
     if (status == 416) return @"Range Not Satisfiable";
     if (status == 429) return @"Too Many Requests";
     return @"Error";

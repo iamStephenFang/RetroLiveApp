@@ -15,7 +15,7 @@
 "device.model" = "デバイス";
 "device.system" = "システム";
 "device.remembered" = "記憶済み";
-"device.remembered.hint" = "保存したセッションが有効な間はコードなしで接続します。";
+"device.remembered.hint" = "保存したデバイス認証情報でコードなしで接続します。";
 "device.connect.hint" = "ペアリング画面を開きます。";
 "device.forget" = "このデバイスの登録を解除";
 "device.remember_failed" = "デバイスを安全に保存できませんでした（キーチェーン %d）。";
@@ -26,10 +26,13 @@
 "pairing.in_progress" = "ペアリング中…";
 "pairing.action" = "ペアリング";
 "pairing.remember" = "このデバイスを記憶";
-"pairing.remember.note" = "一時セッションはキーチェーンに安全に保存されます。6桁のコードは保存されません。";
-"pairing.saved_expired" = "保存した接続の有効期限が切れました。古いiPhoneに表示されたコードを再入力してください。";
+"pairing.remember.note" = "デバイス認証情報（古いカメラでは一時セッション）はキーチェーンに安全に保存されます。6桁のコードは保存されません。";
+"pairing.saved_expired" = "保存したデバイス認証情報が無効になりました。古いiPhoneに表示されたコードを再入力してください。";
+"pairing.reconnect_failed.title" = "記憶済みのデバイスに接続できません";
+"pairing.reconnect_failed.description" = "古い iPhone の「転送」ページで共有が続いていること、両方の iPhone が同じ Wi-Fi に接続していることを確認してください。";
+"pairing.repair" = "再ペアリング";
 "pairing.reconnecting" = "記憶済みのデバイスに接続中…";
-"pairing.reconnecting.note" = "安全に保存されたセッションを確認しています。";
+"pairing.reconnecting.note" = "保存したデバイス認証情報を確認しています。";
 "pairing.note" = "古いiPhoneで「転送」画面を開いたまま、両方のデバイスを同じWi-Fiに接続してください。";
 "asset.count" = "項目";
 "asset.section" = "項目";
@@ -89,7 +92,7 @@
 "devices.remembered.note" = "登録を解除してもキャッシュされたファイルと写真は保持されます。";
 "devices.forget_all.action" = "すべてのペアリング済みデバイスの登録を解除";
 "devices.forget_all.confirm.title" = "すべてのペアリング済みデバイスの登録を解除しますか？";
-"devices.forget_all.confirm.message" = "保存したペアリングセッションを削除します。各デバイスと再ペアリングするには6桁のコードが必要です。キャッシュには影響しません。";
+"devices.forget_all.confirm.message" = "保存したデバイス認証情報を削除します。各デバイスと再ペアリングするには6桁のコードが必要です。キャッシュには影響しません。";
 "devices.forget_all.confirm.action" = "デバイスの登録を解除";
 "storage.insufficient" = "この読み込みには追加で%@の空き容量が必要と見込まれますが、現在利用できるのは%@です。空き容量を増やすかRetroLiveのキャッシュを消去してから再試行してください。";
 "discovery.search_failed" = "ローカルネットワーク上のデバイスを検索できませんでした（%@）。";

@@ -10,7 +10,7 @@ type: specification
 | --- | --- |
 | Targets | `RetroLiveCamera` (iOS 6), `RetroLiveClassic` (iOS 7/8), `RetroLiveImporter` (iOS 17) |
 | Owner boundary | `RLVTransferService` (payload source), `RLVTransferViewController` (card, raster, lifecycle), new `RLVQRCodeEncoder` in shared camera sources, new scanner sheet and payload parser in the importer |
-| Protocol impact | None. Protocol V1 paths, Manifest, and authentication are unchanged |
+| Protocol impact | Adds the optional device credential, `/health` challenge, and remembered-session exchange to `POST /api/v1/session`; paths, Manifest, and bearer authorization are unchanged (see [LAN transfer](lan-transfer.md)) |
 | User input | Type the six digits as today, or scan one QR. Nothing else |
 
 ## Outcome
@@ -152,8 +152,11 @@ the nine `InfoPlist.strings`, and the visible strings below in the nine
    with a `DiscoveredCamera`-equivalent endpoint (`host` = ipv4, `port` = port)
    and code; the scanner sheet dismisses.
 3. Confirm performs the unauthenticated `GET /api/v1/health` first, then
-   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing,
-   `RememberedDeviceStore`, token in Keychain, asset listing, download,
+   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing uses
+   the same Keychain `RememberedDeviceStore` as the typed flow; when the
+   camera issues a device credential, a later visit reconnects through the
+   remembered-session exchange in the LAN transfer specification, otherwise
+   the saved temporary session is reused. Asset listing, download,
    verification, assembly, and import are unchanged. `NSAllowsLocalNetworking`
    is already set in the importer's ATS dictionary, so no plist transport
    exception is added.
@@ -194,7 +197,7 @@ where the scanner introduces a state the typed flow does not have:
 - Importer: `QRPayloadParser` (Foundation only), one scanner representable, and
   an accept-scanned-endpoint method on `ImporterViewModel` beside
   `updatePairingCode` / `retryPairing`.
-- `CameraAPIClient` gains only a health call used before pairing.
+- `CameraAPIClient` gains the health call used before pairing and scanning, plus the remembered-session exchange (`clientId`, `challenge`, `proof`).
 
 ## Acceptance
 

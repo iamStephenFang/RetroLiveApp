@@ -15,7 +15,7 @@
 "device.model" = "Appareil";
 "device.system" = "Système";
 "device.remembered" = "Mémorisé";
-"device.remembered.hint" = "Se connecte sans code tant que la session enregistrée est valide.";
+"device.remembered.hint" = "Se connecte sans code avec l’identifiant d’appareil enregistré.";
 "device.connect.hint" = "Ouvre l’écran de jumelage.";
 "device.forget" = "Oublier cet appareil";
 "device.remember_failed" = "Impossible d’enregistrer l’appareil de manière sécurisée (trousseau %d).";
@@ -26,10 +26,13 @@
 "pairing.in_progress" = "Jumelage…";
 "pairing.action" = "Jumeler";
 "pairing.remember" = "Mémoriser cet appareil";
-"pairing.remember.note" = "La session temporaire est conservée en toute sécurité dans le trousseau. Le code à six chiffres n’est jamais enregistré.";
-"pairing.saved_expired" = "La connexion enregistrée a expiré. Saisissez de nouveau le code affiché sur l’ancien iPhone.";
+"pairing.remember.note" = "L’identifiant d’appareil (ou la session temporaire pour les anciens appareils photo) est conservé en toute sécurité dans le trousseau. Le code à six chiffres n’est jamais enregistré.";
+"pairing.saved_expired" = "L’identifiant d’appareil enregistré n’est plus valide. Saisissez de nouveau le code affiché sur l’ancien iPhone.";
+"pairing.reconnect_failed.title" = "Impossible de joindre l’appareil mémorisé";
+"pairing.reconnect_failed.description" = "Vérifiez que la page « Transfert » partage toujours sur l’ancien iPhone et que les deux iPhone sont connectés au même réseau Wi-Fi.";
+"pairing.repair" = "Associer à nouveau";
 "pairing.reconnecting" = "Connexion à l’appareil mémorisé…";
-"pairing.reconnecting.note" = "Vérification de la session enregistrée de manière sécurisée.";
+"pairing.reconnecting.note" = "Vérification de l’identifiant d’appareil enregistré.";
 "pairing.note" = "Gardez l’écran Transfert ouvert sur l’ancien iPhone et les deux appareils connectés au même Wi-Fi.";
 "asset.count" = "Éléments";
 "asset.section" = "Éléments";
@@ -89,7 +92,7 @@
 "devices.remembered.note" = "Oublier des appareils conserve les fichiers en cache et toutes les photos.";
 "devices.forget_all.action" = "Oublier tous les appareils jumelés";
 "devices.forget_all.confirm.title" = "Oublier tous les appareils jumelés ?";
-"devices.forget_all.confirm.message" = "Les sessions de jumelage enregistrées seront supprimées. Vous devrez saisir le code à six chiffres pour jumeler de nouveau chaque appareil. Le cache n’est pas affecté.";
+"devices.forget_all.confirm.message" = "Les identifiants d’appareil enregistrés seront supprimés. Vous devrez saisir le code à six chiffres pour jumeler de nouveau chaque appareil. Le cache n’est pas affecté.";
 "devices.forget_all.confirm.action" = "Oublier les appareils";
 "storage.insufficient" = "RetroLive estime que cette importation nécessite %@ d’espace supplémentaire, mais seulement %@ sont disponibles. Libérez de l’espace ou videz le cache RetroLive avant de réessayer.";
 "discovery.search_failed" = "Impossible de rechercher les appareils sur le réseau local (%@).";

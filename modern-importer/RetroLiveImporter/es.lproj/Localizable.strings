@@ -15,7 +15,7 @@
 "device.model" = "Dispositivo";
 "device.system" = "Sistema";
 "device.remembered" = "Recordado";
-"device.remembered.hint" = "Se conecta sin código mientras la sesión guardada sea válida.";
+"device.remembered.hint" = "Se conecta sin código mediante la credencial guardada del dispositivo.";
 "device.connect.hint" = "Abre la pantalla de enlace.";
 "device.forget" = "Olvidar este dispositivo";
 "device.remember_failed" = "No se pudo guardar el dispositivo de forma segura (llavero %d).";
@@ -26,10 +26,13 @@
 "pairing.in_progress" = "Enlazando…";
 "pairing.action" = "Enlazar";
 "pairing.remember" = "Recordar este dispositivo";
-"pairing.remember.note" = "La sesión temporal se guarda de forma segura en el llavero. El código de seis dígitos nunca se guarda.";
-"pairing.saved_expired" = "La conexión guardada ha caducado. Vuelve a introducir el código que aparece en el iPhone antiguo.";
+"pairing.remember.note" = "La credencial del dispositivo (o la sesión temporal en cámaras antiguas) se guarda de forma segura en el llavero. El código de seis dígitos nunca se guarda.";
+"pairing.saved_expired" = "La credencial guardada del dispositivo ya no es válida. Vuelve a introducir el código que aparece en el iPhone antiguo.";
+"pairing.reconnect_failed.title" = "No se puede conectar con el dispositivo recordado";
+"pairing.reconnect_failed.description" = "Comprueba que la página «Transferir» sigue compartiendo en el iPhone antiguo y que ambos iPhone están conectados a la misma red Wi-Fi.";
+"pairing.repair" = "Volver a emparejar";
 "pairing.reconnecting" = "Conectando con el dispositivo recordado…";
-"pairing.reconnecting.note" = "Comprobando la sesión guardada de forma segura.";
+"pairing.reconnecting.note" = "Comprobando la credencial guardada del dispositivo.";
 "pairing.note" = "Mantén abierta la pantalla Transferencia en el iPhone antiguo y ambos dispositivos conectados a la misma red Wi-Fi.";
 "asset.count" = "Elementos";
 "asset.section" = "Elementos";
@@ -89,7 +92,7 @@
 "devices.remembered.note" = "Al olvidar dispositivos se conservan los archivos en caché y todas las fotos.";
 "devices.forget_all.action" = "Olvidar todos los dispositivos enlazados";
 "devices.forget_all.confirm.title" = "¿Olvidar todos los dispositivos enlazados?";
-"devices.forget_all.confirm.message" = "Se eliminarán las sesiones de enlace guardadas. Necesitarás el código de seis dígitos para volver a enlazar cada dispositivo. La caché no se verá afectada.";
+"devices.forget_all.confirm.message" = "Se eliminarán las credenciales de dispositivo guardadas. Necesitarás el código de seis dígitos para volver a enlazar cada dispositivo. La caché no se verá afectada.";
 "devices.forget_all.confirm.action" = "Olvidar dispositivos";
 "storage.insufficient" = "RetroLive estima que esta importación necesita %@ de espacio adicional, pero solo hay %@ disponibles. Libera espacio o borra la caché de RetroLive antes de reintentar.";
 "discovery.search_failed" = "No se pudieron buscar dispositivos en la red local (%@).";

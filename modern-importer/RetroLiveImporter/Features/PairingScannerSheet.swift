@@ -170,6 +170,11 @@ struct PairingScannerSheet: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(RetroPalette.secondaryInk)
             } else {
+                if failure == nil {
+                    Toggle(L10n.text("pairing.remember"), isOn: $model.rememberDevice)
+                        .font(.subheadline)
+                        .foregroundStyle(RetroPalette.ink)
+                }
                 VStack(spacing: 10) {
                     Button {
                         confirm(payload)

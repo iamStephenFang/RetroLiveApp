@@ -104,9 +104,9 @@ Sharing advertises a `_retrolive._tcp.` Bonjour service and exposes only committ
 
 ### Import on the modern iPhone
 
-1. Open `RetroLiveImporter` and select the camera under nearby devices.
-2. Enter the six-digit code shown by the camera.
-3. Optionally keep **Remember This Device** enabled to store the pairing session in the modern iPhone's Keychain.
+1. Open the Devices tab in the importer.
+2. Scan the QR code on the sharing screen and confirm, or select a nearby camera and enter its six-digit code.
+3. Enable **Remember This Device** to reconnect after sharing restarts. Older cameras only support a temporary session.
 4. Open an asset preview, then choose **Import to Photos**. Keep both apps available until downloading and import complete.
 5. Use the **Library** tab to browse assets imported by RetroLive, or open Photos to verify the imported photo or Live Photo.
 

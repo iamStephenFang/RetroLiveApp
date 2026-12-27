@@ -80,6 +80,36 @@ struct ImporterEmptyState<Actions: View>: View {
     }
 }
 
+/// Keeps the saved-session restore quiet for the duration of the push transition.
+/// The reconnecting status only fades in when the restore is slow enough to notice.
+private struct DelayedReconnectStatus: View {
+    @State private var showsStatus = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            if showsStatus {
+                ProgressView()
+                    .controlSize(.large)
+                    .transition(.opacity)
+                Text(L10n.text("pairing.reconnecting"))
+                    .font(.headline)
+                    .foregroundStyle(RetroPalette.ink)
+                    .transition(.opacity)
+                Text(L10n.text("pairing.reconnecting.note"))
+                    .font(.subheadline)
+                    .foregroundStyle(RetroPalette.secondaryInk)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.15)) { showsStatus = true }
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var model = ImporterViewModel()
     @StateObject private var libraryModel = ImportedLibraryViewModel()
@@ -248,11 +278,14 @@ struct ContentView: View {
 
     private var selectedCameraView: some View {
         Group {
-            if model.isRestoringSession {
+            switch model.connectionState {
+            case .restoring:
                 restoringView
-            } else if model.deviceInfo == nil {
+            case .reconnectFailed:
+                reconnectFailedView
+            case .pairing:
                 pairingView
-            } else {
+            case .connected:
                 assetList
             }
         }
@@ -488,17 +521,31 @@ struct ContentView: View {
     }
 
     private var restoringView: some View {
-        VStack(spacing: 18) {
-            ProgressView()
-                .controlSize(.large)
-            Text(L10n.text("pairing.reconnecting"))
-                .font(.headline)
+        DelayedReconnectStatus()
+    }
+
+    private var reconnectFailedView: some View {
+        ImporterEmptyState(
+            title: L10n.text("pairing.reconnect_failed.title"),
+            description: L10n.text("pairing.reconnect_failed.description"),
+            systemImage: "wifi.exclamationmark"
+        ) {
+            VStack(spacing: 10) {
+                Button(L10n.text("common.retry")) {
+                    model.retryRestoreSelectedDevice()
+                }
+                .buttonStyle(ImporterPrimaryButtonStyle())
+
+                Button(L10n.text("pairing.repair")) {
+                    model.showPairingForSelectedDevice()
+                }
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(RetroPalette.ink)
-            Text(L10n.text("pairing.reconnecting.note"))
-                .font(.subheadline)
-                .foregroundStyle(RetroPalette.secondaryInk)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .frame(maxWidth: 260)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var pairingView: some View {
