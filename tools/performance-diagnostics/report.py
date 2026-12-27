@@ -12,7 +12,11 @@ import sys
 
 METRICS = {
     "capture": (
+        ("shutter → session queue", None, "session_start"),
         ("shutter → JPEG", None, "jpeg_ready"),
+        ("JPEG encode", "jpeg_encode_started", "jpeg_encode_finished"),
+        ("frame recorder append (sum)", None, "@frame_append_ms"),
+        ("audio recorder append (sum)", None, "@audio_append_ms"),
         ("stop recording → start export", "stop_recording_requested", "motion_export_started"),
         ("motion export", "motion_export_started", "motion_export_finished"),
         ("save queue wait", "save_enqueued", "save_started"),
@@ -82,7 +86,8 @@ def group_records(records):
                 else:
                     live = "live not recording"
             group += (live, str(context.get("camera", "?")),
-                      str(context.get("ratio", "?")), str(context.get("flash", "?")))
+                      str(context.get("ratio", "?")), str(context.get("flash", "?")),
+                      str(context.get("filter", "?")))
         groups[group].append(row)
     return groups
 
@@ -97,6 +102,10 @@ def describe(rows):
 
 
 def values_for(rows, start, end):
+    if end.startswith("@"):
+        stage = end[1:]
+        return sorted(row["elapsed_ms"][stage] for row in rows
+                      if stage in row["elapsed_ms"] and row["elapsed_ms"][stage] >= 0)
     values = []
     for row in rows:
         elapsed = row["elapsed_ms"]

@@ -8,7 +8,9 @@
     NSString *_identifier;
     NSDictionary *_context;
     NSMutableDictionary *_timestamps;
+    NSMutableDictionary *_accumulated;
     uint64_t _startedAt;
+    double _wallStartedAt;
     BOOL _finished;
 }
 
@@ -16,6 +18,8 @@
 
 - (id)initWithKind:(NSString *)kind identifier:(NSString *)identifier context:(NSDictionary *)context;
 - (void)mark:(NSString *)stage;
+/// Adds a measured duration in milliseconds to a stage, summing repeated additions.
+- (void)addMilliseconds:(double)milliseconds forStage:(NSString *)stage;
 - (void)finish:(NSString *)result error:(NSError *)error;
 
 @end

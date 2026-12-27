@@ -833,12 +833,15 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
         @"motion_requested": @(self.pendingMotionRequested),
         @"camera": event.cameraPosition == AVCaptureDevicePositionFront ? @"front" : @"back",
         @"ratio": event.aspectRatio,
-        @"flash": event.flashMode
+        @"flash": event.flashMode,
+        @"filter": RLVCameraFilterIdentifier(filterSnapshot),
+        @"rolling": @(self.recordingURL != nil)
     }];
 #endif
     [self updateState:RLVCaptureStateCapturing];
 
     dispatch_async(_sessionQueue, ^{
+        RLVPerfMark(event, @"session_start");
         if (!self.sessionReady || [self.session isInterrupted]) {
             [self failPendingCapture:[self errorWithCode:6 description:NSLocalizedString(@"capture.error.still_connection", nil)]];
             return;
@@ -958,7 +961,9 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     CGFloat zoomFactor = ([self usesSoftwareZoomForCurrentDevice] && isfinite(self.zoomFactor))
         ? self.zoomFactor : 1.0;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        RLVPerfMark(event, @"jpeg_encode_started");
         NSData *data = RLVJPEGDataFromVideoSampleBuffer(sample, orientation, mirrored, zoomFactor, gps, filter);
+        RLVPerfMark(event, @"jpeg_encode_finished");
         CFRelease(sample);
         dispatch_async(self->_sessionQueue, ^{
             if (self.pendingEvent != event) return;
@@ -1313,7 +1318,16 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
     if (!self.frameRecorder) return;
     if (captureOutput == self.videoDataOutput) {
         BOOL wasRecording = self.frameRecorder.isRecording;
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        NSTimeInterval appendStart = CFAbsoluteTimeGetCurrent();
+#endif
         BOOL appended = [self.frameRecorder appendVideoSampleBuffer:sample];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        if (self.pendingEvent) {
+            double appendMs = (CFAbsoluteTimeGetCurrent() - appendStart) * 1000.0;
+            [self.pendingEvent.performanceTrace addMilliseconds:appendMs forStage:@"frame_append_ms"];
+        }
+#endif
         if (!wasRecording && self.frameRecorder.isRecording) {
             self.rollingStartedAt = [NSDate date];
             self.rollingPresentationStartTime = self.frameRecorder.startTime;
@@ -1328,7 +1342,16 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
             }
         }
     } else if (captureOutput == self.audioDataOutput) {
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        NSTimeInterval appendStart = CFAbsoluteTimeGetCurrent();
+#endif
         BOOL appended = [self.frameRecorder appendAudioSampleBuffer:sample];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+        if (self.pendingEvent) {
+            double appendMs = (CFAbsoluteTimeGetCurrent() - appendStart) * 1000.0;
+            [self.pendingEvent.performanceTrace addMilliseconds:appendMs forStage:@"audio_append_ms"];
+        }
+#endif
         CMTime presentationTime = CMSampleBufferGetPresentationTimeStamp(sample);
         if (appended && self.frameRecorder.isRecording && CMTIME_IS_NUMERIC(presentationTime) &&
             CMTIME_IS_NUMERIC(self.rollingPresentationStartTime)) {
