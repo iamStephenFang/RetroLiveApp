@@ -26,12 +26,14 @@ Captions continue to use their independent sidecar.
 
 ## Product boundary
 
-- The photo detail preview shows a floating **Choose Frame** control at the top
-  trailing corner for motion assets. The control is hidden for photo-only assets
-  and in immersive full-screen mode.
+- The photo detail preview places the **Choose Frame** control in the bottom
+  menu bar alongside Share, Filter (when enabled), Info, and Delete. The control
+  is shown only for motion assets and is hidden for photo-only assets; immersive
+  full-screen mode hides the whole toolbar.
 - Selecting the control pauses playback and presents a full-screen picker with
-  the current frame preview, a scrubber across the safe motion range, a time
-  readout, and Cancel / Set Cover actions.
+  the current frame preview, a thumbnail filmstrip scrubber across the safe
+  motion range with a fixed center selection window, a time readout, and
+  Cancel / Set Cover actions.
 - During normal preview browsing, Live, Loop, and Bounce idle states show the
   selected key frame extracted from the motion clip. Still mode continues to
   show the independently captured high-quality JPEG.
@@ -97,9 +99,14 @@ selected key frame for `still-image-time`.
 - `RLVFramePickerViewController` extracts frames with
   `AVAssetImageGenerator`, applies the motion track's preferred transform, and
   serializes requests on one background queue.
-- Slider movement keeps only the latest pending time; stale completions are
-  discarded by generation, so the UI never applies an older frame after a newer
-  request.
+- The scrubber is a horizontally scrolling filmstrip of evenly sampled motion
+  thumbnails. A fixed white selection window sits at the strip center; dragging
+  the strip moves frames beneath it, updates the time readout and preview, and
+  snapping on release selects the nearest sampled frame. The displayed thumbnails
+  are generated asynchronously on a separate serial queue at thumbnail size and
+  stay in memory only.
+- Scrubbing keeps only the latest pending time; stale completions are discarded
+  by generation, so the UI never applies an older frame after a newer request.
 - The preview image is cropped to the same `4:3`, `1:1`, or `16:9` presentation
   aperture as the detail preview.
 - Saving reuses the displayed frame for immediate feedback, then persists the
@@ -110,8 +117,9 @@ selected key frame for `still-image-time`.
 
 - Use iOS 6-compatible `AVFoundation`, UIKit, and `UIAlertView` APIs shared by
   both camera targets.
-- Do not re-encode `motion.mov`, write per-frame media files, mutate `photo.jpg`,
-  create a second asset directory, or change the protocol schema.
+- Do not re-encode `motion.mov`, write per-frame media files (including
+  filmstrip thumbnails), mutate `photo.jpg`, create a second asset directory, or
+  change the protocol schema.
 - Do not change the original capture timestamp or automatically retime the
   shutter-centered motion timeline.
 
@@ -131,16 +139,20 @@ selected key frame for `still-image-time`.
 ### Physical-device checks
 
 1. On Legacy (iPhone 4S / iOS 6) and Classic (iOS 7/8 device), open a Live Photo
-   in the library preview and confirm the Choose Frame control appears only for
-   motion assets and disappears in full-screen mode.
-2. Scrub to the start, middle, and end; preview updates stay responsive, show
-   the expected aperture, and never expose an out-of-range end time.
+   in the library preview and confirm the Choose Frame control appears in the
+   bottom menu bar only for motion assets and that full-screen mode hides the
+   toolbar.
+2. Open Choose Frame and confirm the filmstrip loads motion thumbnails under a
+   fixed center selection window. Scrub to the start, middle, and end; preview
+   updates stay responsive, show the expected aperture, snap on release, and
+   never expose an out-of-range end time.
 3. Save a frame, confirm the preview shows the chosen frame as the cover, then
    return to the library and reopen it to confirm persistence. Switch to Still
    to confirm the original JPEG is still shown, then back to Live to confirm the
    chosen cover returns.
-4. Rotate to landscape and back inside the picker; preview, scrubber, labels,
-   and buttons remain visible and usable on 320-point screens.
+4. Rotate to landscape and back inside the picker; preview, filmstrip,
+   selection window, time label, and navigation buttons remain visible and
+   usable on 320-point screens.
 5. Confirm a photo-only asset has no selection entry and cannot be changed by
    the store path.
 6. Import the edited Live Photo in RetroLive Importer and verify the resulting

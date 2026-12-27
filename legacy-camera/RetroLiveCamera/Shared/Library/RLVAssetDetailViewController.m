@@ -257,6 +257,41 @@ static UIImage *RLVInformationImage(void)
     return image;
 }
 
+static UIImage *RLVFrameToolbarIconImage(UIColor *color, BOOL compact)
+{
+    UIColor *stroke = color ?: [UIColor whiteColor];
+    CGFloat scale = [[UIScreen mainScreen] scale];
+    if (scale <= 0.0) scale = 1.0;
+    const CGFloat side = compact ? 20.0 : 26.0;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, scale);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) {
+        UIGraphicsEndImageContext();
+        return nil;
+    }
+    CGFloat canvasPixels = round(side * scale);
+    CGFloat glyphPixels = round((compact ? 18.0 : 24.0) * scale);
+    CGFloat marginPixels = round((canvasPixels - glyphPixels) * 0.5);
+    CGFloat strokePixels = MAX(1.0, round(1.1 * scale));
+    CGFloat unit = glyphPixels / (24.0 * scale);
+    CGContextTranslateCTM(context, marginPixels / scale, marginPixels / scale);
+    CGContextScaleCTM(context, unit, unit);
+    CGContextSetStrokeColorWithColor(context, stroke.CGColor);
+    CGContextSetLineWidth(context, (strokePixels / scale) / unit);
+    UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(2.0, 5.0, 20.0, 14.0)
+                                                      cornerRadius:2.0];
+    CGContextAddPath(context, outline.CGPath);
+    CGContextStrokePath(context);
+    CGContextMoveToPoint(context, 8.5, 5.0);
+    CGContextAddLineToPoint(context, 8.5, 19.0);
+    CGContextMoveToPoint(context, 15.5, 5.0);
+    CGContextAddLineToPoint(context, 15.5, 19.0);
+    CGContextStrokePath(context);
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return image;
+}
+
 static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     NSArray *titles = @[
@@ -288,7 +323,11 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) RLVAsset *captionEditingAsset;
 @property (nonatomic, strong) UIButton *liveBadge;
 @property (nonatomic, strong) UIButton *frameButton;
+@property (nonatomic, strong) UIBarButtonItem *frameItem;
 @property (nonatomic, strong) UIToolbar *toolbar;
+@property (nonatomic, strong) UIBarButtonItem *shareItem;
+@property (nonatomic, strong) UIBarButtonItem *infoItem;
+@property (nonatomic, strong) UIBarButtonItem *trashItem;
 @property (nonatomic, strong) UIImage *jpegPresentationImage;
 @property (nonatomic, strong) UIImage *keyFrameImage;
 @property (nonatomic, assign) NSUInteger keyFrameGeneration;
@@ -344,6 +383,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)loadKeyFrameImageForAsset:(RLVAsset *)asset;
 - (void)refreshStillPresentationForCurrentAsset;
 - (void)presentFramePicker:(id)sender;
+- (void)updateToolbarItems;
 - (void)updateFilterControl;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
 - (void)applyDetailFilter:(RLVCameraFilter)filter;
@@ -441,28 +481,11 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self.liveBadge addTarget:self action:@selector(cyclePlaybackMode:) forControlEvents:UIControlEventTouchUpInside];
     [root addSubview:self.liveBadge];
 
-    self.frameButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.frameButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
-    self.frameButton.contentEdgeInsets = UIEdgeInsetsMake(0.0, 10.0, 0.0, 10.0);
-    self.frameButton.adjustsImageWhenHighlighted = NO;
-    self.frameButton.accessibilityLabel = NSLocalizedString(@"asset.frame.select", nil);
-    [self.frameButton setTitle:NSLocalizedString(@"asset.frame.select", nil) forState:UIControlStateNormal];
-    [self.frameButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    [self.frameButton setBackgroundImage:RLVLiveControlBackgroundImage(RLVUsesFlatInterfaceStyle(), NO)
-                                forState:UIControlStateNormal];
-    if (!RLVUsesFlatInterfaceStyle()) {
-        self.frameButton.titleLabel.shadowOffset = CGSizeMake(0.0, -1.0);
-        [self.frameButton setTitleShadowColor:[UIColor colorWithWhite:0.0 alpha:0.75] forState:UIControlStateNormal];
-    }
-    self.frameButton.hidden = YES;
-    [self.frameButton addTarget:self action:@selector(presentFramePicker:) forControlEvents:UIControlEventTouchUpInside];
-    [root addSubview:self.frameButton];
-
     self.toolbar = [[UIToolbar alloc] initWithFrame:CGRectZero];
     self.toolbar.barStyle = UIBarStyleBlack;
-    UIBarButtonItem *share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
+    self.shareItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
         target:self action:@selector(sharePhoto:)];
-    share.accessibilityLabel = NSLocalizedString(@"asset.share", nil);
+    self.shareItem.accessibilityLabel = NSLocalizedString(@"asset.share", nil);
 
     BOOL flatInterface = RLVUsesFlatInterfaceStyle();
     self.compactToolbar = [self usesCompactToolbarForBoundsSize:root.bounds.size];
@@ -481,9 +504,21 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
     self.filterItem = [[UIBarButtonItem alloc] initWithCustomView:self.filterButton];
 
-    UIBarButtonItem *info = nil;
+    self.frameButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    CGFloat frameButtonWidth = 44.0;
     if (flatInterface) {
-        info = [[UIBarButtonItem alloc] initWithImage:RLVInformationImage()
+        frameButtonWidth = self.compactToolbar ? RLVFilterToolbarCompactIconSide
+                                               : RLVFilterToolbarIconSide;
+    }
+    self.frameButton.frame = CGRectMake(0.0, 0.0, frameButtonWidth, 44.0);
+    self.frameButton.adjustsImageWhenHighlighted = NO;
+    self.frameButton.imageView.contentMode = UIViewContentModeCenter;
+    self.frameButton.accessibilityLabel = NSLocalizedString(@"asset.frame.select", nil);
+    [self.frameButton addTarget:self action:@selector(presentFramePicker:) forControlEvents:UIControlEventTouchUpInside];
+    self.frameItem = [[UIBarButtonItem alloc] initWithCustomView:self.frameButton];
+
+    if (flatInterface) {
+        self.infoItem = [[UIBarButtonItem alloc] initWithImage:RLVInformationImage()
             style:UIBarButtonItemStylePlain target:self action:@selector(toggleMetadata:)];
     } else {
         // Keep the original glossy system treatment on iOS 6 instead of
@@ -491,21 +526,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         UIButton *infoButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
         infoButton.frame = CGRectMake(0.0, 0.0, 44.0, 44.0);
         [infoButton addTarget:self action:@selector(toggleMetadata:) forControlEvents:UIControlEventTouchUpInside];
-        info = [[UIBarButtonItem alloc] initWithCustomView:infoButton];
+        self.infoItem = [[UIBarButtonItem alloc] initWithCustomView:infoButton];
     }
-    info.accessibilityLabel = NSLocalizedString(@"asset.info", nil);
-    info.customView.accessibilityLabel = NSLocalizedString(@"asset.info", nil);
-    UIBarButtonItem *trash = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemTrash
+    self.infoItem.accessibilityLabel = NSLocalizedString(@"asset.info", nil);
+    self.infoItem.customView.accessibilityLabel = NSLocalizedString(@"asset.info", nil);
+    self.trashItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemTrash
         target:self action:@selector(confirmDelete:)];
-    trash.accessibilityLabel = NSLocalizedString(@"asset.delete", nil);
-    UIBarButtonItem *space1 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    UIBarButtonItem *space2 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    UIBarButtonItem *space3 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    if (RLVFiltersEnabledForCurrentDevice()) {
-        self.toolbar.items = [NSArray arrayWithObjects:share, space1, self.filterItem, space2, info, space3, trash, nil];
-    } else {
-        self.toolbar.items = [NSArray arrayWithObjects:share, space1, info, space2, trash, nil];
-    }
+    self.trashItem.accessibilityLabel = NSLocalizedString(@"asset.delete", nil);
+    [self updateToolbarItems];
     [root addSubview:self.toolbar];
 
     self.filterChooserView = [[RLVFilterChooserView alloc] initWithFrame:CGRectZero];
@@ -524,7 +552,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finishViewing:)];
 
     CGFloat toolbarHeight = [self toolbarHeightForBoundsSize:root.bounds.size];
-    RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.frameButton, self.toolbar]);
+    RLVPrepareViewsForAutoLayout(@[self.liveBadge, self.toolbar]);
     RLVAddVisualConstraints(root, @{ @"toolbar": self.toolbar },
         @[@"H:|[toolbar]|", @"V:[toolbar]|"]);
     self.toolbarHeightConstraint = [NSLayoutConstraint constraintWithItem:self.toolbar
@@ -535,11 +563,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     RLVAddVisualConstraints(root, @{ @"live": self.liveBadge },
         @[[NSString stringWithFormat:@"H:|-(12)-[live(%.0f)]", liveBadgeWidth],
           @"V:|-(12)-[live(32)]"]);
-    CGFloat frameButtonWidth = ceil(RLVTextSizeWithFont(NSLocalizedString(@"asset.frame.select", nil),
-        self.frameButton.titleLabel.font).width + 20.0);
-    RLVAddVisualConstraints(root, @{ @"pick": self.frameButton },
-        @[[NSString stringWithFormat:@"H:[pick(%.0f)]-(12)-|", frameButtonWidth],
-          @"V:|-(12)-[pick(32)]"]);
     self.view = root;
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillResignActive:)
@@ -626,10 +649,13 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     if (compact != self.compactToolbar) {
         self.compactToolbar = compact;
         if (RLVUsesFlatInterfaceStyle()) {
+            CGFloat iconSide = compact ? RLVFilterToolbarCompactIconSide : RLVFilterToolbarIconSide;
             CGRect filterFrame = self.filterButton.frame;
-            filterFrame.size.width = compact ? RLVFilterToolbarCompactIconSide
-                                             : RLVFilterToolbarIconSide;
+            filterFrame.size.width = iconSide;
             self.filterButton.frame = filterFrame;
+            CGRect frameControl = self.frameButton.frame;
+            frameControl.size.width = iconSide;
+            self.frameButton.frame = frameControl;
             [self.toolbar setNeedsLayout];
         }
         [self updateFilterControl];
@@ -715,11 +741,33 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.filterChooserView.alpha = 1.0;
     }
     self.liveBadge.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
-    self.frameButton.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
     BOOL showMetadata = self.metadataVisible && !self.isFullScreenPreview;
     self.metadataView.hidden = !showMetadata;
     RLVAsset *infoAsset = showMetadata ? self.asset : nil;
     if (self.metadataView.asset != infoAsset) [self.metadataView showAsset:infoAsset];
+}
+
+- (void)updateToolbarItems
+{
+    NSMutableArray *items = [NSMutableArray arrayWithObject:self.shareItem];
+    [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+        target:nil action:nil]];
+    BOOL showFilter = RLVFiltersEnabledForCurrentDevice();
+    if (showFilter) {
+        [items addObject:self.filterItem];
+        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+            target:nil action:nil]];
+    }
+    if (self.asset != nil && [self.asset hasMotion]) {
+        [items addObject:self.frameItem];
+        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+            target:nil action:nil]];
+    }
+    [items addObject:self.infoItem];
+    [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+        target:nil action:nil]];
+    [items addObject:self.trashItem];
+    self.toolbar.items = items;
 }
 
 - (void)updateFilterControl
@@ -728,6 +776,22 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     BOOL enabled = !self.applyingFilter && assetAvailable && RLVFiltersEnabledForCurrentDevice();
     self.filterButton.enabled = enabled;
     self.frameButton.enabled = !self.applyingFilter && assetAvailable && [self.asset hasMotion];
+    BOOL frameCompact = self.compactToolbar;
+    if (RLVUsesFlatInterfaceStyle()) {
+        UIColor *frameTint = self.toolbar.tintColor ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
+        [self.frameButton setImage:RLVFrameToolbarIconImage(frameTint, frameCompact) forState:UIControlStateNormal];
+        [self.frameButton setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.4], frameCompact)
+                          forState:UIControlStateHighlighted];
+        [self.frameButton setImage:RLVFrameToolbarIconImage([frameTint colorWithAlphaComponent:0.35], frameCompact)
+                          forState:UIControlStateDisabled];
+    } else {
+        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor whiteColor], frameCompact)
+                          forState:UIControlStateNormal];
+        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:0.62 alpha:1.0], frameCompact)
+                          forState:UIControlStateHighlighted];
+        [self.frameButton setImage:RLVFrameToolbarIconImage([UIColor colorWithWhite:1.0 alpha:0.35], frameCompact)
+                          forState:UIControlStateDisabled];
+    }
     self.filterChooserView.interactionEnabled = assetAvailable && self.filterChooserVisible &&
         RLVFiltersEnabledForCurrentDevice();
     if (!self.applyingFilter) {
@@ -1261,6 +1325,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self clearFilterBaseSnapshot];
     self.detailFilter = RLVCameraFilterOriginal;
     self.asset = [self.assets objectAtIndex:self.selectedIndex];
+    [self updateToolbarItems];
     self.playbackMode = [self savedPlaybackMode];
     self.didAutoPlay = NO;
     self.suppressNextAutomaticPlayback = NO;
@@ -2082,6 +2147,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @synthesize metadataView = _metadataView;
 @synthesize liveBadge = _liveBadge;
 @synthesize frameButton = _frameButton;
+@synthesize frameItem = _frameItem;
+@synthesize shareItem = _shareItem;
+@synthesize infoItem = _infoItem;
+@synthesize trashItem = _trashItem;
 @synthesize toolbar = _toolbar;
 @synthesize jpegPresentationImage = _jpegPresentationImage;
 @synthesize keyFrameImage = _keyFrameImage;
