@@ -184,13 +184,17 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         NSURL *directory = [self committedDirectoryForAsset:asset];
         NSURL *manifestURL = directory ? [directory URLByAppendingPathComponent:@"manifest.json"] : nil;
         NSData *manifestData = manifestURL ? [NSData dataWithContentsOfURL:manifestURL options:0 error:&error] : nil;
-        NSMutableDictionary *manifest = manifestData
+        id parsedManifest = manifestData
             ? [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:&error] : nil;
-        if (error == nil && (!directory || !photoData || ![manifest isKindOfClass:[NSDictionary class]] ||
+        NSMutableDictionary *manifest = [parsedManifest isKindOfClass:[NSDictionary class]]
+            ? [parsedManifest mutableCopy] : nil;
+        if (error == nil && (!directory || !photoData || !manifest ||
                              ![[manifest objectForKey:@"assetId"] isEqualToString:asset.assetId])) {
             error = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
+        } else if (error == nil && ![[manifest objectForKey:@"photo"] isKindOfClass:[NSDictionary class]]) {
+            error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
         }
-        BOOL hasMotion = [[manifest objectForKey:@"motion"] isKindOfClass:[NSDictionary class]];
+        BOOL hasMotion = manifest != nil && [[manifest objectForKey:@"motion"] isKindOfClass:[NSDictionary class]];
         if (error == nil && ((hasMotion && !motionData) || (!hasMotion && motionData))) {
             error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
         }
@@ -229,14 +233,18 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         if (error == nil) {
             NSURL *captionURL = [directory URLByAppendingPathComponent:@"caption.txt"];
             if ([manager fileExistsAtPath:[captionURL path]]) {
-                [manager copyItemAtURL:captionURL
-                                  toURL:[stagingURL URLByAppendingPathComponent:@"caption.txt"]
-                                  error:NULL];
+                NSError *captionError = nil;
+                if (![manager copyItemAtURL:captionURL
+                                      toURL:[stagingURL URLByAppendingPathComponent:@"caption.txt"]
+                                      error:&captionError]) {
+                    error = captionError ?: [self errorWithCode:3
+                        description:NSLocalizedString(@"asset.filter.failed", nil)];
+                }
             }
         }
 
-        NSMutableDictionary *updatedManifest = [manifest mutableCopy];
         if (error == nil) {
+            NSMutableDictionary *updatedManifest = [manifest mutableCopy];
             NSMutableDictionary *photo = [[manifest objectForKey:@"photo"] mutableCopy];
             [photo setObject:@([photoData length]) forKey:@"byteLength"];
             [photo setObject:[RLVManifest SHA256ForData:photoData] forKey:@"sha256"];
@@ -265,9 +273,10 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
             updatedAsset = [self loadAssetAtURL:stagingURL verifyHashes:YES error:&error];
         }
         NSURL *finalURL = directory;
+        NSURL *backupURL = error == nil
+            ? [self.temporaryURL URLByAppendingPathComponent:
+                [NSString stringWithFormat:@"backup.%@", asset.assetId] isDirectory:YES] : nil;
         if (error == nil && updatedAsset) {
-            NSURL *backupURL = [self.temporaryURL URLByAppendingPathComponent:
-                [NSString stringWithFormat:@"backup.%@", asset.assetId] isDirectory:YES];
             [manager removeItemAtURL:backupURL error:NULL];
             if (![manager moveItemAtURL:finalURL toURL:backupURL error:&error]) {
                 updatedAsset = nil;
@@ -275,14 +284,21 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
                 [manager moveItemAtURL:backupURL toURL:finalURL error:NULL];
                 updatedAsset = nil;
             } else {
-                [manager removeItemAtURL:backupURL error:NULL];
+                RLVAsset *reloaded = [self loadAssetAtURL:finalURL verifyHashes:NO error:&error];
+                if (reloaded) {
+                    updatedAsset = reloaded;
+                    [manager removeItemAtURL:backupURL error:NULL];
+                    self.cachedAssets = nil;
+                } else {
+                    // Keep the previous directory reachable if reading back
+                    // the committed replacement fails.
+                    [manager removeItemAtURL:finalURL error:NULL];
+                    [manager moveItemAtURL:backupURL toURL:finalURL error:NULL];
+                    updatedAsset = nil;
+                }
             }
         } else {
             updatedAsset = nil;
-        }
-        if (updatedAsset) {
-            updatedAsset = [self loadAssetAtURL:finalURL verifyHashes:NO error:&error];
-            if (updatedAsset) self.cachedAssets = nil;
         }
         if (createdStaging && [manager fileExistsAtPath:[stagingURL path]]) {
             [manager removeItemAtURL:stagingURL error:NULL];

@@ -314,6 +314,61 @@ int main(void)
             fprintf(stderr, "FAIL caption store boundary or deletion\n");
             return 1;
         }
+
+        NSString *badManifestId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSURL *badManifestDir = [[store assetsURL] URLByAppendingPathComponent:badManifestId isDirectory:YES];
+        [[NSFileManager defaultManager] createDirectoryAtURL:badManifestDir withIntermediateDirectories:NO attributes:nil error:NULL];
+        [RLVCreateTestJPEG() writeToURL:[badManifestDir URLByAppendingPathComponent:@"photo.jpg"] atomically:YES];
+        NSData *arrayManifest = [NSJSONSerialization dataWithJSONObject:@[@"not-a-dictionary"] options:0 error:NULL];
+        [arrayManifest writeToURL:[badManifestDir URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+        RLVAsset *badManifestAsset = [[RLVAsset alloc] init];
+        badManifestAsset.assetId = badManifestId;
+        badManifestAsset.photoURL = [badManifestDir URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL badManifestDone = NO;
+        __block RLVAsset *badManifestResult = nil;
+        __block NSError *badManifestError = nil;
+        [store updateAsset:badManifestAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            badManifestResult = asset;
+            badManifestError = error;
+            badManifestDone = YES;
+        }];
+        while (!badManifestDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (badManifestResult || !badManifestError) {
+            fprintf(stderr, "FAIL non-dictionary manifest update was not rejected\n");
+            return 1;
+        }
+
+        NSString *missingPhotoId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSURL *missingPhotoDir = [[store assetsURL] URLByAppendingPathComponent:missingPhotoId isDirectory:YES];
+        [[NSFileManager defaultManager] createDirectoryAtURL:missingPhotoDir withIntermediateDirectories:NO attributes:nil error:NULL];
+        [RLVCreateTestJPEG() writeToURL:[missingPhotoDir URLByAppendingPathComponent:@"photo.jpg"] atomically:YES];
+        NSMutableDictionary *missingPhotoManifest = [photoManifest mutableCopy];
+        [missingPhotoManifest setObject:missingPhotoId forKey:@"assetId"];
+        [missingPhotoManifest removeObjectForKey:@"photo"];
+        NSData *missingPhotoData = [NSJSONSerialization dataWithJSONObject:missingPhotoManifest options:0 error:NULL];
+        [missingPhotoData writeToURL:[missingPhotoDir URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+        RLVAsset *missingPhotoAsset = [[RLVAsset alloc] init];
+        missingPhotoAsset.assetId = missingPhotoId;
+        missingPhotoAsset.photoURL = [missingPhotoDir URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL missingPhotoDone = NO;
+        __block RLVAsset *missingPhotoResult = nil;
+        __block NSError *missingPhotoError = nil;
+        [store updateAsset:missingPhotoAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            missingPhotoResult = asset;
+            missingPhotoError = error;
+            missingPhotoDone = YES;
+        }];
+        while (!missingPhotoDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (missingPhotoResult || !missingPhotoError) {
+            fprintf(stderr, "FAIL manifest without photo dictionary was not rejected\n");
+            return 1;
+        }
         [[NSFileManager defaultManager] removeItemAtURL:documentsURL error:NULL];
         printf("PASS asset transactions: motion, photo-only, captions, validation, filtering, recovery, deletion boundary\n");
     }

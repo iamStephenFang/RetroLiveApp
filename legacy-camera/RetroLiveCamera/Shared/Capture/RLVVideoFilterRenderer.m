@@ -327,11 +327,11 @@ static CVPixelBufferRef RLVVideoFilterCreateDestination(CVPixelBufferPoolRef poo
         if (reader.status == AVAssetReaderStatusReading) [reader cancelReading];
         [fileManager removeItemAtURL:destinationURL error:NULL];
         if (error) *error = writer.error ?: reader.error ?:
-            RLVVideoFilterMakeError(11, NSLocalizedString(@"asset.filter.failed", nil));
+            RLVVideoFilterMakeError(11, @"Failed to write filtered movie");
         return NO;
     }
     if (![fileManager fileExistsAtPath:[destinationURL path]]) {
-        if (error) *error = RLVVideoFilterMakeError(12, NSLocalizedString(@"asset.filter.failed", nil));
+        if (error) *error = RLVVideoFilterMakeError(12, @"Filtered movie was not created");
         return NO;
     }
     return YES;
