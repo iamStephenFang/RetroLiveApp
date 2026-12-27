@@ -25,6 +25,15 @@ typedef NS_ENUM(NSInteger, RLVCameraFilter) {
 /// User-defaults key storing the selected filter identifier across launches.
 FOUNDATION_EXPORT NSString * const RLVCameraFilterDefaultsKey;
 
+/// User-defaults key enabling experimental filters on iPhone 4S and earlier devices.
+FOUNDATION_EXPORT NSString * const RLVExperimentalFiltersEnabledDefaultsKey;
+/// Whether filters require explicit opt-in on the current device (iPhone 4S and earlier,
+/// plus same-generation iPod touch and iPad models).
+FOUNDATION_EXPORT BOOL RLVFiltersRequireExperimentalOptIn(void);
+/// Whether filters are currently available to the user on this device. Always YES on newer
+/// hardware; on experimental devices it follows `RLVExperimentalFiltersEnabledDefaultsKey`.
+FOUNDATION_EXPORT BOOL RLVFiltersEnabledForCurrentDevice(void);
+
 #if !RLV_CLASSIC
 /// An affine RGB color transform: out = matrix * in + bias, with 0...255 channels.
 typedef struct {

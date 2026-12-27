@@ -92,6 +92,8 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)updatePreviewLayerZoom;
 - (void)updateFilteredPreviewLayout;
 - (void)resetFilteredPreviewPresentation;
+- (void)refreshFilterAvailability;
+- (void)resetFilterToOriginal;
 - (void)updateFilterButton;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
 - (void)applyFilterSelection:(RLVCameraFilter)filter;
@@ -126,7 +128,17 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     if (![@[@"4:3", @"1:1", @"16:9"] containsObject:savedAspectRatio]) savedAspectRatio = @"4:3";
     self.activeAspectRatio = savedAspectRatio;
     NSString *savedFilter = [[NSUserDefaults standardUserDefaults] stringForKey:RLVCameraFilterDefaultsKey];
-    self.activeFilter = RLVCameraFilterFromIdentifier(savedFilter);
+    if (RLVFiltersEnabledForCurrentDevice()) {
+        self.activeFilter = RLVCameraFilterFromIdentifier(savedFilter);
+    } else {
+        self.activeFilter = RLVCameraFilterOriginal;
+        NSString *originalIdentifier = RLVCameraFilterIdentifier(RLVCameraFilterOriginal);
+        if (![savedFilter isEqualToString:originalIdentifier]) {
+            [[NSUserDefaults standardUserDefaults] setObject:originalIdentifier
+                                                      forKey:RLVCameraFilterDefaultsKey];
+            [[NSUserDefaults standardUserDefaults] synchronize];
+        }
+    }
     self.captureController.filter = self.activeFilter;
     [self configureCameraActions];
     [self configureThumbnailBusyIndicator];
@@ -187,12 +199,10 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     __weak RLVBaseCameraViewController *controller = self;
     [self.captureController prepareWithCompletion:^(NSError *error) {
         if (!controller) return;
-        if (!error && !controller.captureController.supportsFilters &&
+        if (!error && (!controller.captureController.supportsFilters ||
+            !RLVFiltersEnabledForCurrentDevice()) &&
             controller.activeFilter != RLVCameraFilterOriginal) {
-            controller.activeFilter = RLVCameraFilterOriginal;
-            [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(RLVCameraFilterOriginal)
-                                                      forKey:RLVCameraFilterDefaultsKey];
-            [[NSUserDefaults standardUserDefaults] synchronize];
+            [controller resetFilterToOriginal];
         }
         [controller updateFilterButton];
         if (!error && controller.isViewVisible &&
@@ -214,6 +224,7 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationDidBecomeActive:)
                                                  name:UIApplicationDidBecomeActiveNotification object:nil];
     [self attachPreviewLayerIfNeeded];
+    [self refreshFilterAvailability];
     [self updateThumbnail];
 }
 
@@ -498,7 +509,8 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
     self.aspectRatioButton.enabled = available;
-    BOOL filterAvailable = available && self.captureController.supportsFilters;
+    BOOL filterAvailable = available && self.captureController.supportsFilters &&
+        RLVFiltersEnabledForCurrentDevice();
     self.filterButton.enabled = filterAvailable;
     self.filterChooserView.interactionEnabled = filterAvailable && self.filterChooserVisible;
     if (self.filterChooserVisible && !filterAvailable) {
@@ -620,13 +632,15 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)filterPressed:(id)sender
 {
     (void)sender;
-    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters) return;
+    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters ||
+        !RLVFiltersEnabledForCurrentDevice()) return;
     [self setFilterChooserVisible:!self.filterChooserVisible animated:YES];
 }
 
 - (void)applyFilterSelection:(RLVCameraFilter)filter
 {
-    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters) return;
+    if (![self isCameraInteractionAvailable] || !self.captureController.supportsFilters ||
+        !RLVFiltersEnabledForCurrentDevice()) return;
     if (!RLVCameraFilterIsValid(filter)) filter = RLVCameraFilterOriginal;
     if (filter == self.activeFilter) {
         [self.filterChooserView setSelectedFilter:self.activeFilter];
@@ -693,7 +707,8 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     }
     [self updateFilterButton];
     self.filterChooserView.interactionEnabled = self.filterChooserVisible &&
-        [self isCameraInteractionAvailable] && self.captureController.supportsFilters;
+        [self isCameraInteractionAvailable] && self.captureController.supportsFilters &&
+        RLVFiltersEnabledForCurrentDevice();
 }
 
 - (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter
@@ -702,9 +717,42 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self applyFilterSelection:filter];
 }
 
+- (void)filterChooserViewDidRequestClose:(RLVFilterChooserView *)chooserView
+{
+    (void)chooserView;
+    [self setFilterChooserVisible:NO animated:YES];
+}
+
+- (void)refreshFilterAvailability
+{
+    if (RLVFiltersEnabledForCurrentDevice()) {
+        [self updateFilterButton];
+        return;
+    }
+    if (self.filterChooserVisible) {
+        [self setFilterChooserVisible:NO animated:NO];
+    }
+    if (self.activeFilter != RLVCameraFilterOriginal) {
+        [self resetFilterToOriginal];
+    } else if (self.displayingFilteredPreview) {
+        [self resetFilteredPreviewPresentation];
+    }
+    [self updateFilterButton];
+}
+
+- (void)resetFilterToOriginal
+{
+    self.activeFilter = RLVCameraFilterOriginal;
+    self.captureController.filter = RLVCameraFilterOriginal;
+    [[NSUserDefaults standardUserDefaults] setObject:RLVCameraFilterIdentifier(RLVCameraFilterOriginal)
+                                              forKey:RLVCameraFilterDefaultsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self resetFilteredPreviewPresentation];
+}
+
 - (void)updateFilterButton
 {
-    BOOL supported = self.captureController.supportsFilters;
+    BOOL supported = self.captureController.supportsFilters && RLVFiltersEnabledForCurrentDevice();
     self.filterButton.hidden = !supported;
     [self.cameraLayout setFilterControlVisible:supported];
     RLVCameraFilter filter = self.activeFilter;

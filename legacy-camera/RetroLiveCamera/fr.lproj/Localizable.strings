@@ -144,3 +144,6 @@
 "camera.filter.warm" = "Chaud";
 "camera.filter.cool" = "Froid";
 "camera.filter.vivid" = "Vif";
+"settings.section.filters" = "Filtres";
+"settings.filters.experimental" = "Filtres expérimentaux";
+"settings.filters.experimental.footer" = "Les filtres sont expérimentaux sur les appareils iPhone 4S et antérieurs. Ils ajoutent des traitements à l’aperçu, à la prise de vue et à l’enregistrement, ce qui peut ralentir l’appareil photo. Activez cette option pour afficher les filtres dans l’appareil photo et l’éditeur de photos.";

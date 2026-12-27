@@ -3,11 +3,14 @@
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-static const CGFloat RLVFilterChooserTopInset = 8.0;
+static const CGFloat RLVFilterChooserTopInset = 12.0;
 static const CGFloat RLVFilterChooserSideInset = 10.0;
 static const CGFloat RLVFilterThumbnailSide = 58.0;
 static const CGFloat RLVFilterCellWidth = 66.0;
 static const CGFloat RLVFilterCellSpacing = 6.0;
+static const CGFloat RLVFilterChooserHandleWidth = 36.0;
+static const CGFloat RLVFilterChooserHandleHeight = 4.0;
+static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 
 @interface RLVFilterChooserCell : UIControl
 @property (nonatomic, strong) UIImageView *thumbnailView;
@@ -63,9 +66,11 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 
 @end
 
-@interface RLVFilterChooserView () <UIScrollViewDelegate>
+@interface RLVFilterChooserView () <UIScrollViewDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIView *separator;
+@property (nonatomic, strong) UIView *grabberView;
+@property (nonatomic, strong) UIPanGestureRecognizer *dismissPanGesture;
 @property (nonatomic, strong) NSMutableArray *cells;
 @end
 
@@ -98,6 +103,19 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         _scrollView.scrollsToTop = NO;
         _scrollView.accessibilityLabel = NSLocalizedString(@"camera.filter.title", nil);
         [self addSubview:_scrollView];
+
+        _grabberView = [[UIView alloc] initWithFrame:CGRectZero];
+        _grabberView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.42];
+        _grabberView.layer.cornerRadius = RLVFilterChooserHandleHeight * 0.5;
+        _grabberView.userInteractionEnabled = NO;
+        _grabberView.isAccessibilityElement = NO;
+        [self addSubview:_grabberView];
+
+        _dismissPanGesture = [[UIPanGestureRecognizer alloc] initWithTarget:self
+            action:@selector(handleDismissPan:)];
+        _dismissPanGesture.delegate = self;
+        _dismissPanGesture.maximumNumberOfTouches = 1;
+        [self addGestureRecognizer:_dismissPanGesture];
 
         NSUInteger count = RLVCameraFilterCount();
         _cells = [NSMutableArray arrayWithCapacity:count];
@@ -135,6 +153,9 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     separator.frame = CGRectMake(0.0, 0.0, width, hairline);
     CGFloat contentHeight = height - hairline;
     self.scrollView.frame = CGRectMake(0.0, hairline, width, contentHeight);
+    self.grabberView.bounds = CGRectMake(0.0, 0.0, RLVFilterChooserHandleWidth, RLVFilterChooserHandleHeight);
+    self.grabberView.center = CGPointMake(width * 0.5, hairline + RLVFilterChooserHandleCenterY);
+    [self bringSubviewToFront:self.grabberView];
     CGFloat cellHeight = MAX(0.0, height - RLVFilterChooserTopInset - 6.0);
     BOOL sideways = fabs(self.controlTransform.b) > 0.5 || fabs(self.controlTransform.c) > 0.5;
     CGFloat visualWidth = sideways ? cellHeight : RLVFilterCellWidth;
@@ -166,6 +187,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
 {
     _interactionEnabled = interactionEnabled;
     self.scrollView.userInteractionEnabled = interactionEnabled;
+    self.dismissPanGesture.enabled = interactionEnabled;
     for (RLVFilterChooserCell *cell in self.cells) cell.userInteractionEnabled = interactionEnabled;
 }
 
@@ -212,6 +234,41 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
     self.selectedFilter = filter;
     if ([self.delegate respondsToSelector:@selector(filterChooserView:didSelectFilter:)]) {
         [self.delegate filterChooserView:self didSelectFilter:filter];
+    }
+}
+
+- (void)requestClose
+{
+    if ([self.delegate respondsToSelector:@selector(filterChooserViewDidRequestClose:)]) {
+        [self.delegate filterChooserViewDidRequestClose:self];
+    }
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
+{
+    if (gestureRecognizer != self.dismissPanGesture) return YES;
+    CGPoint velocity = [self.dismissPanGesture velocityInView:self];
+    CGPoint translation = [self.dismissPanGesture translationInView:self];
+    BOOL downwardVelocity = velocity.y > 0.0 && velocity.y > fabs(velocity.x);
+    BOOL downwardTranslation = translation.y > 0.0 && translation.y > fabs(translation.x);
+    return downwardVelocity || downwardTranslation;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer
+{
+    return gestureRecognizer == self.dismissPanGesture || otherGestureRecognizer == self.dismissPanGesture;
+}
+
+- (void)handleDismissPan:(UIPanGestureRecognizer *)panGesture
+{
+    if (!self.isInteractionEnabled) return;
+    if (panGesture.state != UIGestureRecognizerStateEnded &&
+        panGesture.state != UIGestureRecognizerStateRecognized) return;
+    CGPoint translation = [panGesture translationInView:self];
+    CGPoint velocity = [panGesture velocityInView:self];
+    if (translation.y > 24.0 || velocity.y > 260.0) {
+        [self requestClose];
     }
 }
 

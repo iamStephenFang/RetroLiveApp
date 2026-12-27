@@ -144,3 +144,6 @@
 "camera.filter.warm" = "دافئ";
 "camera.filter.cool" = "بارد";
 "camera.filter.vivid" = "زاهٍ";
+"settings.section.filters" = "المرشحات";
+"settings.filters.experimental" = "مرشحات تجريبية";
+"settings.filters.experimental.footer" = "المرشحات ميزة تجريبية على أجهزة iPhone 4S والأجهزة الأقدم. تضيف معالجة إضافية للمعاينة والالتقاط والحفظ وقد تُبطئ الكاميرا. شغّلها لإظهار المرشحات في الكاميرا ومحرر الصور.";

@@ -474,7 +474,11 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     UIBarButtonItem *space1 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *space2 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *space3 = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    self.toolbar.items = [NSArray arrayWithObjects:share, space1, self.filterItem, space2, info, space3, trash, nil];
+    if (RLVFiltersEnabledForCurrentDevice()) {
+        self.toolbar.items = [NSArray arrayWithObjects:share, space1, self.filterItem, space2, info, space3, trash, nil];
+    } else {
+        self.toolbar.items = [NSArray arrayWithObjects:share, space1, info, space2, trash, nil];
+    }
     [root addSubview:self.toolbar];
 
     self.filterChooserView = [[RLVFilterChooserView alloc] initWithFrame:CGRectZero];
@@ -684,9 +688,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)updateFilterControl
 {
     BOOL assetAvailable = self.asset != nil && self.selectedIndex != NSNotFound;
-    BOOL enabled = !self.applyingFilter && assetAvailable;
+    BOOL enabled = !self.applyingFilter && assetAvailable && RLVFiltersEnabledForCurrentDevice();
     self.filterButton.enabled = enabled;
-    self.filterChooserView.interactionEnabled = assetAvailable && self.filterChooserVisible;
+    self.filterChooserView.interactionEnabled = assetAvailable && self.filterChooserVisible &&
+        RLVFiltersEnabledForCurrentDevice();
     if (!self.applyingFilter) {
         self.filterChooserView.selectedFilter = self.hasPendingFilter ? self.pendingFilter : self.detailFilter;
     }
@@ -728,14 +733,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)filterPressed:(id)sender
 {
     (void)sender;
-    if (self.applyingFilter || !self.asset) return;
+    if (self.applyingFilter || !self.asset || !RLVFiltersEnabledForCurrentDevice()) return;
     [self setFilterChooserVisible:!self.filterChooserVisible animated:YES];
 }
 
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated
 {
     if (self.filterChooserVisible == visible) return;
-    if (visible && self.isFullScreenPreview) return;
+    if (visible && (self.isFullScreenPreview || !RLVFiltersEnabledForCurrentDevice())) return;
     if (visible && self.metadataVisible) {
         self.metadataVisible = NO;
         [self updatePreviewChromeVisibility];
@@ -789,6 +794,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     }
     if (filter == self.detailFilter) return;
     [self applyDetailFilter:filter];
+}
+
+- (void)filterChooserViewDidRequestClose:(RLVFilterChooserView *)chooserView
+{
+    (void)chooserView;
+    [self setFilterChooserVisible:NO animated:YES];
 }
 
 - (NSError *)filterErrorWithDescription:(NSString *)description

@@ -144,3 +144,6 @@
 "camera.filter.warm" = "Warm";
 "camera.filter.cool" = "Cool";
 "camera.filter.vivid" = "Vivid";
+"settings.section.filters" = "Filters";
+"settings.filters.experimental" = "Experimental Filters";
+"settings.filters.experimental.footer" = "Filters are experimental on iPhone 4S and earlier devices. They add extra processing to preview, capture, and saving, which may make the camera slower. Turn on to show filters in the camera and photo editor.";

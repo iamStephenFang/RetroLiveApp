@@ -144,3 +144,6 @@
 "camera.filter.warm" = "暖阳";
 "camera.filter.cool" = "清冷";
 "camera.filter.vivid" = "鲜明";
+"settings.section.filters" = "滤镜";
+"settings.filters.experimental" = "实验性滤镜";
+"settings.filters.experimental.footer" = "滤镜在 iPhone 4S 及更早的设备上属于实验性功能，会增加预览、拍摄和保存的处理负担，可能让相机变慢。开启后可在相机和相册中使用滤镜。";

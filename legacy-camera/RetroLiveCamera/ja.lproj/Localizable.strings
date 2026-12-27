@@ -144,3 +144,6 @@
 "camera.filter.warm" = "ウォーム";
 "camera.filter.cool" = "クール";
 "camera.filter.vivid" = "ビビッド";
+"settings.section.filters" = "フィルター";
+"settings.filters.experimental" = "実験的なフィルター";
+"settings.filters.experimental.footer" = "フィルターは iPhone 4S 以前のデバイスでは実験的な機能です。プレビュー、撮影、保存の処理が増え、カメラが遅くなる場合があります。オンにするとカメラと写真編集でフィルターを表示します。";

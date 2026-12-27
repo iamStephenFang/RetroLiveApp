@@ -45,6 +45,15 @@ or replaced.
   output), filters are unavailable: the control is hidden, the active selection
   falls back to Original, and capture stays unfiltered rather than showing a
   preview that the saved media cannot match.
+- On iPhone 4S and earlier hardware (`iPhone1,` through `iPhone4,` plus the
+  same-generation iPod touch and iPad prefixes), filters are an experimental
+  opt-in. They are disabled by default; Settings shows a Filters section with
+  an Experimental Filters switch and a footer explaining the extra preview,
+  capture, and save cost. Enabling the switch reveals the camera and asset
+  detail filter controls on the next appearance. Disabling it hides the
+  controls, closes the chooser, resets `RLVCameraFilter` to `original`, and
+  restores the native preview surface. All newer devices omit that section and
+  keep filters enabled by default.
 
 ### Classic filter set
 
@@ -91,6 +100,10 @@ selected filter; reopening the camera restores it before capture preparation.
    applies the camera chrome `controlTransform` so thumbnails and labels stay
    upright in portrait and landscape while the strip stays anchored to the
    physical shutter edge; cell spacing accounts for the quarter-turn bounds.
+   A short rounded grabber pill sits at the top center of the panel as a drag
+   affordance; dragging the panel downward requests close through the optional
+   `filterChooserViewDidRequestClose:` delegate method, while horizontal drags
+   remain owned by the swatch scroll view.
 3. Camera and detail share fixed `RLVFilterSwatchImage` tiles. Both targets use
    rounded 58-point gradients with a fine dot grid. Each palette represents
    the look’s highlights, midtones, shadows and accents. Legacy has six tiles
@@ -200,7 +213,9 @@ selected filter; reopening the camera restores it before capture preparation.
    landscape metrics; pressed and disabled states use reduced alpha instead
    of the yellow active tint. Its accessibility label uses
    `camera.filter.value` with the localized filter name. The icon is disabled
-   while an adjustment is running or when no asset is selected.
+   while an adjustment is running or when no asset is selected. On devices
+   where experimental filters are not enabled, the filter toolbar item is
+   omitted and the remaining items stay evenly spaced.
 2. The detail bottom toolbar always follows the phone's current bar metrics:
    44 points in portrait and 32 points in landscape. Rotating between the two
    updates the toolbar height constraint during layout and switches the flat
@@ -329,7 +344,7 @@ selected filter; reopening the camera restores it before capture preparation.
   photo-only assets, preserving manifest fields and captions while updating
   hashes, lengths, and thumbnail data, plus malformed manifest rejection,
   abandoned-staging recovery and backup recovery.
-- Existing manifest, transfer-router, localization (139 camera keys × 9
+- Existing manifest, transfer-router, localization (149 camera keys × 9
   languages), and `git diff --check` gates still pass.
 - No Manifest schema, OpenAPI, or Importer resource changes are introduced.
 
@@ -347,6 +362,15 @@ selected filter; reopening the camera restores it before capture preparation.
 - Confirm six fixed gradient swatches on Legacy and nine on Classic.
   Original starts selected.
   Check horizontal scrolling at 320 points, selection and landscape labels.
+- On iPhone 4S, confirm filters are hidden by default; enable Experimental
+  Filters in Settings, confirm the footer explains the slowdown risk, verify
+  the filter control appears in camera and asset detail, then disable it and
+  confirm both controls disappear and the preview returns to Original. On a
+  newer device, confirm the experimental section is absent and filters are
+  available by default.
+- With the chooser open, confirm the grabber handle is visible in portrait
+  and landscape, and dragging the panel downward dismisses it without breaking
+  horizontal swatch scrolling.
 - Select filters directly from the chooser without cycling, confirm the live
   preview changes to each selected look within a frame or two, close the
   chooser with the filter icon, and confirm it closes when opening the library,

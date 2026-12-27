@@ -1,9 +1,51 @@
 #import "RLVCameraFilter.h"
 #import <math.h>
 #import <stdint.h>
+#import <stdlib.h>
 #import <string.h>
+#import <sys/sysctl.h>
 
 NSString * const RLVCameraFilterDefaultsKey = @"RLVCameraFilter";
+NSString * const RLVExperimentalFiltersEnabledDefaultsKey = @"RLVExperimentalFiltersEnabled";
+
+static BOOL RLVFilterCurrentDeviceRequiresExperimentalOptIn(void)
+{
+    static BOOL requires = NO;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        size_t size = 0;
+        if (sysctlbyname("hw.machine", NULL, &size, NULL, 0) != 0 || size == 0) return;
+        char *buffer = malloc(size);
+        if (buffer == NULL || sysctlbyname("hw.machine", buffer, &size, NULL, 0) != 0) {
+            free(buffer);
+            return;
+        }
+        NSString *identifier = [NSString stringWithUTF8String:buffer];
+        free(buffer);
+        if (!identifier) return;
+        NSArray *oldPrefixes = [NSArray arrayWithObjects:
+            @"iPhone1,", @"iPhone2,", @"iPhone3,", @"iPhone4,",
+            @"iPad1,", @"iPad2,", @"iPod1,", @"iPod2,", @"iPod3,", @"iPod4,", @"iPod5,", nil];
+        for (NSString *prefix in oldPrefixes) {
+            if ([identifier hasPrefix:prefix]) {
+                requires = YES;
+                return;
+            }
+        }
+    });
+    return requires;
+}
+
+BOOL RLVFiltersRequireExperimentalOptIn(void)
+{
+    return RLVFilterCurrentDeviceRequiresExperimentalOptIn();
+}
+
+BOOL RLVFiltersEnabledForCurrentDevice(void)
+{
+    if (!RLVFiltersRequireExperimentalOptIn()) return YES;
+    return [[NSUserDefaults standardUserDefaults] boolForKey:RLVExperimentalFiltersEnabledDefaultsKey];
+}
 
 typedef struct {
     const char *identifier;

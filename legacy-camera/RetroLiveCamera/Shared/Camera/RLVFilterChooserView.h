@@ -6,6 +6,8 @@
 @protocol RLVFilterChooserViewDelegate <NSObject>
 @optional
 - (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter;
+/// Called when the user drags the strip downward to dismiss it.
+- (void)filterChooserViewDidRequestClose:(RLVFilterChooserView *)chooserView;
 @end
 
 /// Horizontal strip of filter swatches modelled after the iOS 7 camera
