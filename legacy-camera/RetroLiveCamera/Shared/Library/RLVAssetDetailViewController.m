@@ -271,36 +271,31 @@ static UIImage *RLVFrameToolbarIconImage(UIColor *color, BOOL compact)
         UIGraphicsEndImageContext();
         return nil;
     }
-    // A filmstrip needs almost the full optical width of the adjacent system
-    // toolbar items; the old 20 x 14 point rectangle inside the 24 point glyph
-    // area read as a noticeably smaller button on iOS 7. Keep the same 24-point
-    // (18-point compact) width as the filter glyph and fill the height with a
-    // 19-point (15-point compact) frame, snapping to the device pixel grid.
-    CGFloat canvasPixels = round(side * scale);
+    // Match the filter glyph's optical width so the filmstrip does not read as
+    // a smaller toolbar button on iOS 7, and draw in device pixels to keep the
+    // stroke crisp in regular and compact metrics.
+    CGContextScaleCTM(context, 1.0 / scale, 1.0 / scale);
     CGFloat glyphPixels = round(glyphSide * scale);
     CGFloat heightPixels = round(glyphHeight * scale);
-    CGFloat marginPixels = round((canvasPixels - glyphPixels) * 0.5);
-    CGFloat strokePixels = MAX(1.0, round(1.0 * scale));
-    CGFloat leftPixels = marginPixels;
+    CGFloat marginPixels = round((round(side * scale) - glyphPixels) * 0.5);
+    CGFloat strokePixels = MAX(1.0, round(scale));
     CGFloat topPixels = marginPixels + round((glyphPixels - heightPixels) * 0.5);
-    CGRect outlineRect = CGRectMake((leftPixels + strokePixels * 0.5) / scale,
-                                    (topPixels + strokePixels * 0.5) / scale,
-                                    (glyphPixels - strokePixels) / scale,
-                                    (heightPixels - strokePixels) / scale);
+    CGRect outlineRect = CGRectMake(marginPixels + strokePixels * 0.5,
+                                    topPixels + strokePixels * 0.5,
+                                    glyphPixels - strokePixels,
+                                    heightPixels - strokePixels);
     UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:outlineRect
-                                                      cornerRadius:compact ? 1.5 : 2.5];
+                                                      cornerRadius:(compact ? 1.5 : 2.5) * scale];
     CGContextSetStrokeColorWithColor(context, stroke.CGColor);
-    CGContextSetLineWidth(context, strokePixels / scale);
+    CGContextSetLineWidth(context, strokePixels);
     CGContextAddPath(context, outline.CGPath);
-    CGContextStrokePath(context);
-    CGFloat dividerX1 = (leftPixels + glyphPixels / 3.0) / scale;
-    CGFloat dividerX2 = (leftPixels + glyphPixels * 2.0 / 3.0) / scale;
-    CGFloat pathTop = (topPixels + strokePixels * 0.5) / scale;
-    CGFloat pathBottom = (topPixels + heightPixels - strokePixels * 0.5) / scale;
-    CGContextMoveToPoint(context, dividerX1, pathTop);
-    CGContextAddLineToPoint(context, dividerX1, pathBottom);
-    CGContextMoveToPoint(context, dividerX2, pathTop);
-    CGContextAddLineToPoint(context, dividerX2, pathBottom);
+    CGFloat pathTop = topPixels + strokePixels * 0.5;
+    CGFloat pathBottom = topPixels + heightPixels - strokePixels * 0.5;
+    for (NSUInteger index = 1; index < 3; index++) {
+        CGFloat x = marginPixels + glyphPixels * index / 3.0;
+        CGContextMoveToPoint(context, x, pathTop);
+        CGContextAddLineToPoint(context, x, pathBottom);
+    }
     CGContextStrokePath(context);
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
