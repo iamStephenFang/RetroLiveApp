@@ -160,7 +160,7 @@ Changes should preserve these project boundaries:
 - Keep the `RLV` prefix for shared and legacy Objective-C symbols.
 - Keep the iOS 6 target under ARC and use APIs available to its intended SDK.
 - Let `RLVCaptureController` own AVFoundation capture, `RLVAssetStore` own asset paths and commits, and the transfer router serve only committed assets.
-- Never modify camera originals or verified downloads in place. Assembly belongs in a separate working directory.
+- Never modify camera or verified download files in place; only `RLVAssetStore`'s staged, recoverable replacement transaction may replace a committed asset's media for library detail filters. Assembly belongs in a separate working directory.
 - Add user-visible text to all supported localization resources for every affected target, including the generic Traditional Chinese fallback.
 - Do not treat a current-SDK build, simulator test, or host runner as evidence of old-device camera, Wi-Fi, PhotoKit, or Live Photo behavior.
 
@@ -178,6 +178,13 @@ Run the shared examples and generated boundary cases through the production Obje
 python3 tools/test-manifest-fixtures/run.py
 ```
 
+Run the camera filter matrix/pixel and detail video renderer checks:
+
+```sh
+tools/test-camera-filters/run.sh
+tools/test-video-filter-renderer/run.sh
+```
+
 Build and run the transactional asset-store integration check:
 
 ```sh
@@ -186,11 +193,13 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   -I legacy-camera/RetroLiveCamera/Shared/Asset \
   -I legacy-camera/RetroLiveCamera/Shared/Capture \
   -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
   tools/test-asset-store/main.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
   legacy-camera/RetroLiveCamera/Shared/Capture/RLVCaptureEvent.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
   -o /tmp/retrolive-asset-store
 /tmp/retrolive-asset-store
 ```
@@ -204,12 +213,14 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   -I legacy-camera/RetroLiveCamera/Shared/Asset \
   -I legacy-camera/RetroLiveCamera/Shared/Capture \
   -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
   tools/test-transfer-router/main.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVHTTPResponse.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVTransferRouter.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
   -o /tmp/retrolive-transfer-router
 /tmp/retrolive-transfer-router
 ```

@@ -64,7 +64,14 @@
 "queue.unknown_error" = "該項目未能完成。";
 "storage.title" = "儲存空間";
 "storage.usage" = "空間用量";
-"storage.cache" = "RetroLive 快取";
+"storage.overview.used" = "已使用 %@ / %@";
+"storage.overview.other" = "其他";
+"storage.overview.free" = "可用";
+"storage.overview.app" = "本體";
+"storage.overview.cache" = "快取";
+"storage.items.header" = "照片快取佔用";
+"storage.items.footer" = "每列顯示該照片佔用的快取總量，點按可預覽，往左滑可單獨刪除；暫存檔案計入 RetroLive 快取。";
+"storage.items.empty" = "暫無快取照片";
 "storage.cache.note" = "預覽與匯入檔案。清理快取會保留配對記錄及所有照片。";
 "storage.cleanup.action" = "清理快取";
 "storage.cleanup.confirm.title" = "清理 RetroLive 快取？";
@@ -183,7 +190,7 @@
 "product.slogan" = "用舊 iPhone 拍攝，\n在新 iPhone 重溫";
 "product.old_phone" = "舊 iPhone（任選一款相機）";
 "product.camera.description" = "iOS 6 風格相機";
-"product.classic.description" = "iOS 7/8 風格相機，主畫面顯示為 RetroLive";
+"product.classic.description" = "iOS 7/8 風格相機";
 "product.about" = "關於 RetroLive";
 "product.version" = "版本 %@";
 "product.help" = "使用指南";

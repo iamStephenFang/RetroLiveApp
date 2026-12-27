@@ -11,6 +11,13 @@ struct AssembledAsset: Sendable {
     let pairedVideoURL: URL?
 }
 
+/// Storage occupied by one committed assembly directory, with the photo used for previews.
+struct CommittedAssemblyStorageEntry: Equatable, Sendable {
+    let bytes: Int64
+    let photoURL: URL
+    let pairedVideoURL: URL
+}
+
 enum LivePhotoAssemblyError: Error, LocalizedError {
     case invalidStillTime
     case imageSource
@@ -312,6 +319,34 @@ actor LivePhotoAssembler {
             try directorySize(rootURL.appendingPathComponent("Assets", isDirectory: true)),
             try directorySize(rootURL.appendingPathComponent("Temporary", isDirectory: true))
         )
+    }
+
+    /// Lists the allocated size and preview photo of each committed assembly keyed by asset identifier.
+    func committedAssemblyStorageUsage() throws -> [String: CommittedAssemblyStorageEntry] {
+        let assetsRoot = rootURL.appendingPathComponent("Assets", isDirectory: true)
+        var usage: [String: CommittedAssemblyStorageEntry] = [:]
+        for directory in try childDirectories(at: assetsRoot) {
+            let assetId = directory.lastPathComponent
+            guard UUID(uuidString: assetId) != nil else { continue }
+            usage[assetId] = CommittedAssemblyStorageEntry(
+                bytes: try directorySize(directory),
+                photoURL: directory.appendingPathComponent("paired-photo.jpg"),
+                pairedVideoURL: directory.appendingPathComponent("paired-video.mov")
+            )
+        }
+        return usage
+    }
+
+    /// Removes one committed assembly unless it is still being assembled or protected by the active queue.
+    func removeCommittedAssembly(assetId: String) throws {
+        guard UUID(uuidString: assetId) != nil,
+              !activeAssetIds.contains(assetId) else { return }
+        let directory = rootURL
+            .appendingPathComponent("Assets", isDirectory: true)
+            .appendingPathComponent(assetId, isDirectory: true)
+        if fileManager.fileExists(atPath: directory.path) {
+            try fileManager.removeItem(at: directory)
+        }
     }
 
     func removeAllCommittedAssemblies(excluding protectedAssetIds: Set<String>) throws {

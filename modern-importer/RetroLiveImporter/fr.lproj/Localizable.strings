@@ -64,7 +64,14 @@
 "queue.unknown_error" = "L’élément n’a pas pu être traité.";
 "storage.title" = "Stockage";
 "storage.usage" = "Utilisation";
-"storage.cache" = "Cache RetroLive";
+"storage.overview.used" = "Utilisé : %@ / %@";
+"storage.overview.other" = "Autre";
+"storage.overview.free" = "Disponible";
+"storage.overview.app" = "Application";
+"storage.overview.cache" = "Cache";
+"storage.items.header" = "Photos en cache";
+"storage.items.footer" = "Chaque ligne indique le cache total conservé pour une photo ; touchez pour l’afficher, balayez vers la gauche pour la supprimer. Les fichiers temporaires sont inclus dans le cache RetroLive.";
+"storage.items.empty" = "Aucune photo en cache";
 "storage.cache.note" = "Fichiers d’aperçu et d’importation. Vider le cache conserve les jumelages et toutes les photos.";
 "storage.cleanup.action" = "Vider le cache";
 "storage.cleanup.confirm.title" = "Vider le cache RetroLive ?";
@@ -183,7 +190,7 @@
 "product.slogan" = "Capturez avec un ancien iPhone.\nRevivez l’instant sur un nouveau.";
 "product.old_phone" = "Ancien iPhone (choisissez l’une des deux caméras)";
 "product.camera.description" = "Appareil photo de style iOS 6";
-"product.classic.description" = "Appareil photo de style iOS 7/8, nommé RetroLive sur l’écran d’accueil";
+"product.classic.description" = "Appareil photo de style iOS 7/8";
 "product.about" = "À propos de RetroLive";
 "product.version" = "Version %@";
 "product.help" = "Aide et guides";

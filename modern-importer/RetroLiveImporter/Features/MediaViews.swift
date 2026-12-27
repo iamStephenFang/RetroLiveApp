@@ -221,6 +221,197 @@ struct ImportedAssetPreviewView: View {
     }
 }
 
+/// Full-screen preview for a photo or assembled Live Photo kept in the import cache.
+struct StorageAssetPreviewView: View {
+    @ObservedObject var model: ImporterViewModel
+    let item: ImportPhotoStorageItem
+    let thumbnail: UIImage?
+
+    @State private var image: UIImage?
+    @State private var livePhoto: PHLivePhoto?
+    @State private var error: String?
+    @State private var isZoomed = false
+    @State private var isImporting = false
+    @State private var actionError: String?
+
+    var body: some View {
+        ZStack {
+            if let livePhoto {
+                ZoomableLivePhotoView(
+                    livePhoto: livePhoto,
+                    aspectSize: image?.size ?? livePhoto.size,
+                    onZoomChange: { isZoomed = $0 }
+                )
+            } else if let image {
+                ZoomableImageView(image: image, onZoomChange: { isZoomed = $0 })
+            } else if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .overlay(alignment: .bottom) {
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                .padding(16)
+                        } else {
+                            ProgressView()
+                                .padding(12)
+                                .background(.regularMaterial, in: Circle())
+                                .padding(.bottom, 16)
+                        }
+                    }
+            } else if let error {
+                ContentUnavailableView(
+                    L10n.text("preview.unavailable"),
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(error)
+                )
+            } else {
+                ProgressView(L10n.text("preview.loading"))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RetroPalette.canvas.ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            importBar
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+        }
+        .alert(
+            L10n.text("error.operation_failed"),
+            isPresented: Binding(
+                get: { actionError != nil },
+                set: { if !$0 { actionError = nil } }
+            )
+        ) {
+            Button(L10n.text("common.ok"), role: .cancel) {}
+        } message: {
+            Text(actionError ?? "")
+        }
+        .task(id: item.id) { await load() }
+    }
+
+    @ViewBuilder
+    private var importBar: some View {
+        if model.importedStorageAssetIds.contains(item.assetId) {
+            Label(L10n.text("asset.state.imported"), systemImage: "checkmark.circle.fill")
+                .font(.body.weight(.medium))
+                .foregroundStyle(RetroPalette.secondaryInk)
+                .frame(maxWidth: .infinity, minHeight: 48)
+        } else if model.unconfirmedStorageAssetIds.contains(item.assetId) {
+            Label(L10n.text("asset.state.needs_confirmation"), systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(RetroPalette.secondaryInk)
+                .frame(maxWidth: .infinity, minHeight: 48)
+        } else if model.activeQueueAssetIds.contains(item.assetId) {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(L10n.text("asset.state.importing"))
+            }
+            .font(.subheadline)
+            .foregroundStyle(RetroPalette.secondaryInk)
+            .frame(maxWidth: .infinity, minHeight: 48)
+        } else {
+            Button {
+                guard !isImporting else { return }
+                isImporting = true
+                Task {
+                    do {
+                        try await model.importCachedPhoto(item)
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
+                    isImporting = false
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if isImporting {
+                        ProgressView()
+                            .tint(RetroPalette.canvas)
+                    } else {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    Text(L10n.text("preview.import"))
+                }
+            }
+            .buttonStyle(ImporterPrimaryButtonStyle())
+            .disabled(isImporting)
+            .accessibilityLabel(L10n.text("preview.import"))
+        }
+    }
+
+    private var title: String {
+        guard let date = item.date else { return String(item.assetId.prefix(8)) }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func load() async {
+        let displayURL = item.pairedPhotoURL ?? item.photoURL
+        guard let displayURL else {
+            error = L10n.text("preview.unavailable")
+            return
+        }
+        let aspectRatio = item.pairedPhotoURL == nil ? item.aspectRatio : nil
+        let loadedImage = await Task.detached(priority: .userInitiated) {
+            guard let image = UIImage(contentsOfFile: displayURL.path) else {
+                return nil as UIImage?
+            }
+            guard let aspectRatio else { return image }
+            return ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
+        }.value
+        guard !Task.isCancelled else { return }
+        guard let loadedImage else {
+            error = L10n.text("preview.unavailable")
+            return
+        }
+        image = loadedImage
+
+        guard item.hasMotion,
+              let pairedPhotoURL = item.pairedPhotoURL,
+              let pairedVideoURL = item.pairedVideoURL,
+              FileManager.default.fileExists(atPath: pairedPhotoURL.path),
+              FileManager.default.fileExists(atPath: pairedVideoURL.path) else { return }
+        if let prepared = try? await Self.requestLivePhoto(
+            photoURL: pairedPhotoURL,
+            pairedVideoURL: pairedVideoURL,
+            placeholder: loadedImage
+        ) {
+            guard !Task.isCancelled else { return }
+            isZoomed = false
+            livePhoto = prepared
+        }
+    }
+
+    private static func requestLivePhoto(
+        photoURL: URL,
+        pairedVideoURL: URL,
+        placeholder: UIImage
+    ) async throws -> PHLivePhoto {
+        try await withCheckedThrowingContinuation { continuation in
+            PHLivePhoto.request(
+                withResourceFileURLs: [photoURL, pairedVideoURL],
+                placeholderImage: placeholder,
+                targetSize: .zero,
+                contentMode: .aspectFit
+            ) { livePhoto, info in
+                if info[PHLivePhotoInfoIsDegradedKey] as? Bool == true { return }
+                if let livePhoto {
+                    continuation.resume(returning: livePhoto)
+                } else {
+                    continuation.resume(throwing: LivePhotoAssemblyError.mediaValidation)
+                }
+            }
+        }
+    }
+}
+
 private enum AssetPreviewPage: Hashable, Identifiable {
     case remote(CameraAssetSummary)
     case imported(ImportedLibraryItem, cameraAsset: CameraAssetSummary? = nil)
@@ -245,6 +436,7 @@ private enum AssetPreviewPage: Hashable, Identifiable {
 
 private struct LoadedAssetPreview {
     let page: AssetPreviewPage
+    var placeholder: UIImage?
     var image: UIImage?
     var livePhoto: PHLivePhoto?
     var error: String?
@@ -380,7 +572,7 @@ private struct AssetPreviewBrowser: View {
                 )
             } else if let image = preview?.image {
                 ZoomableImageView(image: image, onZoomChange: { updateZoom($0, for: page) })
-            } else if let thumbnail = thumbnail(for: page) {
+            } else if let thumbnail = preview?.placeholder ?? thumbnail(for: page) {
                 Image(uiImage: thumbnail)
                     .resizable()
                     .scaledToFit()
@@ -433,6 +625,15 @@ private struct AssetPreviewBrowser: View {
             switch page {
             case .remote(let asset):
                 guard let cameraModel else { return }
+                let aspectRatio = try await cameraModel.aspectRatio(for: asset)
+                try Task.checkCancellation()
+                if let thumbnail = thumbnail(for: page) {
+                    let placeholder = await Task.detached(priority: .userInitiated) {
+                        ImageFraming.croppedImage(thumbnail, aspectRatio: aspectRatio)
+                    }.value
+                    try Task.checkCancellation()
+                    loaded = LoadedAssetPreview(page: page, placeholder: placeholder)
+                }
                 if asset.hasMotion == true {
                     let result = try await cameraModel.livePhotoPreview(for: asset)
                     try Task.checkCancellation()

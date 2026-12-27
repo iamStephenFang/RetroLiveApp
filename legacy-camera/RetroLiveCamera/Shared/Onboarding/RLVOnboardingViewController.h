@@ -12,4 +12,9 @@
 
 @property (nonatomic, weak) id<RLVOnboardingViewControllerDelegate> delegate;
 
+/// The location step is optional and only meaningful before a system decision.
++ (BOOL)shouldOfferLocationAccess;
+/// Opens only the location step for upgrades or a later visit from Settings.
+- (id)initForLocation;
+
 @end

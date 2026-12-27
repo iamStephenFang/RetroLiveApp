@@ -32,7 +32,15 @@
     [self setNeedsDisplay];
 }
 
+- (void)setIconRotation:(CGFloat)iconRotation
+{
+    if (_iconRotation == iconRotation) return;
+    _iconRotation = iconRotation;
+    [self setNeedsDisplay];
+}
+
 @synthesize capturing = _capturing;
+@synthesize iconRotation = _iconRotation;
 
 @end
 
@@ -116,17 +124,19 @@
 
     UIColor *iconColor = self.enabled ? [UIColor colorWithWhite:0.15 alpha:1.0]
                                       : [UIColor colorWithWhite:0.34 alpha:1.0];
+    CGContextSaveGState(context);
+    CGContextTranslateCTM(context, CGRectGetMidX(rect), CGRectGetMidY(rect) + 1.0);
+    CGContextRotateCTM(context, self.iconRotation);
     [iconColor setFill];
-    CGFloat centerX = CGRectGetMidX(rect);
-    CGFloat centerY = CGRectGetMidY(rect) + 1.0;
     UIBezierPath *cameraBody = [UIBezierPath bezierPathWithRoundedRect:
-        CGRectMake(centerX - 11.0, centerY - 6.0, 22.0, 13.0) cornerRadius:2.5];
+        CGRectMake(-11.0, -6.0, 22.0, 13.0) cornerRadius:2.5];
     [cameraBody fill];
-    UIRectFill(CGRectMake(centerX - 5.0, centerY - 9.0, 10.0, 4.0));
+    UIRectFill(CGRectMake(-5.0, -9.0, 10.0, 4.0));
     [[UIColor colorWithWhite:0.72 alpha:1.0] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(centerX - 4.0, centerY - 4.0, 8.0, 8.0)] fill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(-4.0, -4.0, 8.0, 8.0)] fill];
     [iconColor setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(centerX - 2.5, centerY - 2.5, 5.0, 5.0)] fill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(-2.5, -2.5, 5.0, 5.0)] fill];
+    CGContextRestoreGState(context);
 }
 
 @end

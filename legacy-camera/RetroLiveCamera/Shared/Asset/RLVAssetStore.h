@@ -33,6 +33,14 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
                            event:(RLVCaptureEvent *)event
                     capabilities:(RLVDeviceCapabilities *)capabilities
                       completion:(void (^)(RLVAsset *asset, NSError *error))completion;
+/// Atomically replaces a committed asset's photo and optional motion data with
+/// filtered versions, regenerating its thumbnail and updating Manifest hashes/lengths.
+/// `motionData` must be nil for a photo-only asset and non-nil when the asset has motion.
+/// The completion block is delivered on the main thread with exactly one of asset or error.
+- (void)updateAsset:(RLVAsset *)asset
+      withPhotoData:(NSData *)photoData
+         motionData:(NSData *)motionData
+         completion:(void (^)(RLVAsset *asset, NSError *error))completion;
 /// Synchronously returns committed assets ordered newest first.
 ///
 /// - Parameter error: Receives a filesystem or validation error, or may be `NULL`.
@@ -52,11 +60,18 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
 - (NSString *)captionForAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Saves the local caption atomically. An empty string clears the caption.
 - (BOOL)setCaption:(NSString *)caption forAsset:(RLVAsset *)asset error:(NSError **)error;
+/// Normalizes and persists a user-selected motion still-frame time in `motion.stillImageTimeSeconds`.
+/// Original photo, motion, thumbnail bytes, and all other Manifest fields remain unchanged.
+- (BOOL)setStillImageTimeSeconds:(NSTimeInterval)stillTime forAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Permanently removes the supplied committed asset directory.
 - (BOOL)deleteAsset:(RLVAsset *)asset error:(NSError **)error;
 /// Verifies required files and Manifest V1 length/hash metadata without modifying the asset.
 - (BOOL)validateAssetAtURL:(NSURL *)assetURL error:(NSError **)error;
 /// Removes abandoned staging data while preserving every committed asset.
 - (void)recoverIncompleteAssets;
+/// Recursively totals every file the store owns beneath its root (committed assets and staging data).
+- (unsigned long long)storageUsageBytes;
+/// Recursively totals every file inside one committed asset directory (photo, motion, thumbnail, manifest, caption).
+- (unsigned long long)storageUsageBytesForAsset:(RLVAsset *)asset;
 
 @end

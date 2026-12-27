@@ -22,7 +22,9 @@ for icon in icons {
         let pixelSize = logicalSize * CGFloat(scale)
         // Leave a small optical margin so wide/tall symbols are not clipped by
         // the fixed 24-point fallback canvas.
-        let pointConfiguration = NSImage.SymbolConfiguration(pointSize: 18 * CGFloat(scale), weight: .semibold)
+        // Balance the solid bolts with the outlined filter and Live controls.
+        let pointSize: CGFloat = icon.fileName.hasPrefix("RLVFlash") ? 15.5 : 18
+        let pointConfiguration = NSImage.SymbolConfiguration(pointSize: pointSize * CGFloat(scale), weight: .semibold)
         let colorConfiguration = NSImage.SymbolConfiguration(paletteColors: [.white, .white, .white])
         guard let base = NSImage(systemSymbolName: icon.symbolName, accessibilityDescription: nil),
               let symbol = base.withSymbolConfiguration(pointConfiguration.applying(colorConfiguration)) else {

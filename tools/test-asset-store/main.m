@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
 #import "RLVAssetStore.h"
+#import "RLVFrameSelection.h"
 
 static NSData *RLVCreateTestJPEG(void)
 {
@@ -22,6 +23,63 @@ static NSData *RLVCreateTestJPEG(void)
     CGContextRelease(context);
     CGColorSpaceRelease(space);
     return finalized ? data : nil;
+}
+
+static NSData *RLVCreateUpdatedTestJPEG(void)
+{
+    unsigned char pixels[16] = {
+        255, 255, 0, 255, 255, 0, 255, 255,
+        0, 255, 255, 255, 128, 128, 128, 255
+    };
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels, 2, 2, 8, 8, space,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    NSMutableData *data = [NSMutableData data];
+    CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data,
+        CFSTR("public.jpeg"), 1, NULL);
+    CGImageDestinationAddImage(destination, image, NULL);
+    BOOL finalized = CGImageDestinationFinalize(destination);
+    CFRelease(destination);
+    CGImageRelease(image);
+    CGContextRelease(context);
+    CGColorSpaceRelease(space);
+    return finalized ? data : nil;
+}
+
+static void RLVWriteTestManifest(RLVAssetStore *store, NSString *assetId, id manifest)
+{
+    NSURL *directory = [[store assetsURL] URLByAppendingPathComponent:assetId isDirectory:YES];
+    [[NSFileManager defaultManager] createDirectoryAtURL:directory
+                             withIntermediateDirectories:NO attributes:nil error:NULL];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:manifest options:0 error:NULL];
+    [data writeToURL:[directory URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+}
+
+static void RLVExpectUpdateRejected(RLVAssetStore *store, NSString *assetId,
+                                    id manifest, const char *failureMessage)
+{
+    RLVWriteTestManifest(store, assetId, manifest);
+    RLVAsset *asset = [[RLVAsset alloc] init];
+    asset.assetId = assetId;
+    asset.photoURL = [[store assetsURL] URLByAppendingPathComponent:assetId isDirectory:YES];
+    asset.photoURL = [asset.photoURL URLByAppendingPathComponent:@"photo.jpg"];
+    __block BOOL completed = NO;
+    __block RLVAsset *result = nil;
+    __block NSError *error = nil;
+    [store updateAsset:asset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+            completion:^(RLVAsset *updated, NSError *updateError) {
+        result = updated;
+        error = updateError;
+        completed = YES;
+    }];
+    while (!completed) {
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    if (result || !error) {
+        fprintf(stderr, "FAIL %s\n", failureMessage);
+        exit(1);
+    }
 }
 
 int main(void)
@@ -110,6 +168,103 @@ int main(void)
             return 1;
         }
 
+        NSTimeInterval maximumStillTime = RLVMaximumStillTime(3.0);
+        if (!(maximumStillTime > 0.0 && maximumStillTime < 3.0) ||
+            fabs(maximumStillTime - (3.0 - 1.0 / 30.0)) > 1e-9 ||
+            RLVMaximumStillTime(0.0) != 0.0 || RLVMaximumStillTime(-1.0) != 0.0 ||
+            RLVNormalizedStillTime(-1.0, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(0.0, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(NAN, 3.0) != 0.0 ||
+            RLVNormalizedStillTime(1.25, 3.0) != 1.25 ||
+            RLVNormalizedStillTime(3.0, 3.0) != maximumStillTime ||
+            RLVNormalizedStillTime(30.0, 3.0) != maximumStillTime ||
+            RLVNormalizedStillTime(1.0, 0.0) != 0.0 ||
+            !(RLVMaximumStillTime(0.01) > 0.0 && RLVMaximumStillTime(0.01) < 0.01)) {
+            fprintf(stderr, "FAIL still-time frame selection normalization\n");
+            return 1;
+        }
+        NSData *originalMotion = [NSData dataWithContentsOfURL:committedAsset.motionURL];
+        NSData *originalThumbnail = [NSData dataWithContentsOfURL:committedAsset.thumbnailURL];
+        if (![store setStillImageTimeSeconds:2.25 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - 2.25) > 1e-9 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError]) {
+            fprintf(stderr, "FAIL frame selection persistence: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
+        NSData *updatedManifestData = [NSData dataWithContentsOfURL:committedAsset.manifestURL];
+        NSDictionary *updatedManifest = [NSJSONSerialization JSONObjectWithData:updatedManifestData options:0 error:&commitError];
+        NSMutableDictionary *expectedManifest = [manifest mutableCopy];
+        NSMutableDictionary *expectedMotion = [motion mutableCopy];
+        [expectedMotion setObject:@(2.25) forKey:@"stillImageTimeSeconds"];
+        [expectedManifest setObject:expectedMotion forKey:@"motion"];
+        if (![updatedManifest isEqualToDictionary:expectedManifest] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.photoURL] isEqualToData:originalPhoto] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.motionURL] isEqualToData:originalMotion] ||
+            ![[NSData dataWithContentsOfURL:committedAsset.thumbnailURL] isEqualToData:originalThumbnail]) {
+            fprintf(stderr, "FAIL frame selection manifest scope or media immutability\n");
+            return 1;
+        }
+        commitError = nil;
+        if (![store setStillImageTimeSeconds:99.0 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - maximumStillTime) > 1e-6 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError] ||
+            ![store setStillImageTimeSeconds:-5.0 forAsset:committedAsset error:&commitError] ||
+            committedAsset.stillImageTimeSeconds != 0.0 ||
+            ![store validateAssetAtURL:committedDirectory error:&commitError] ||
+            ![store setStillImageTimeSeconds:1.25 forAsset:committedAsset error:&commitError] ||
+            fabs(committedAsset.stillImageTimeSeconds - 1.25) > 1e-9) {
+            fprintf(stderr, "FAIL frame selection clamp validation: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
+        unsigned long long expectedUsage = 0;
+        NSArray *committedResources = [NSArray arrayWithObjects:
+            committedAsset.photoURL, committedAsset.thumbnailURL, committedAsset.motionURL,
+            committedAsset.manifestURL, nil];
+        for (NSURL *resourceURL in committedResources) {
+            NSDictionary *resourceAttributes = [[NSFileManager defaultManager]
+                attributesOfItemAtPath:[resourceURL path] error:NULL];
+            expectedUsage += [[resourceAttributes objectForKey:NSFileSize] unsignedLongLongValue];
+        }
+        if (expectedUsage == 0 || [store storageUsageBytes] != expectedUsage) {
+            fprintf(stderr, "FAIL storage usage total\n");
+            return 1;
+        }
+        if ([store storageUsageBytesForAsset:committedAsset] != expectedUsage) {
+            fprintf(stderr, "FAIL asset storage usage total\n");
+            return 1;
+        }
+
+        NSData *motionUpdatedPhoto = RLVCreateUpdatedTestJPEG();
+        NSData *motionUpdatedData = [@"updated-motion-payload" dataUsingEncoding:NSUTF8StringEncoding];
+        __block RLVAsset *motionUpdatedAsset = nil;
+        __block NSError *motionUpdateError = nil;
+        __block BOOL motionUpdateCompleted = NO;
+        [store updateAsset:committedAsset withPhotoData:motionUpdatedPhoto motionData:motionUpdatedData completion:^(RLVAsset *asset, NSError *error) {
+            motionUpdatedAsset = asset;
+            motionUpdateError = error;
+            motionUpdateCompleted = YES;
+        }];
+        while (!motionUpdateCompleted) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (!motionUpdatedAsset || motionUpdateError || ![motionUpdatedAsset hasMotion] ||
+            fabs(motionUpdatedAsset.stillImageTimeSeconds - 1.25) > 1e-9 ||
+            ![[NSData dataWithContentsOfURL:motionUpdatedAsset.photoURL] isEqualToData:motionUpdatedPhoto] ||
+            ![[NSData dataWithContentsOfURL:motionUpdatedAsset.motionURL] isEqualToData:motionUpdatedData] ||
+            ![store validateAssetAtURL:committedDirectory error:&motionUpdateError]) {
+            fprintf(stderr, "FAIL motion asset media update: %s\n", [[motionUpdateError description] UTF8String]);
+            return 1;
+        }
+        NSDictionary *motionUpdatedManifest = [NSJSONSerialization JSONObjectWithData:
+            [NSData dataWithContentsOfURL:motionUpdatedAsset.manifestURL] options:0 error:&motionUpdateError];
+        NSDictionary *motionUpdatedMetadata = [motionUpdatedManifest objectForKey:@"motion"];
+        if (![motionUpdatedManifest isKindOfClass:[NSDictionary class]] ||
+            ![[motionUpdatedMetadata objectForKey:@"stillImageTimeSeconds"] isKindOfClass:[NSNumber class]] ||
+            fabs([[motionUpdatedMetadata objectForKey:@"stillImageTimeSeconds"] doubleValue] - 1.25) > 1e-9) {
+            fprintf(stderr, "FAIL motion asset media update preserves selected frame\n");
+            return 1;
+        }
+
         RLVCaptureEvent *photoEvent = [[RLVCaptureEvent alloc] init];
         photoEvent.assetId = [[[NSUUID UUID] UUIDString] uppercaseString];
         photoEvent.shutterTimestamp = [NSDate dateWithTimeIntervalSince1970:1786190401.125];
@@ -138,6 +293,12 @@ int main(void)
             fprintf(stderr, "FAIL photo-only manifest semantics\n");
             return 1;
         }
+        commitError = nil;
+        if ([store setStillImageTimeSeconds:0.5 forAsset:committedAsset error:&commitError] || commitError == nil ||
+            ![[NSData dataWithContentsOfURL:committedAsset.manifestURL] isEqualToData:photoManifestData]) {
+            fprintf(stderr, "FAIL frame selection photo-only boundary\n");
+            return 1;
+        }
         NSString *caption = @"拍摄说明 • Photo caption";
         NSURL *photoDirectory = [committedAsset.photoURL URLByDeletingLastPathComponent];
         if ([store captionForAsset:committedAsset] != nil ||
@@ -149,15 +310,61 @@ int main(void)
             return 1;
         }
 
+        NSData *updatedPhoto = RLVCreateUpdatedTestJPEG();
+        __block RLVAsset *updatedAsset = nil;
+        __block NSError *updateError = nil;
+        __block BOOL updateCompleted = NO;
+        [store updateAsset:committedAsset withPhotoData:updatedPhoto motionData:nil completion:^(RLVAsset *asset, NSError *error) {
+            updatedAsset = asset;
+            updateError = error;
+            updateCompleted = YES;
+        }];
+        while (!updateCompleted) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        BOOL updatePhotoOK = updatedAsset && [[NSData dataWithContentsOfURL:updatedAsset.photoURL] isEqualToData:updatedPhoto];
+        BOOL updateValidateOK = updatedAsset && [store validateAssetAtURL:photoDirectory error:&updateError];
+        if (!updatedAsset || updateError || ![updatedAsset isComplete] || [updatedAsset hasMotion] ||
+            !updatePhotoOK || !updateValidateOK) {
+            fprintf(stderr, "FAIL asset media update: %s photo=%d validate=%d updated=%d complete=%d\n",
+                [[updateError description] UTF8String], updatePhotoOK, updateValidateOK,
+                updatedAsset != nil, [updatedAsset isComplete]);
+            return 1;
+        }
+        NSDictionary *photoUpdatedManifest = [NSJSONSerialization JSONObjectWithData:
+            [NSData dataWithContentsOfURL:updatedAsset.manifestURL] options:0 error:&updateError];
+        if (![photoUpdatedManifest isKindOfClass:[NSDictionary class]] ||
+            ![[photoUpdatedManifest objectForKey:@"createdAt"] isEqual:[photoManifest objectForKey:@"createdAt"]] ||
+            [photoUpdatedManifest objectForKey:@"motion"] != nil ||
+            ![[store captionForAsset:updatedAsset] isEqualToString:caption]) {
+            fprintf(stderr, "FAIL updated manifest or caption preservation\n");
+            return 1;
+        }
+
         NSURL *partial = [[store temporaryURL] URLByAppendingPathComponent:@"PARTIAL" isDirectory:YES];
         [[NSFileManager defaultManager] createDirectoryAtURL:partial withIntermediateDirectories:NO attributes:nil error:NULL];
         [@"partial" writeToURL:[partial URLByAppendingPathComponent:@"photo.jpg"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        // Simulate a crash after the original directory was moved aside and
+        // before the staged directory was moved into place.
+        NSURL *backupURL = [[store temporaryURL] URLByAppendingPathComponent:
+            [@"backup." stringByAppendingString:photoEvent.assetId] isDirectory:YES];
+        if (![[NSFileManager defaultManager] moveItemAtURL:photoDirectory toURL:backupURL error:&commitError]) {
+            fprintf(stderr, "FAIL could not stage backup recovery fixture: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
         RLVAssetStore *restartedStore = [[RLVAssetStore alloc] initWithDocumentsURL:documentsURL];
         // The store now schedules recovery on its serial file queue so startup
         // is not blocked. The first catalog read is ordered after recovery.
         [restartedStore loadAssets:&commitError];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:[photoDirectory path]] ||
+            [[NSFileManager defaultManager] fileExistsAtPath:[backupURL path]]) {
+            fprintf(stderr, "FAIL backup recovery did not restore the original asset directory\n");
+            return 1;
+        }
         RLVAsset *reopenedPhoto = [restartedStore loadAssetWithIdentifier:photoEvent.assetId error:&commitError];
-        if (![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
+        RLVAsset *reopenedMotion = [restartedStore loadAssetWithIdentifier:event.assetId error:&commitError];
+        if (!reopenedMotion || fabs(reopenedMotion.stillImageTimeSeconds - 1.25) > 1e-9 ||
+            ![[restartedStore captionForAsset:reopenedPhoto] isEqualToString:caption] ||
             ![restartedStore setCaption:@"" forAsset:reopenedPhoto error:&commitError] ||
             [[restartedStore captionForAsset:reopenedPhoto] length] != 0) {
             fprintf(stderr, "FAIL caption reload or clear\n");
@@ -210,6 +417,103 @@ int main(void)
             fprintf(stderr, "FAIL caption store boundary or deletion\n");
             return 1;
         }
+
+        NSString *badManifestId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSURL *badManifestDir = [[store assetsURL] URLByAppendingPathComponent:badManifestId isDirectory:YES];
+        [[NSFileManager defaultManager] createDirectoryAtURL:badManifestDir withIntermediateDirectories:NO attributes:nil error:NULL];
+        [RLVCreateTestJPEG() writeToURL:[badManifestDir URLByAppendingPathComponent:@"photo.jpg"] atomically:YES];
+        NSData *arrayManifest = [NSJSONSerialization dataWithJSONObject:@[@"not-a-dictionary"] options:0 error:NULL];
+        [arrayManifest writeToURL:[badManifestDir URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+        RLVAsset *badManifestAsset = [[RLVAsset alloc] init];
+        badManifestAsset.assetId = badManifestId;
+        badManifestAsset.photoURL = [badManifestDir URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL badManifestDone = NO;
+        __block RLVAsset *badManifestResult = nil;
+        __block NSError *badManifestError = nil;
+        [store updateAsset:badManifestAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            badManifestResult = asset;
+            badManifestError = error;
+            badManifestDone = YES;
+        }];
+        while (!badManifestDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (badManifestResult || !badManifestError) {
+            fprintf(stderr, "FAIL non-dictionary manifest update was not rejected\n");
+            return 1;
+        }
+
+        NSString *missingPhotoId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSURL *missingPhotoDir = [[store assetsURL] URLByAppendingPathComponent:missingPhotoId isDirectory:YES];
+        [[NSFileManager defaultManager] createDirectoryAtURL:missingPhotoDir withIntermediateDirectories:NO attributes:nil error:NULL];
+        [RLVCreateTestJPEG() writeToURL:[missingPhotoDir URLByAppendingPathComponent:@"photo.jpg"] atomically:YES];
+        NSMutableDictionary *missingPhotoManifest = [photoManifest mutableCopy];
+        [missingPhotoManifest setObject:missingPhotoId forKey:@"assetId"];
+        [missingPhotoManifest removeObjectForKey:@"photo"];
+        NSData *missingPhotoData = [NSJSONSerialization dataWithJSONObject:missingPhotoManifest options:0 error:NULL];
+        [missingPhotoData writeToURL:[missingPhotoDir URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+        RLVAsset *missingPhotoAsset = [[RLVAsset alloc] init];
+        missingPhotoAsset.assetId = missingPhotoId;
+        missingPhotoAsset.photoURL = [missingPhotoDir URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL missingPhotoDone = NO;
+        __block RLVAsset *missingPhotoResult = nil;
+        __block NSError *missingPhotoError = nil;
+        [store updateAsset:missingPhotoAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            missingPhotoResult = asset;
+            missingPhotoError = error;
+            missingPhotoDone = YES;
+        }];
+        while (!missingPhotoDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (missingPhotoResult || !missingPhotoError) {
+            fprintf(stderr, "FAIL manifest without photo dictionary was not rejected\n");
+            return 1;
+        }
+
+        NSString *wrongAssetIdType = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *wrongAssetIdManifest = [photoManifest mutableCopy];
+        [wrongAssetIdManifest setObject:@(12345) forKey:@"assetId"];
+        RLVExpectUpdateRejected(store, wrongAssetIdType, wrongAssetIdManifest,
+                                "non-string manifest assetId was not rejected");
+
+        NSString *badThumbnailId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *badThumbnailManifest = [photoManifest mutableCopy];
+        [badThumbnailManifest setObject:badThumbnailId forKey:@"assetId"];
+        [badThumbnailManifest setObject:@[@"not-a-dictionary"] forKey:@"thumbnail"];
+        RLVExpectUpdateRejected(store, badThumbnailId, badThumbnailManifest,
+                                "non-dictionary thumbnail manifest was not rejected");
+
+        NSString *nullThumbnailId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *nullThumbnailManifest = [photoManifest mutableCopy];
+        [nullThumbnailManifest setObject:nullThumbnailId forKey:@"assetId"];
+        [nullThumbnailManifest setObject:[NSNull null] forKey:@"thumbnail"];
+        RLVWriteTestManifest(store, nullThumbnailId, nullThumbnailManifest);
+        RLVAsset *nullThumbnailAsset = [[RLVAsset alloc] init];
+        nullThumbnailAsset.assetId = nullThumbnailId;
+        nullThumbnailAsset.photoURL = [[store assetsURL] URLByAppendingPathComponent:nullThumbnailId
+                                                                         isDirectory:YES];
+        nullThumbnailAsset.photoURL = [nullThumbnailAsset.photoURL URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL nullThumbnailDone = NO;
+        __block RLVAsset *nullThumbnailResult = nil;
+        __block NSError *nullThumbnailError = nil;
+        [store updateAsset:nullThumbnailAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            nullThumbnailResult = asset;
+            nullThumbnailError = error;
+            nullThumbnailDone = YES;
+        }];
+        while (!nullThumbnailDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (!nullThumbnailResult || nullThumbnailError || !nullThumbnailResult.thumbnailURL ||
+            ![store validateAssetAtURL:[[nullThumbnailResult photoURL] URLByDeletingLastPathComponent] error:NULL]) {
+            fprintf(stderr, "FAIL null thumbnail manifest update: %s\n", [[nullThumbnailError description] UTF8String]);
+            return 1;
+        }
+
         [[NSFileManager defaultManager] removeItemAtURL:documentsURL error:NULL];
         printf("PASS asset transactions: motion, photo-only, captions, validation, filtering, recovery, deletion boundary\n");
     }

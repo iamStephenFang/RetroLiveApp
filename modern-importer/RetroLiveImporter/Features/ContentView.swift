@@ -8,6 +8,7 @@ enum RetroPalette {
     static let destructive = Color(uiColor: .systemRed)
     static let success = Color(uiColor: .systemGreen)
     static let mustard = Color(red: 0.95, green: 0.65, blue: 0.12)
+    static let cacheBlue = Color(red: 0.35, green: 0.56, blue: 0.88)
 }
 
 struct ImporterPrimaryButtonStyle: ButtonStyle {
@@ -88,6 +89,7 @@ struct ContentView: View {
     @State private var previewAsset: CameraAssetSummary?
     @State private var showsDeviceConnectionGuide = false
     @State private var showsPairingScanner = false
+    @State private var browserItem: InAppBrowserItem?
 
     private let assetGridColumns = [
         GridItem(.adaptive(minimum: 104), spacing: 8)
@@ -203,6 +205,7 @@ struct ContentView: View {
                             RemoteAssetPreviewView(model: model, libraryModel: libraryModel, asset: asset)
                         }
                 }
+                .inAppBrowser(item: $browserItem)
         }
     }
 
@@ -421,7 +424,9 @@ struct ContentView: View {
     }
 
     private var cameraInstallationLink: some View {
-        Link(destination: RetroLiveHelpLinks.cameraInstallation) {
+        Button {
+            browserItem = InAppBrowserItem(url: RetroLiveHelpLinks.cameraInstallation)
+        } label: {
             HStack(spacing: 5) {
                 Text(L10n.text("product.get_camera"))
                 Image(systemName: "arrow.up.right")

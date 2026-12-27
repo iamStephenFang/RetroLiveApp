@@ -38,10 +38,18 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | Component | Owns | Must not own |
 | --- | --- | --- |
 | Legacy and Classic UI | Layout, gestures, navigation, and user-visible state | AVFoundation device configuration or asset paths |
-| `RLVCaptureController` | Capture session, inputs/outputs, still and rolling-motion capture | Permanent asset-directory commits |
+| `RLVPreviewInteractionController` | Focus and zoom gesture recognition, feedback request identity, and preview hit-testing | Device configuration, retained zoom factors, or the camera session |
+| `RLVFocusReticleView`, `RLVZoomIndicatorView`, `RLVLiveCaptureIndicatorView` | Self-managed indicator presentation, animation, and accessibility text | Camera state, capture requests, or layout of sibling controls |
+| `RLVThumbnailLoader` | Manifest/asset lookup, downsampled thumbnail decoding, and stale-request cancellation | View updates or queue ownership beyond its own work |
+| `RLVCaptureController` | Capture session, inputs/outputs, audio fallback session, still and rolling-motion capture, zoom capability clamping, active filter and shutter-time snapshot | Permanent asset-directory commits |
+| `RLVCameraFilter` and `RLVFilterPipeline` | Filter catalogues, Classic Core Image effects, Legacy vImage transforms and JPEG filtering | Camera session lifecycle, UI, or asset paths |
+| `RLVFilteredPreviewRenderer` | Coalesced preview delivery via Classic GLKView or Legacy CGImage | Camera state, view layout, or capture requests |
+| `RLVFrameMovieRecorder` | Rolling-movie sample encoding, software center-crop zoom, active-filter frame transformation, and audio/video muxing | Camera session lifecycle or permanent asset commits |
 | `RLVCameraOrientationCoordinator` | Preview, capture, Manifest, movie, and control orientation mapping | Media storage |
-| `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, and committed-asset discovery | Camera session or HTTP request parsing |
+| `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, committed-asset discovery, and explicit still-time metadata updates | Camera session or HTTP request parsing |
 | `RLVManifest` and parsers | Cross-device metadata contract | Media-byte trust without length/hash verification |
+| `RLVFrameSelection` | Still-frame time normalization for motion clips | UI state, AVFoundation decoding, or Manifest writes |
+| `RLVFramePickerViewController` | Modal frame selection UI, scrubber state, and background frame extraction | Committed asset writes or Manifest persistence |
 | `RLVTransferRouter` | Authorization, pagination, UUID validation, optional resources, and byte ranges | Socket lifecycle or direct unvalidated path construction |
 | `RLVTransferService` | Listening socket, Bonjour, request parsing, and streaming | Asset discovery rules |
 | `CameraAPIClient` | API requests, responses, authorization, and pagination | Download-cache commits |

@@ -64,7 +64,14 @@
 "queue.unknown_error" = "項目を処理できませんでした。";
 "storage.title" = "ストレージ";
 "storage.usage" = "使用量";
-"storage.cache" = "RetroLiveキャッシュ";
+"storage.overview.used" = "%@ / %@ を使用中";
+"storage.overview.other" = "その他";
+"storage.overview.free" = "空き";
+"storage.overview.app" = "アプリ本体";
+"storage.overview.cache" = "キャッシュ";
+"storage.items.header" = "写真キャッシュの使用量";
+"storage.items.footer" = "各行は写真ごとに保持されているキャッシュの合計です。タップでプレビュー、左にスワイプで個別に削除できます。一時ファイルは RetroLive キャッシュに含まれます。";
+"storage.items.empty" = "キャッシュされた写真はありません";
 "storage.cache.note" = "プレビューと読み込みのファイルです。消去してもペアリングと写真は保持されます。";
 "storage.cleanup.action" = "キャッシュを消去";
 "storage.cleanup.confirm.title" = "RetroLiveのキャッシュを消去しますか？";
@@ -183,7 +190,7 @@
 "product.slogan" = "古いiPhoneで撮る。\n新しいiPhoneでよみがえる。";
 "product.old_phone" = "古いiPhone（いずれかのカメラを選択）";
 "product.camera.description" = "iOS 6風のカメラ";
-"product.classic.description" = "iOS 7/8風のカメラ。ホーム画面ではRetroLiveと表示されます";
+"product.classic.description" = "iOS 7/8風のカメラ";
 "product.about" = "RetroLiveについて";
 "product.version" = "バージョン %@";
 "product.help" = "ヘルプとガイド";

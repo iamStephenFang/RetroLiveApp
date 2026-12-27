@@ -37,6 +37,8 @@ tears it down before preparing the newly settled asset.
    insufficient drag returns to the current page.
 3. At the first and last asset, dragging may show the normal short scroll-view
    resistance but must not settle on an empty page or change the selection.
+   The missing side is not part of the scroll view's content width, so the
+   resistance comes from the scroll view's own edge bounce.
 4. Rapid swipes cannot skip assets, display a stale image, or attach playback to
    the wrong asset.
 5. A single asset disables paging while all fixed controls remain usable.
@@ -51,6 +53,11 @@ tears it down before preparing the newly settled asset.
    the generic interaction-pause path. This remains available when the saved
    mode is Still, where the press temporarily plays the motion and release
    returns to the still. Starting a horizontal drag stops playback first.
+9. The fixed bottom toolbar tracks the phone's current bar metrics during
+   rotation: 44 points tall in portrait and 32 points tall in landscape. A
+   detail page entered in landscape and rotated to portrait must return to the
+   regular-height toolbar with full-size system items rather than retaining
+   compact landscape metrics.
 
 ## Zoom contract
 
@@ -128,6 +135,10 @@ tears it down before preparing the newly settled asset.
   update when the aperture is unchanged. It must not reset zoom, relayout the
   page, briefly clear the image, or recreate the player.
 - Keep only a small cache of display-sized images, keyed by immutable asset ID.
+- For motion assets in Live, Loop, and Bounce idle states, present the normalized
+  key frame from `motion.stillImageTimeSeconds` as the cover. Still mode keeps
+  showing the original JPEG. Frame selection is owned by
+  [Live Photo Frame Selection](live-photo-frame-selection.md).
 - Load, orient, crop, resize, and pre-decode photos off the main thread. Retain
   the current page at its available source resolution for detail zoom. Decode
   only the adjacent reusable pages to viewport resolution; promote an adjacent
@@ -152,13 +163,20 @@ tears it down before preparing the newly settled asset.
 - The information button opens a scrollable grouped panel beneath the current
   image and above the fixed toolbar. The system's grouped table appearance
   follows the iOS 6 Legacy and iOS 7/8 Classic styles.
+- Show and hide transitions slide the panel from its anchored edge (bottom in
+  portrait, trailing side in landscape) at its final size. The hidden panel
+  stays laid out offscreen instead of at `CGRectZero`, so it never grows
+  diagonally from the origin or resizes while entering.
 - Show the shutter date, camera model when known, JPEG dimensions and file size,
   and available EXIF lens and exposure properties. Omit unavailable fields and
   empty sections. Update the panel when paging settles on another asset.
-- The caption row opens an editor. Store the caption locally in an atomic
+- The caption row always comes last, below the map when present. Selecting it
+  opens an editor. Store the caption locally in an atomic
   `caption.txt` sidecar inside the committed asset directory. Clearing the
-  caption returns the row to its add state. The original JPEG, MOV, and
-  Manifest remain immutable, and the caption is removed with its asset.
+  caption returns the row to its add state. The original JPEG and MOV remain
+  immutable, the caption is removed with its asset, and the Manifest is updated
+  only by the explicit [Live Photo Frame Selection](live-photo-frame-selection.md)
+  action.
 - When the original JPEG has valid GPS coordinates, display a pinned map
   preview and coordinates. Selecting the map opens a full interactive map.
   Leave this section absent for unlocated photos. Map tiles depend on the

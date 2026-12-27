@@ -20,12 +20,6 @@ int main(void)
                        @"gesture multiplication");
         RLVAssertClose(RLVZoomFactorForGesture(2.5, 0.5, 3.0), 1.25,
                        @"gesture reversal");
-        RLVAssertClose(RLVZoomFactorForDoubleTap(1.0, 3.0), 2.0,
-                       @"double tap zoom in");
-        RLVAssertClose(RLVZoomFactorForDoubleTap(2.0, 3.0), 1.0,
-                       @"double tap zoom out");
-        RLVAssertClose(RLVZoomFactorForDoubleTap(1.0, 1.5), 1.5,
-                       @"double tap device limit");
         RLVAssertClose(RLVZoomFactorForGesture(3.0, 1.2, 3.0), 3.0,
                        @"outward pinch stays at maximum");
         RLVAssertClose(RLVZoomFactorForGesture(3.0, 0.98, 3.0), 2.94,
@@ -37,7 +31,7 @@ int main(void)
         NSCAssert(!RLVZoomFactorRequiresPersistentFeedback(1.00001), @"1x noise is transient");
         NSCAssert(RLVZoomFactorRequiresPersistentFeedback(1.01), @"non-1x feedback persists");
         NSCAssert(!RLVZoomFactorRequiresPersistentFeedback(NAN), @"invalid feedback is transient");
-        NSLog(@"Camera zoom math/state: 18 checks passed");
+        NSLog(@"Camera zoom math/state: 15 checks passed");
     }
     return 0;
 }

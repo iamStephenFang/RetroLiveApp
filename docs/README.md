@@ -46,16 +46,23 @@ Task-oriented operational guidance:
 - [`ios-6-build-environment.md`](guides/ios-6-build-environment.md) — archived toolchain and device-build requirements.
 - [`legacy-mac-sync-build.md`](guides/legacy-mac-sync-build.md) — one-way source synchronization and local archived-Xcode builds.
 - [`modern-legacy-build.md`](guides/modern-legacy-build.md) — experimental Apple Silicon builds and Wi-Fi/USB deployment to jailbroken legacy devices.
+- [`camera-performance-diagnostics.md`](guides/camera-performance-diagnostics.md) — device timing, log retrieval, and A/B comparison.
 
 ### `specifications/`
 
 Feature behavior, implementation boundaries, and acceptance criteria:
 
 - [`camera-ui-measurements.md`](specifications/camera-ui-measurements.md)
+- [`camera-switch-transition.md`](specifications/camera-switch-transition.md)
 - [`capture-and-storage.md`](specifications/capture-and-storage.md)
 - [`tap-to-focus.md`](specifications/tap-to-focus.md)
+- [`camera-filters.md`](specifications/camera-filters.md)
 - [`asset-preview-paging.md`](specifications/asset-preview-paging.md)
+- [`live-photo-frame-selection.md`](specifications/live-photo-frame-selection.md)
+- [`storage-overview-bar.md`](specifications/storage-overview-bar.md)
 - [`lan-transfer.md`](specifications/lan-transfer.md)
+- [`qr-code-pairing.md`](specifications/qr-code-pairing.md) — QR beside the
+  six-digit code and an importer scanner (`provisional`).
 - [`modern-import-workflow.md`](specifications/modern-import-workflow.md)
 
 ### `history/`

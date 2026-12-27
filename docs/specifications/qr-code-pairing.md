@@ -1,0 +1,264 @@
+---
+title: QR Code Pairing
+status: provisional
+type: specification
+---
+
+# QR Code Pairing
+
+| Scope | Value |
+| --- | --- |
+| Targets | `RetroLiveCamera` (iOS 6), `RetroLiveClassic` (iOS 7/8), `RetroLiveImporter` (iOS 17) |
+| Owner boundary | `RLVTransferService` (payload source), `RLVTransferViewController` (card, raster, lifecycle), new `RLVQRCodeEncoder` in shared camera sources, new scanner sheet and payload parser in the importer |
+| Protocol impact | None. Protocol V1 paths, Manifest, and authentication are unchanged |
+| User input | Type the six digits as today, or scan one QR. Nothing else |
+
+## Outcome
+
+While sharing is active, the transfer screen keeps everything it shows today —
+status, device, six-digit code, note, start/stop — and adds one QR code beneath
+the code. The QR carries the current listening address, port, pairing code, and
+camera name. The importer gains a "Scan pairing code" action that reads that QR
+and feeds the existing pairing exchange.
+
+Typing the six-digit code after Bonjour discovery works exactly as today. A
+scan needs no discovery: the address is inside the payload, so pairing works on
+networks where mDNS does not cross.
+
+## Compatibility decisions
+
+- The six-digit code stays primary and stays on screen. The QR is additive; a
+  user who cannot scan, or whose scan fails in a dim room, has the code.
+- The iOS 6 target cannot use `CIQRCodeGenerator` (iOS 7) and the project adds
+  no third-party dependency. `RLVQRCodeEncoder` is original code in the shared
+  camera sources, Objective-C with ARC, byte mode, error correction level M,
+  versions 1–10, standard penalty mask selection with lowest-index
+  tie-breaking. It outputs a module matrix only — no UIKit, no CoreGraphics — so
+  the same source compiles into both camera targets and into a host runner under
+  `tools/`.
+- The importer floor is iOS 17, so the scanner uses
+  `DataScannerViewController` (VisionKit, iOS 16+) with `.qr` symbology rather
+  than a custom `AVCaptureMetadataOutput` session. VisionKit must be linked into
+  the importer target.
+- No new localizations. Nine locale families exist for both apps and
+  `tools/test-localizations/run.py` enforces identical key sets, format
+  placeholders, and newline counts across all of them; every new key follows
+  that gate.
+- No address or port as human-readable text anywhere. They exist only in the
+  payload and in the importer's `DiscoveredCamera`-equivalent model.
+
+## Payload contract
+
+One URL, versioned:
+
+```text
+retrolive://connect/<ipv4>/<port>/<code>?v=1&n=<device-name>
+```
+
+- `ipv4`: dotted quad, each octet `0...255`, no leading zeros.
+- `port`: `1...65535`, decimal, no sign or padding. It is whatever
+  `RLVTransferService.port` bound — 8080 or the ephemeral fallback; the camera
+  keeps its current bind policy.
+- `code`: exactly six ASCII digits, same value as `service.pairingCode`.
+- `v`: payload version; only `1` is accepted; unknown query keys are ignored.
+- `n`: optional, percent-encoded camera display name, used to prefill the
+  importer's confirmation only. Never authenticated, never used as identity.
+
+Parser rejects anything else. A rejected payload never starts a request with
+partially recovered fields.
+
+## Camera-side design
+
+### Layout
+
+The existing stack in `RLVTransferViewController` is (20 pt top inset):
+
+`status(28)` −14− `device(24)` −20− `code(58)` −20− `note(>=82)` −18− `action(48)`,
+inside a 16 pt horizontal inset, in an `RLVAddVisualConstraints` visual format,
+with `contentView` width tied to the view minus 32 pt.
+
+Insert one card between `code` and `note`:
+
+`status(28)` −14− `device(24)` −20− `code(58)` −12− `qrCard` −12− `note(>=44)` −18− `action(48)`
+
+- `qrCard`: 112 pt square on 320 pt-wide screens (iPhone 4, iPhone 5), 128 pt on
+  375 pt and wider (Classic's 4.7" and 5.5"). Centered horizontally, white
+  background, corner radius 3 pt to match `RLVTransferViewController`'s existing
+  code-label scale, black modules, quiet zone of at least 4 modules included
+  inside the card.
+- Module size is computed as an integer number of device pixels
+  (`floor(cardPixels / (size + 8))`, largest such integer, reject below 3 px)
+  and the matrix drawn with `CGContextFillRects` on a `CGBitmapContext` at the
+  screen scale. No image scaling; no interpolation; no tinting or inversion in
+  any appearance.
+- On a 3.5" screen the viewport under the navigation bar is about 436 pt (and
+  about 387 pt with a tab bar visible). The stack through `qrCard` ends near
+  290 pt, so the code and the QR stay above the fold; the note and action remain
+  reachable through the existing `UIScrollView` (its `contentInset` centering
+  already handles the shorter-than-viewport case). No existing constraint for
+  status, device, code, note, or action changes its constant.
+- RTL languages: the card is centered; no leading/trailing swap involved.
+- Accessibility: the card is one element with a localized label and the
+  six-digit code as its value. Address and port are not exposed.
+
+### Visibility and lifecycle
+
+- Shown only when `service.running` is YES and `service.localAddress` is a
+  usable non-loopback IPv4 address (not `0.0.0.0`, not `127.x`). Otherwise the
+  screen is exactly today's: code and note, no placeholder card.
+- Generated once per `start:` on the main thread and cached on the view
+  controller; `updateContent` runs again on every
+  `RLVTransferServiceDidChangeNotification` (including the pair notification and
+  the foreground-return notice) and reuses the image for the same session.
+- Stays visible after the first device pairs, because a second importer can
+  pair with the same session.
+- Cleared when sharing stops or when the service stops sharing on background
+  (existing behaviour), which also rotates the code; the next start produces a
+  different code and therefore a different QR.
+- No other screen gains a QR. Onboarding, library, detail, and settings are
+  untouched.
+
+### Strings
+
+Three new keys in the camera `Localizable.strings` set, in all nine locales:
+`transfer.qr.label` (accessibility name), `transfer.qr.no_wifi` (shown in place
+of the card when sharing is on but no usable Wi-Fi address exists), and
+`transfer.qr.hint` (one line under the code, replacing nothing: optional if the
+note already suffices). No existing `transfer.*` text changes.
+
+## Importer-side design
+
+### Entry point
+
+`ContentView`'s devices screen gains a secondary action in both states: empty
+discovery and populated list. It presents a sheet containing only a scanner:
+`DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
+qualityLevel: .balanced, isHighFrameRateTrackingEnabled: false,
+isHighlightingEnabled: true)` wrapped in a `UIViewControllerRepresentable` in the
+style of the existing `AssetActivityViewController` wrapper. Check
+`isSupported` and `isAvailable` before presenting; unavailable or denied states
+show one localized explanation and close.
+
+New importer plist/string keys: `NSCameraUsageDescription` in `Info.plist` plus
+the nine `InfoPlist.strings`, and the visible strings below in the nine
+`Localizable.strings`.
+
+### Flow after recognition
+
+1. Decode and validate the payload with a small Foundation-only parser type.
+2. Present one confirmation card inside the sheet: the camera name from `n`
+   (or localized "RetroLive camera" when absent) and the six digits. Address and
+   port are not shown. Confirm = call the same code path the typed flow uses,
+   with a `DiscoveredCamera`-equivalent endpoint (`host` = ipv4, `port` = port)
+   and code; the scanner sheet dismisses.
+3. Confirm performs the unauthenticated `GET /api/v1/health` first, then
+   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing,
+   `RememberedDeviceStore`, token in Keychain, asset listing, download,
+   verification, assembly, and import are unchanged. `NSAllowsLocalNetworking`
+   is already set in the importer's ATS dictionary, so no plist transport
+   exception is added.
+4. A scanned endpoint is shown in the nearby list with the same row type as a
+   discovered one and remembered like any paired device. A later visit
+   reconnects from the remembered host/port without discovery.
+5. Repeated frames of the same payload are ignored once the confirmation card
+   is up. Recognition callbacks are delivered on the main queue.
+
+### Error mapping
+
+Reuse existing importer error text where it already fits, and add keys only
+where the scanner introduces a state the typed flow does not have:
+
+| Condition | Behaviour |
+| --- | --- |
+| Not a `retrolive://connect` payload of version 1 | Inline "Not a RetroLive pairing code", scanner keeps running |
+| `protocolVersion` unsupported | Existing unsupported-camera message |
+| Endpoint unreachable, refused, timed out | New `pairing.scan.unreachable`; Retry and Scan Again |
+| Reachable but not a RetroLive camera (health status/JSON mismatch) | New `pairing.scan.not_camera` |
+| `401` from session | Existing `api.unauthorized`; ask to scan the screen again |
+| `429` lockout | Existing `api.locked_out`, retry disabled 30 s |
+| Camera permission denied | New `pairing.scan.camera_denied`, typed path unaffected |
+| Local network permission denied (iOS 14+) | Existing explanation path |
+
+## Code boundaries
+
+- `RLVTransferService` remains the only owner of code, port, and address; it
+  gains one derived payload string built from its own state.
+- `RLVQRCodeEncoder.h/.m` under `Shared/Transfer/`: bytes → module matrix
+  (`RLVQRCodeMatrix`), no UIKit import; host-compilable with `-framework
+  Foundation`.
+- `RLVQRCodePayload.h/.m` only builds and formats the payload string; the
+  camera never parses payloads — the importer's `QRPayloadParser` is the single
+  parser.
+- `RLVTransferViewController` owns the card view, the cached `UIImage`, and
+  show/clear rules; it never assembles a payload.
+- Importer: `QRPayloadParser` (Foundation only), one scanner representable, and
+  an accept-scanned-endpoint method on `ImporterViewModel` beside
+  `updatePairingCode` / `retryPairing`.
+- `CameraAPIClient` gains only a health call used before pairing.
+
+## Acceptance
+
+### Repository checks
+
+1. `tools/test-qr-encoder/main.m` (clang, same pattern as
+   `tools/test-transfer-router/main.m`, command added to README's check list)
+   proves: the payload builder rejects IPv6, out-of-range or leading-zero
+   octets, ports outside `1...65535`, codes not six digits, and oversized
+   names; encode is deterministic and matches committed golden matrices for a
+   short payload and a payload carrying a percent-encoded name; module count
+   matches the tables for versions 1–10.
+2. Importer tests decode valid payloads and reject IPv6, out-of-range or
+   leading-zero octets, ports outside `1...65535` (padded, signed, or
+   non-numeric), codes not six digits, unknown or repeated `v`, malformed
+   scheme or host, empty, repeated, or badly percent-escaped names, control
+   characters, and truncated or oversized bodies; a scanned endpoint reaches
+   the same asset list and import path as a discovered camera under the
+   injected `URLSession`/filesystem roots already used by
+   `TransferAndImportTests`.
+3. New error conditions (`pairing.scan.*`) under a stubbed session.
+4. Both camera schemes build with current SDK host-compatible overrides and at
+   their existing deployment targets with no new dependency; the importer target
+   builds with VisionKit linked.
+5. `python3 tools/test-localizations/run.py` passes with the new camera and
+   importer keys present in all nine locales including the `zh-Hant` fallback;
+   `plutil -lint` on changed plists/strings; `git diff --check`.
+6. `tools/test-transfer-router/main.m` passes unchanged (router and request
+   parsing are not touched).
+
+### Physical-device checks
+
+Record on one iOS 6 Legacy device and one iOS 7/8 Classic device:
+
+1. While sharing, the QR scans from the importer at 20–30 cm in bright and dim
+   light on 3.5" and 4" screens, while the six-digit code stays legible; code and
+   QR are both on screen without scrolling, and the note/action are reachable.
+2. With mDNS blocked on the network (or with discovery disabled for the test),
+   a scan pairs, lists assets, and completes a verified photo-plus-motion
+   download and import, byte-identical to a typed pairing.
+3. A typed six-digit code after discovery still pairs exactly as before.
+4. Stopping sharing clears the QR; scanning a screenshot of the old QR fails as
+   `api.unauthorized`. A new start shows a different code and a different QR.
+5. After one importer pairs, a second importer scans the same QR and pairs.
+6. Wi-Fi off while sharing shows the no-address state with no QR; returning to
+   Wi-Fi and restarting restores the card; backgrounding clears the screen per
+   existing behaviour.
+7. RTL (Arabic) and longest-name locale render the card without clipping at
+   3.5" and 4.7".
+
+Current-SDK builds and host runners prove source integration only; they are not
+evidence of iOS 6 scanning, layout, or networking behaviour.
+
+## Open questions
+
+- Whether the QR should appear immediately on the transfer screen or be revealed
+  by tapping the code. Both visible is the assumed baseline.
+- Whether a system Camera scan should open the importer through a registered
+  `retrolive://` URL scheme; excluded here.
+- Whether the confirmation card is needed on first scan, or only when the
+  scanned name differs from a remembered device.
+
+## References
+
+- Apple: `DataScannerViewController` (VisionKit, iOS 16+)
+- Apple: `CIQRCodeGenerator` (Core Image, iOS 7+) — unavailable to the iOS 6 target, hence the local encoder
+- ISO/IEC 18004 — QR Code model 2, byte mode, error correction level M

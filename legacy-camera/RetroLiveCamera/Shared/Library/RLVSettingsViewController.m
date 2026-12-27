@@ -1,4 +1,8 @@
 #import "RLVSettingsViewController.h"
+#import "RLVCameraFilter.h"
+#import "RLVOnboardingViewController.h"
+#import "RLVAssetStore.h"
+#import "RLVStorageViewController.h"
 
 NSString * const RLVLibraryPreservesThumbnailAspectRatioDefaultsKey =
     @"RLVLibraryPreservesThumbnailAspectRatio";
@@ -15,6 +19,12 @@ BOOL RLVLibraryAutomaticallyPlaysLivePhotos(void)
 {
     return [[NSUserDefaults standardUserDefaults]
         boolForKey:RLVLibraryAutomaticallyPlaysLivePhotosDefaultsKey];
+}
+
+static BOOL RLVExperimentalFiltersEnabled(void)
+{
+    return [[NSUserDefaults standardUserDefaults]
+        boolForKey:RLVExperimentalFiltersEnabledDefaultsKey];
 }
 
 static NSArray *RLVLanguageSubtags(NSString *identifier)
@@ -64,8 +74,10 @@ static NSURL *RLVLocalizedWebsiteURL(NSString *path)
 }
 
 typedef NS_ENUM(NSInteger, RLVSettingsSection) {
-    RLVSettingsSectionLibrary = 0,
+    RLVSettingsSectionStorage = 0,
+    RLVSettingsSectionLibrary,
     RLVSettingsSectionLivePhotos,
+    RLVSettingsSectionFilters,
     RLVSettingsSectionAbout,
     RLVSettingsSectionCount
 };
@@ -77,7 +89,14 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     RLVAboutRowCount
 };
 
-@interface RLVSettingsViewController ()
+@interface RLVSettingsViewController () <RLVOnboardingViewControllerDelegate>
+@property (nonatomic, assign) BOOL offersLocationAccess;
+@property (nonatomic, assign) BOOL storageUsageLoaded;
+@property (nonatomic, assign) unsigned long long storageUsageBytes;
+@property (nonatomic, assign) NSUInteger storageUsageGeneration;
+- (void)reloadStorageUsage;
+- (BOOL)showsFilterExperimentSection;
+- (RLVSettingsSection)settingsSectionForTableViewSection:(NSInteger)section;
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title enabled:(BOOL)enabled
     action:(SEL)action reuseIdentifier:(NSString *)reuseIdentifier;
 - (NSString *)titleForAboutRow:(RLVAboutRow)row;
@@ -106,51 +125,125 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
 }
 
+- (void)viewWillAppear:(BOOL)animated
+{
+    [super viewWillAppear:animated];
+    self.offersLocationAccess = [RLVOnboardingViewController shouldOfferLocationAccess];
+    [self.tableView reloadData];
+    [self reloadStorageUsage];
+}
+
+- (void)reloadStorageUsage
+{
+    NSUInteger generation = ++self.storageUsageGeneration;
+    __weak RLVSettingsViewController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        RLVStorageSnapshot snapshot = RLVReadStorageSnapshot();
+        unsigned long long total = snapshot.valid ? RLVStorageRetroLiveBytes(snapshot) : 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            RLVSettingsViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.storageUsageGeneration != generation) return;
+            strongSelf.storageUsageBytes = total;
+            strongSelf.storageUsageLoaded = snapshot.valid;
+            [strongSelf.tableView reloadSections:[NSIndexSet indexSetWithIndex:RLVSettingsSectionStorage]
+                withRowAnimation:UITableViewRowAnimationNone];
+        });
+    });
+}
+
+- (BOOL)showsFilterExperimentSection
+{
+    return RLVFiltersRequireExperimentalOptIn();
+}
+
+- (RLVSettingsSection)settingsSectionForTableViewSection:(NSInteger)section
+{
+    if (![self showsFilterExperimentSection] && section >= RLVSettingsSectionFilters) {
+        return (RLVSettingsSection)(section + 1);
+    }
+    return (RLVSettingsSection)section;
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
 {
     (void)tableView;
-    return RLVSettingsSectionCount;
+    return RLVSettingsSectionCount - ([self showsFilterExperimentSection] ? 0 : 1);
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     (void)tableView;
-    return section == RLVSettingsSectionAbout ? RLVAboutRowCount : 1;
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    if (sectionType == RLVSettingsSectionLibrary && self.offersLocationAccess) return 2;
+    return sectionType == RLVSettingsSectionAbout ? RLVAboutRowCount : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
     (void)tableView;
-    if (section == RLVSettingsSectionLibrary) return NSLocalizedString(@"settings.section.library", nil);
-    if (section == RLVSettingsSectionLivePhotos) return NSLocalizedString(@"settings.section.live", nil);
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    if (sectionType == RLVSettingsSectionStorage) return nil;
+    if (sectionType == RLVSettingsSectionLibrary) return NSLocalizedString(@"settings.section.library", nil);
+    if (sectionType == RLVSettingsSectionLivePhotos) return NSLocalizedString(@"settings.section.live", nil);
+    if (sectionType == RLVSettingsSectionFilters) return NSLocalizedString(@"settings.section.filters", nil);
     return NSLocalizedString(@"settings.section.about", nil);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     (void)tableView;
-    if (section == RLVSettingsSectionLibrary) {
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    if (sectionType == RLVSettingsSectionStorage) return nil;
+    if (sectionType == RLVSettingsSectionLibrary) {
         return NSLocalizedString(@"settings.library.original_ratio.footer", nil);
     }
-    if (section == RLVSettingsSectionLivePhotos) {
+    if (sectionType == RLVSettingsSectionLivePhotos) {
         return NSLocalizedString(@"settings.live.autoplay.footer", nil);
+    }
+    if (sectionType == RLVSettingsSectionFilters) {
+        return NSLocalizedString(@"settings.filters.experimental.footer", nil);
     }
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
     NSString *build = [[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString *)kCFBundleVersionKey] ?: @"—";
-    return [NSString stringWithFormat:NSLocalizedString(@"settings.about.version", nil), version, build];
+    NSString *footer = [NSString stringWithFormat:NSLocalizedString(@"settings.about.version", nil), version, build];
+#if RLV_PERFORMANCE_DIAGNOSTICS
+    footer = [footer stringByAppendingString:@" · PERF"];
+#endif
+    return footer;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    if (indexPath.section == RLVSettingsSectionLibrary) {
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:indexPath.section];
+    if (sectionType == RLVSettingsSectionStorage) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"StorageCell"];
+        if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"StorageCell"];
+        cell.textLabel.text = NSLocalizedString(@"settings.section.storage", nil);
+        cell.detailTextLabel.text = self.storageUsageLoaded ? RLVStorageByteCount(self.storageUsageBytes) : @"—";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if (sectionType == RLVSettingsSectionLibrary) {
+        if (indexPath.row == 1) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+            cell.textLabel.text = NSLocalizedString(@"onboarding.location.title", nil);
+            cell.textLabel.numberOfLines = 2;
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
         return [self switchCellWithTitle:NSLocalizedString(@"settings.library.original_ratio", nil)
             enabled:RLVLibraryPreservesThumbnailAspectRatio() action:@selector(originalRatioChanged:)
             reuseIdentifier:@"OriginalRatioCell"];
     }
-    if (indexPath.section == RLVSettingsSectionLivePhotos) {
+    if (sectionType == RLVSettingsSectionLivePhotos) {
         return [self switchCellWithTitle:NSLocalizedString(@"settings.live.autoplay", nil)
             enabled:RLVLibraryAutomaticallyPlaysLivePhotos() action:@selector(automaticPlaybackChanged:)
             reuseIdentifier:@"AutomaticPlaybackCell"];
+    }
+    if (sectionType == RLVSettingsSectionFilters) {
+        return [self switchCellWithTitle:NSLocalizedString(@"settings.filters.experimental", nil)
+            enabled:RLVExperimentalFiltersEnabled() action:@selector(experimentalFiltersChanged:)
+            reuseIdentifier:@"ExperimentalFiltersCell"];
     }
 
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"AboutCell"];
@@ -208,6 +301,8 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     cell.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
     cell.textLabel.textColor = [UIColor whiteColor];
     cell.textLabel.backgroundColor = [UIColor clearColor];
+    cell.detailTextLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
+    cell.detailTextLabel.backgroundColor = [UIColor clearColor];
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayHeaderView:(UIView *)view
@@ -226,12 +321,13 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     forSection:(NSInteger)section
 {
     (void)tableView;
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
     if (![view isKindOfClass:[UITableViewHeaderFooterView class]]) return;
     UITableViewHeaderFooterView *footer = (UITableViewHeaderFooterView *)view;
     footer.textLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
     footer.textLabel.shadowColor = [UIColor clearColor];
     footer.textLabel.shadowOffset = CGSizeZero;
-    footer.textLabel.textAlignment = section == RLVSettingsSectionAbout
+    footer.textLabel.textAlignment = sectionType == RLVSettingsSectionAbout
         ? NSTextAlignmentCenter : NSTextAlignmentLeft;
 }
 
@@ -247,12 +343,37 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
         forKey:RLVLibraryAutomaticallyPlaysLivePhotosDefaultsKey];
 }
 
+- (void)experimentalFiltersChanged:(UISwitch *)sender
+{
+    [[NSUserDefaults standardUserDefaults] setBool:sender.isOn
+        forKey:RLVExperimentalFiltersEnabledDefaultsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != RLVSettingsSectionAbout) return;
+    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:indexPath.section];
+    if (sectionType == RLVSettingsSectionStorage) {
+        RLVStorageViewController *storage = [[RLVStorageViewController alloc] init];
+        storage.hidesBottomBarWhenPushed = YES;
+        [self.navigationController pushViewController:storage animated:YES];
+        return;
+    }
+    if (sectionType == RLVSettingsSectionLibrary && indexPath.row == 1) {
+        RLVOnboardingViewController *location = [[RLVOnboardingViewController alloc] initForLocation];
+        location.delegate = self;
+        [self presentViewController:location animated:YES completion:nil];
+        return;
+    }
+    if (sectionType != RLVSettingsSectionAbout) return;
     NSURL *URL = [self URLForAboutRow:(RLVAboutRow)indexPath.row];
     if (URL) [[UIApplication sharedApplication] openURL:URL];
+}
+
+- (void)onboardingViewControllerDidFinish:(RLVOnboardingViewController *)viewController
+{
+    [viewController dismissViewControllerAnimated:YES completion:nil];
 }
 
 @end

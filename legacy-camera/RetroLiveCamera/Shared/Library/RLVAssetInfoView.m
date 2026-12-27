@@ -89,11 +89,15 @@ static NSArray *RLVExposureValues(NSDictionary *exif)
     return values;
 }
 
+static NSArray *RLVCaptionSection(NSString *caption)
+{
+    NSString *title = [caption length] > 0 ? NSLocalizedString(@"asset.info.caption", nil) : NSLocalizedString(@"asset.info.add_caption", nil);
+    return @[RLVInfoRow(RLVInfoRowKindCaption, title, caption)];
+}
+
 static NSArray *RLVInfoSections(RLVAsset *asset, NSString *caption, NSDictionary *properties, CLLocation *location)
 {
     NSMutableArray *sections = [NSMutableArray array];
-    NSString *captionTitle = [caption length] > 0 ? NSLocalizedString(@"asset.info.caption", nil) : NSLocalizedString(@"asset.info.add_caption", nil);
-    [sections addObject:@[RLVInfoRow(RLVInfoRowKindCaption, captionTitle, caption)]];
 
     NSMutableArray *details = [NSMutableArray array];
     if (asset.createdAt) {
@@ -115,9 +119,13 @@ static NSArray *RLVInfoSections(RLVAsset *asset, NSString *caption, NSDictionary
     }
     NSMutableArray *media = [NSMutableArray arrayWithObject:@"JPEG"];
     if ([asset hasMotion]) [media addObject:NSLocalizedString(@"camera.live.toggle", nil)];
-    NSNumber *bytes = [[[NSFileManager defaultManager] attributesOfItemAtPath:[asset.photoURL path] error:NULL] objectForKey:NSFileSize];
-    if ([bytes unsignedLongLongValue] > 0) {
-        [media addObject:[NSByteCountFormatter stringFromByteCount:[bytes longLongValue] countStyle:NSByteCountFormatterCountStyleFile]];
+    unsigned long long totalBytes = [[RLVAssetStore sharedStore] storageUsageBytesForAsset:asset];
+    if (totalBytes == 0) {
+        NSNumber *photoBytes = [[[NSFileManager defaultManager] attributesOfItemAtPath:[asset.photoURL path] error:NULL] objectForKey:NSFileSize];
+        totalBytes = [photoBytes unsignedLongLongValue];
+    }
+    if (totalBytes > 0) {
+        [media addObject:[NSByteCountFormatter stringFromByteCount:(long long)totalBytes countStyle:NSByteCountFormatterCountStyleFile]];
     }
     NSString *dimensions = width > 0 && height > 0 ? [NSString stringWithFormat:@"%.2g MP · %lu × %lu", (double)width * height / 1000000.0, (unsigned long)width, (unsigned long)height] : nil;
     NSString *format = [media componentsJoinedByString:@" · "];
@@ -131,6 +139,7 @@ static NSArray *RLVInfoSections(RLVAsset *asset, NSString *caption, NSDictionary
         [sections addObject:@[RLVInfoRow(RLVInfoRowKindMap, nil, nil),
             RLVInfoRow(RLVInfoRowKindLocation, NSLocalizedString(@"asset.info.location", nil), coordinates)]];
     }
+    [sections addObject:RLVCaptionSection(caption)];
     return sections;
 }
 
@@ -213,10 +222,10 @@ static MKMapView *RLVInfoMap(CLLocation *location, BOOL interactive)
     self.caption = caption;
     NSMutableArray *sections = [self.sections mutableCopy];
     if ([sections count] == 0) return;
-    NSString *title = [caption length] > 0 ? NSLocalizedString(@"asset.info.caption", nil) : NSLocalizedString(@"asset.info.add_caption", nil);
-    sections[0] = @[RLVInfoRow(RLVInfoRowKindCaption, title, caption)];
+    NSUInteger captionSection = [sections count] - 1;
+    sections[captionSection] = RLVCaptionSection(caption);
     self.sections = sections;
-    [self reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+    [self reloadSections:[NSIndexSet indexSetWithIndex:captionSection] withRowAnimation:UITableViewRowAnimationNone];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView

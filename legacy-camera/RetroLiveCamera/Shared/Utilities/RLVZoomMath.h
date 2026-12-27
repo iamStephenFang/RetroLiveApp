@@ -20,13 +20,6 @@ static inline CGFloat RLVZoomFactorForGesture(CGFloat startingFactor,
     return RLVClampZoomFactor(startingFactor * gestureScale, maximumFactor);
 }
 
-static inline CGFloat RLVZoomFactorForDoubleTap(CGFloat currentFactor,
-                                                CGFloat maximumFactor)
-{
-    if (!isfinite(currentFactor) || currentFactor <= 0.0) currentFactor = 1.0;
-    return currentFactor > 1.05 ? 1.0 : RLVClampZoomFactor(2.0, maximumFactor);
-}
-
 static inline BOOL RLVZoomRequestGenerationIsCurrent(NSUInteger requestGeneration,
                                                       NSUInteger currentGeneration)
 {
@@ -37,4 +30,14 @@ static inline BOOL RLVZoomRequestGenerationIsCurrent(NSUInteger requestGeneratio
 static inline BOOL RLVZoomFactorRequiresPersistentFeedback(CGFloat factor)
 {
     return isfinite(factor) && fabs(factor - 1.0) > 0.0001;
+}
+
+/// Length of the centered source region kept when zooming by `factor`.
+static inline size_t RLVZoomedCropLength(size_t sourceLength, CGFloat factor)
+{
+    if (sourceLength == 0 || !isfinite(factor) || factor <= 1.0) return sourceLength;
+    double length = (double)sourceLength / factor;
+    if (length < 1.0) length = 1.0;
+    if (length > (double)sourceLength) length = (double)sourceLength;
+    return (size_t)floor(length + 0.5);
 }
