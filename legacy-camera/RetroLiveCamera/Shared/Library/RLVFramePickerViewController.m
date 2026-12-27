@@ -55,24 +55,6 @@ static CGFloat RLVFrameLandscapeRatioForAspectRatio(NSString *aspectRatio)
     return 4.0 / 3.0;
 }
 
-static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
-{
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
-    label.backgroundColor = [UIColor clearColor];
-    label.textColor = [UIColor colorWithWhite:flatInterface ? 0.92 : 0.96 alpha:1.0];
-    label.font = flatInterface ? [UIFont systemFontOfSize:25.0] : [UIFont boldSystemFontOfSize:24.0];
-    label.textAlignment = NSTextAlignmentCenter;
-    label.text = glyph;
-    label.userInteractionEnabled = NO;
-    if (!flatInterface) {
-        label.layer.shadowColor = [UIColor blackColor].CGColor;
-        label.layer.shadowOpacity = 0.85;
-        label.layer.shadowRadius = 1.2;
-        label.layer.shadowOffset = CGSizeMake(0.0, 1.0);
-    }
-    return label;
-}
-
 /// Filmstrip tray: glossy dark tray on iOS 6, flat minimal tray on iOS 7+.
 @interface RLVFrameFilmstripView : UIView
 @property (nonatomic, assign) BOOL flatInterfaceStyle;
@@ -232,8 +214,6 @@ static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
 @property (nonatomic, strong) UIScrollView *stripScrollView;
 @property (nonatomic, strong) UIView *selectionFrameView;
 @property (nonatomic, strong) NSMutableArray *thumbnailViews;
-@property (nonatomic, strong) UILabel *leftChevronLabel;
-@property (nonatomic, strong) UILabel *rightChevronLabel;
 @property (nonatomic, strong) UILabel *timeLabel;
 @property (nonatomic, strong) UIActivityIndicatorView *activityIndicator;
 @property (nonatomic, strong) UIBarButtonItem *saveItem;
@@ -320,11 +300,6 @@ static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
         [self.thumbnailViews addObject:thumbnail];
     }
 
-    self.leftChevronLabel = RLVCreateChevronLabel(@"\u2039", flatInterface);
-    [self.stripContainerView addSubview:self.leftChevronLabel];
-    self.rightChevronLabel = RLVCreateChevronLabel(@"\u203a", flatInterface);
-    [self.stripContainerView addSubview:self.rightChevronLabel];
-
     self.selectionFrameView = [[RLVFrameSelectionFrameView alloc] initWithFrame:CGRectZero
         flatInterfaceStyle:flatInterface];
     [self.stripContainerView addSubview:self.selectionFrameView];
@@ -348,8 +323,6 @@ static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
     BOOL canScrub = maximum > 0.0 && self.frameCount > 1;
     self.stripScrollView.scrollEnabled = canScrub;
     self.stripScrollView.alwaysBounceHorizontal = canScrub;
-    self.leftChevronLabel.hidden = !canScrub;
-    self.rightChevronLabel.hidden = !canScrub;
     [self updateTimeLabel];
 }
 
@@ -410,11 +383,6 @@ static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
         floor((stripWidth - selectionWidth) * 0.5),
         floor((RLVFramePickerStripHeight - selectionHeight) * 0.5),
         selectionWidth, selectionHeight);
-
-    CGFloat chevronWidth = 16.0;
-    self.leftChevronLabel.frame = CGRectMake(4.0, 0.0, chevronWidth, RLVFramePickerStripHeight);
-    self.rightChevronLabel.frame = CGRectMake(MAX(0.0, stripWidth - 4.0 - chevronWidth), 0.0,
-        chevronWidth, RLVFramePickerStripHeight);
 
     NSTimeInterval duration = self.asset.motionDurationSeconds;
     NSTimeInterval maximum = RLVMaximumStillTime(duration);
@@ -636,8 +604,6 @@ static UILabel *RLVCreateChevronLabel(NSString *glyph, BOOL flatInterface)
 @synthesize stripScrollView = _stripScrollView;
 @synthesize selectionFrameView = _selectionFrameView;
 @synthesize thumbnailViews = _thumbnailViews;
-@synthesize leftChevronLabel = _leftChevronLabel;
-@synthesize rightChevronLabel = _rightChevronLabel;
 @synthesize timeLabel = _timeLabel;
 @synthesize activityIndicator = _activityIndicator;
 @synthesize saveItem = _saveItem;

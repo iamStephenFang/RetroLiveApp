@@ -102,7 +102,7 @@ selected key frame for `still-image-time`.
   `AVAssetImageGenerator`, applies the motion track's preferred transform, and
   serializes requests on one background queue.
 - The scrubber is a horizontally scrolling filmstrip of evenly sampled motion
-  thumbnails. Its visual treatment follows the running OS through
+  thumbnails with no side chevron overlays. Its visual treatment follows the running OS through
   `RLVUsesFlatInterfaceStyle`: iOS 6 uses the legacy dark glossy tray with
   beveled rim, rounded bordered thumbnails, and a beveled white/silver selection
   window, while iOS 7 and later use a flat dark tray, unbordered square
