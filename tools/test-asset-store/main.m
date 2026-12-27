@@ -46,6 +46,41 @@ static NSData *RLVCreateUpdatedTestJPEG(void)
     return finalized ? data : nil;
 }
 
+static void RLVWriteTestManifest(RLVAssetStore *store, NSString *assetId, id manifest)
+{
+    NSURL *directory = [[store assetsURL] URLByAppendingPathComponent:assetId isDirectory:YES];
+    [[NSFileManager defaultManager] createDirectoryAtURL:directory
+                             withIntermediateDirectories:NO attributes:nil error:NULL];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:manifest options:0 error:NULL];
+    [data writeToURL:[directory URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
+}
+
+static void RLVExpectUpdateRejected(RLVAssetStore *store, NSString *assetId,
+                                    id manifest, const char *failureMessage)
+{
+    RLVWriteTestManifest(store, assetId, manifest);
+    RLVAsset *asset = [[RLVAsset alloc] init];
+    asset.assetId = assetId;
+    asset.photoURL = [[store assetsURL] URLByAppendingPathComponent:assetId isDirectory:YES];
+    asset.photoURL = [asset.photoURL URLByAppendingPathComponent:@"photo.jpg"];
+    __block BOOL completed = NO;
+    __block RLVAsset *result = nil;
+    __block NSError *error = nil;
+    [store updateAsset:asset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+            completion:^(RLVAsset *updated, NSError *updateError) {
+        result = updated;
+        error = updateError;
+        completed = YES;
+    }];
+    while (!completed) {
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    if (result || !error) {
+        fprintf(stderr, "FAIL %s\n", failureMessage);
+        exit(1);
+    }
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -369,6 +404,48 @@ int main(void)
             fprintf(stderr, "FAIL manifest without photo dictionary was not rejected\n");
             return 1;
         }
+
+        NSString *wrongAssetIdType = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *wrongAssetIdManifest = [photoManifest mutableCopy];
+        [wrongAssetIdManifest setObject:@(12345) forKey:@"assetId"];
+        RLVExpectUpdateRejected(store, wrongAssetIdType, wrongAssetIdManifest,
+                                "non-string manifest assetId was not rejected");
+
+        NSString *badThumbnailId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *badThumbnailManifest = [photoManifest mutableCopy];
+        [badThumbnailManifest setObject:badThumbnailId forKey:@"assetId"];
+        [badThumbnailManifest setObject:@[@"not-a-dictionary"] forKey:@"thumbnail"];
+        RLVExpectUpdateRejected(store, badThumbnailId, badThumbnailManifest,
+                                "non-dictionary thumbnail manifest was not rejected");
+
+        NSString *nullThumbnailId = [[[NSUUID UUID] UUIDString] uppercaseString];
+        NSMutableDictionary *nullThumbnailManifest = [photoManifest mutableCopy];
+        [nullThumbnailManifest setObject:nullThumbnailId forKey:@"assetId"];
+        [nullThumbnailManifest setObject:[NSNull null] forKey:@"thumbnail"];
+        RLVWriteTestManifest(store, nullThumbnailId, nullThumbnailManifest);
+        RLVAsset *nullThumbnailAsset = [[RLVAsset alloc] init];
+        nullThumbnailAsset.assetId = nullThumbnailId;
+        nullThumbnailAsset.photoURL = [[store assetsURL] URLByAppendingPathComponent:nullThumbnailId
+                                                                         isDirectory:YES];
+        nullThumbnailAsset.photoURL = [nullThumbnailAsset.photoURL URLByAppendingPathComponent:@"photo.jpg"];
+        __block BOOL nullThumbnailDone = NO;
+        __block RLVAsset *nullThumbnailResult = nil;
+        __block NSError *nullThumbnailError = nil;
+        [store updateAsset:nullThumbnailAsset withPhotoData:RLVCreateUpdatedTestJPEG() motionData:nil
+                completion:^(RLVAsset *asset, NSError *error) {
+            nullThumbnailResult = asset;
+            nullThumbnailError = error;
+            nullThumbnailDone = YES;
+        }];
+        while (!nullThumbnailDone) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (!nullThumbnailResult || nullThumbnailError || !nullThumbnailResult.thumbnailURL ||
+            ![store validateAssetAtURL:[[nullThumbnailResult photoURL] URLByDeletingLastPathComponent] error:NULL]) {
+            fprintf(stderr, "FAIL null thumbnail manifest update: %s\n", [[nullThumbnailError description] UTF8String]);
+            return 1;
+        }
+
         [[NSFileManager defaultManager] removeItemAtURL:documentsURL error:NULL];
         printf("PASS asset transactions: motion, photo-only, captions, validation, filtering, recovery, deletion boundary\n");
     }

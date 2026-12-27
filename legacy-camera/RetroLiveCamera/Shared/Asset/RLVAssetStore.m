@@ -188,13 +188,22 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
             ? [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:&error] : nil;
         NSMutableDictionary *manifest = [parsedManifest isKindOfClass:[NSDictionary class]]
             ? [parsedManifest mutableCopy] : nil;
+        id manifestAssetId = [manifest objectForKey:@"assetId"];
+        id manifestThumbnail = [manifest objectForKey:@"thumbnail"];
+        BOOL hasThumbnail = manifestThumbnail != nil && manifestThumbnail != (id)[NSNull null];
+        id manifestMotion = [manifest objectForKey:@"motion"];
+        BOOL hasMotion = manifestMotion != nil && [manifestMotion isKindOfClass:[NSDictionary class]];
+        BOOL malformedMotion = manifestMotion != nil && manifestMotion != (id)[NSNull null] && !hasMotion;
         if (error == nil && (!directory || !photoData || !manifest ||
-                             ![[manifest objectForKey:@"assetId"] isEqualToString:asset.assetId])) {
+                             ![manifestAssetId isKindOfClass:[NSString class]] ||
+                             ![manifestAssetId isEqualToString:asset.assetId])) {
             error = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
-        } else if (error == nil && ![[manifest objectForKey:@"photo"] isKindOfClass:[NSDictionary class]]) {
+        } else if (error == nil &&
+                   (![[manifest objectForKey:@"photo"] isKindOfClass:[NSDictionary class]] ||
+                    (hasThumbnail && ![manifestThumbnail isKindOfClass:[NSDictionary class]]) ||
+                    malformedMotion)) {
             error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
         }
-        BOOL hasMotion = manifest != nil && [[manifest objectForKey:@"motion"] isKindOfClass:[NSDictionary class]];
         if (error == nil && ((hasMotion && !motionData) || (!hasMotion && motionData))) {
             error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
         }
@@ -250,8 +259,8 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
             [photo setObject:[RLVManifest SHA256ForData:photoData] forKey:@"sha256"];
             [updatedManifest setObject:photo forKey:@"photo"];
 
-            NSMutableDictionary *thumbnail = [[manifest objectForKey:@"thumbnail"] mutableCopy];
-            if (!thumbnail) thumbnail = [NSMutableDictionary dictionary];
+            NSMutableDictionary *thumbnail = hasThumbnail
+                ? [manifestThumbnail mutableCopy] : [NSMutableDictionary dictionary];
             [thumbnail setObject:@([thumbnailData length]) forKey:@"byteLength"];
             [thumbnail setObject:[RLVManifest SHA256ForData:thumbnailData] forKey:@"sha256"];
             [updatedManifest setObject:thumbnail forKey:@"thumbnail"];
