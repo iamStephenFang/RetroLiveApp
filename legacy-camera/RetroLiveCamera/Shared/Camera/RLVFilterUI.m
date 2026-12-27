@@ -19,24 +19,26 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
 {
     if (size <= 0.0) return nil;
     UIColor *stroke = color ?: [UIColor whiteColor];
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0.0);
+    CGFloat scale = [[UIScreen mainScreen] scale];
+    if (scale <= 0.0) scale = 1.0;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, scale);
     CGContextRef context = UIGraphicsGetCurrentContext();
     if (!context) {
         UIGraphicsEndImageContext();
         return nil;
     }
-    // Match the weight of the raster iOS 6 chrome icons (Live, flash): bold
-    // two-pixel-class rings at 24 pt with no shadow or glow. The older thin
-    // 1.7 pt wireframe glyph read as faded next to RLVLiveEffect.
+    // Match the weight of the raster iOS 6 chrome icons (Live, flash): three
+    // separated bold rings at 24 pt with no shadow or glow. The earlier
+    // overlapping thin rings read as muddy and soft next to solid glyphs.
     CGContextSetStrokeColorWithColor(context, stroke.CGColor);
-    CGContextSetLineWidth(context, MAX(1.5, size * 0.09));
+    CGContextSetLineWidth(context, MAX(1.5, size * 0.125));
     CGContextSetLineCap(context, kCGLineCapRound);
     CGContextSetLineJoin(context, kCGLineJoinRound);
-    CGFloat radius = size * 0.20;
+    CGFloat radius = size * 0.155;
     const CGPoint centers[3] = {
-        { size * 0.50, size * 0.335 },
-        { size * 0.35, size * 0.655 },
-        { size * 0.65, size * 0.655 }
+        { size * 0.50, size * 0.245 },
+        { size * 0.255, size * 0.685 },
+        { size * 0.745, size * 0.685 }
     };
     for (NSUInteger index = 0; index < 3; index++) {
         CGContextAddArc(context, centers[index].x, centers[index].y, radius, 0.0, (CGFloat)(2.0 * M_PI), 1);

@@ -69,9 +69,13 @@ selected filter; reopening the camera restores it before capture preparation.
    `rotatingControls`. The four top controls share equal edge-to-edge gaps
    across the portrait width (and in mirrored landscape-right order) through
    equal-width layout spacers. The icon is a bold three-ring filter glyph drawn by
-   `RLVFilterUI` at the 24-point raster-icon weight rather than a filter name; non-Original selections and an open
-   chooser use the active yellow tint, otherwise full-opacity white like the flash
-   and camera-switch glyphs.
+   `RLVFilterUI` at the 24-point raster-icon weight with separated 3 pt rings
+   (no overlapping strokes) rather than a filter name; non-Original selections
+   and an open chooser use the active yellow tint, otherwise pure opaque white
+   like the flash and camera-switch glyphs.
+   Filtered-preview content, bounds, and camera-specific transform updates must
+   disable implicit CALayer animations so the first filtered frame and the first
+   frame after a camera switch appear in place without zoom or flip transitions.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
    96-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally
