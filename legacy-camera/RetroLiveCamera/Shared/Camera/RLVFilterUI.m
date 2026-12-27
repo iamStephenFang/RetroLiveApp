@@ -158,10 +158,13 @@ UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter fi
     size_t outputHeight = (size_t)MAX(1.0, floor(height * scale));
 #if RLV_CLASSIC
     CIImage *input = [CIImage imageWithCGImage:sourceRef];
-    CGAffineTransform resize = CGAffineTransformMakeScale(outputWidth / width, outputHeight / height);
+    CGAffineTransform resize = CGAffineTransformMakeScale(scale, scale);
     CIImage *scaled = [input imageByApplyingTransform:resize];
     CIImage *result = RLVFilteredImage(scaled, filter);
-    CGImageRef output = result ? [RLVFilterImageContext() createCGImage:result fromRect:scaled.extent] : NULL;
+    CGRect scaledExtent = scaled.extent;
+    CGRect outputRect = CGRectMake(CGRectGetMinX(scaledExtent), CGRectGetMinY(scaledExtent),
+                                   (CGFloat)outputWidth, (CGFloat)outputHeight);
+    CGImageRef output = result ? [RLVFilterImageContext() createCGImage:result fromRect:outputRect] : NULL;
 #else
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = CGBitmapContextCreate(NULL, outputWidth, outputHeight, 8, 0, colorSpace,
