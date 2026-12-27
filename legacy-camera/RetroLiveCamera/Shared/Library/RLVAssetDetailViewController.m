@@ -544,11 +544,12 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [super viewDidDisappear:animated];
     UINavigationController *navigationController = self.navigationController;
     BOOL leftNavigationStack = self.isMovingFromParentViewController ||
-        (navigationController && navigationController.topViewController != self);
+        (navigationController && ![navigationController.viewControllers containsObject:self]);
     BOOL dismissing = self.isBeingDismissed || navigationController.isBeingDismissed ||
         navigationController.tabBarController.isBeingDismissed;
-    // Do not clear on a full-screen modal such as sharing, which keeps this
-    // controller on the navigation stack and resumes the same filter session.
+    // Do not clear on a full-screen modal such as sharing, or a child screen
+    // such as the asset map, which keeps this controller on the navigation
+    // stack and resumes the same filter session when returning.
     if (leftNavigationStack || dismissing) {
         [self clearFilterBaseSnapshot];
     }
