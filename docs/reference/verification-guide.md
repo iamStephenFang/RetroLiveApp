@@ -50,6 +50,7 @@ parallel, use separate `-derivedDataPath` values to avoid build-database locking
 | Camera layout fidelity | Screenshot and overlay record | [Camera UI Measurements](../specifications/camera-ui-measurements.md) |
 | Asset detail paging, zoom, and motion preview | Both camera source builds | [Asset Preview Paging](../specifications/asset-preview-paging.md) |
 | Read-only LAN service | `tools/test-transfer-router/main.m` | [LAN Transfer](../specifications/lan-transfer.md) |
+| QR payload and encoder | `tools/test-qr-encoder/main.m`; importer parsing tests | [QR Code Pairing](../specifications/qr-code-pairing.md) |
 | Discovery, verified download, assembly, and Photos import | `modern-importer/RetroLiveImporterTests` | [Modern Import Workflow](../specifications/modern-import-workflow.md) |
 
 ## Recording results
