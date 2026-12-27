@@ -79,6 +79,7 @@ static const CGFloat RLVFilterCellSpacing = 6.0;
         self.clipsToBounds = YES;
         _interactionEnabled = YES;
         _selectedFilter = RLVCameraFilterOriginal;
+        _controlTransform = CGAffineTransformIdentity;
 
         UIView *separator = [[UIView alloc] initWithFrame:CGRectZero];
         separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
