@@ -6,6 +6,7 @@
 CGFloat const RLVFilterChooserHeight = 96.0;
 CGFloat const RLVFilterIconSide = 24.0;
 CGFloat const RLVFilterToolbarIconSide = 26.0;
+CGFloat const RLVFilterToolbarCompactIconSide = 20.0;
 
 static UIImage *RLVFilterNormalizedImage(UIImage *image)
 {
@@ -67,12 +68,14 @@ void RLVFilterConfigureGlyphButton(UIButton *button, BOOL highlighted)
             forState:UIControlStateDisabled];
 }
 
-UIImage *RLVFilterToolbarIconImage(UIColor *color)
+UIImage *RLVFilterToolbarIconImage(UIColor *color, BOOL compact)
 {
     UIColor *stroke = color ?: [UIColor whiteColor];
     CGFloat scale = [[UIScreen mainScreen] scale];
     if (scale <= 0.0) scale = 1.0;
-    const CGFloat side = RLVFilterToolbarIconSide;
+    const CGFloat side = compact ? RLVFilterToolbarCompactIconSide : RLVFilterToolbarIconSide;
+    const CGFloat glyphSide = compact ? 18.0 : 24.0;
+    const CGFloat radiusSide = compact ? 4.8 : 6.4;
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(side, side), NO, scale);
     CGContextRef context = UIGraphicsGetCurrentContext();
     if (!context) {
@@ -80,15 +83,15 @@ UIImage *RLVFilterToolbarIconImage(UIColor *color)
         return nil;
     }
     // iOS 7 toolbar glyphs have ~25-point optical extents and a 1-point
-    // stroke, while the camera canvas (24 points) only carries an 18 x 17.5
-    // point glyph. Draw the detail variant at 24 points inside a 26-point
-    // canvas (1-point padding per side) and snap every geometry value to the
-    // device pixel grid so the rings stay crisp and the gaps between toolbar
-    // items stay visually even.
+    // stroke in regular metrics; compact phone-landscape items render about a
+    // quarter smaller. Draw the detail variant at 24 points inside a 26-point
+    // canvas, or 18 points inside 20 points when compact, with 1-point padding
+    // per side, and snap every geometry value to the device pixel grid so the
+    // rings stay crisp and the gaps between toolbar items stay visually even.
     CGFloat canvasPixels = round(side * scale);
-    CGFloat glyphPixels = round(24.0 * scale);
+    CGFloat glyphPixels = round(glyphSide * scale);
     CGFloat strokePixels = MAX(1.0, round(1.0 * scale));
-    CGFloat radiusPixels = MAX(1.0, round(6.4 * scale));
+    CGFloat radiusPixels = MAX(1.0, round(radiusSide * scale));
     CGFloat offsetPixels = (glyphPixels - strokePixels) * 0.5 - radiusPixels;
     CGFloat centerStepPixels = (glyphPixels - strokePixels) - radiusPixels * 2.0;
     CGFloat marginPixels = (canvasPixels - glyphPixels) * 0.5;

@@ -287,6 +287,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 @property (nonatomic, strong) UIButton *liveBadge;
 @property (nonatomic, strong) UIToolbar *toolbar;
 @property (nonatomic, strong) NSLayoutConstraint *toolbarHeightConstraint;
+@property (nonatomic, assign) BOOL compactToolbar;
 @property (nonatomic, strong) UIBarButtonItem *filterItem;
 @property (nonatomic, strong) UIButton *filterButton;
 @property (nonatomic, strong) RLVFilterChooserView *filterChooserView;
@@ -340,6 +341,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
                             filter:(RLVCameraFilter)filter
                              error:(NSError *)error;
 - (void)clearFilterBaseSnapshot;
+- (BOOL)usesCompactToolbarForBoundsSize:(CGSize)size;
 - (CGFloat)toolbarHeightForBoundsSize:(CGSize)size;
 - (UIImage *)displayImageForAsset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
 - (UIImage *)presentationImageFromImage:(UIImage *)image asset:(RLVAsset *)asset maximumPixelSize:(CGFloat)maximumPixelSize;
@@ -436,11 +438,17 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     share.accessibilityLabel = NSLocalizedString(@"asset.share", nil);
 
     BOOL flatInterface = RLVUsesFlatInterfaceStyle();
+    self.compactToolbar = [self usesCompactToolbarForBoundsSize:root.bounds.size];
     self.filterButton = [UIButton buttonWithType:UIButtonTypeCustom];
     // On Classic the system bar items hug their glyphs; keep the flat filter
     // glyph at the same optical width instead of padding a 44-point button
     // around it, which made the gaps on either side uneven.
-    self.filterButton.frame = CGRectMake(0.0, 0.0, flatInterface ? RLVFilterToolbarIconSide : 44.0, 44.0);
+    CGFloat filterButtonWidth = 44.0;
+    if (flatInterface) {
+        filterButtonWidth = self.compactToolbar ? RLVFilterToolbarCompactIconSide
+                                                : RLVFilterToolbarIconSide;
+    }
+    self.filterButton.frame = CGRectMake(0.0, 0.0, filterButtonWidth, 44.0);
     self.filterButton.adjustsImageWhenHighlighted = NO;
     self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     [self.filterButton addTarget:self action:@selector(filterPressed:) forControlEvents:UIControlEventTouchUpInside];
@@ -546,13 +554,18 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     }
 }
 
+- (BOOL)usesCompactToolbarForBoundsSize:(CGSize)size
+{
+    return UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && size.width > size.height;
+}
+
 - (CGFloat)toolbarHeightForBoundsSize:(CGSize)size
 {
     if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
         // Match UIKit's compact phone landscape bar metrics; otherwise the
         // 32-point landscape height sticks after rotating back to portrait and
         // the toolbar system glyphs stay in their smaller compact rendering.
-        return size.width > size.height ? 32.0 : 44.0;
+        return [self usesCompactToolbarForBoundsSize:size] ? 32.0 : 44.0;
     }
     CGFloat height = [self.toolbar sizeThatFits:CGSizeMake(MAX(size.width, 1.0), CGFLOAT_MAX)].height;
     return height > 0.0 ? height : 44.0;
@@ -561,10 +574,24 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)viewWillLayoutSubviews
 {
     [super viewWillLayoutSubviews];
-    if (!self.toolbarHeightConstraint) return;
-    CGFloat toolbarHeight = [self toolbarHeightForBoundsSize:self.view.bounds.size];
-    if (fabs(self.toolbarHeightConstraint.constant - toolbarHeight) > 0.5) {
-        self.toolbarHeightConstraint.constant = toolbarHeight;
+    CGSize boundsSize = self.view.bounds.size;
+    if (self.toolbarHeightConstraint) {
+        CGFloat toolbarHeight = [self toolbarHeightForBoundsSize:boundsSize];
+        if (fabs(self.toolbarHeightConstraint.constant - toolbarHeight) > 0.5) {
+            self.toolbarHeightConstraint.constant = toolbarHeight;
+        }
+    }
+    BOOL compact = [self usesCompactToolbarForBoundsSize:boundsSize];
+    if (compact != self.compactToolbar) {
+        self.compactToolbar = compact;
+        if (RLVUsesFlatInterfaceStyle()) {
+            CGRect filterFrame = self.filterButton.frame;
+            filterFrame.size.width = compact ? RLVFilterToolbarCompactIconSide
+                                             : RLVFilterToolbarIconSide;
+            self.filterButton.frame = filterFrame;
+            [self.toolbar setNeedsLayout];
+        }
+        [self updateFilterControl];
     }
 }
 
@@ -672,10 +699,11 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         [self.filterButton setTitle:nil forState:UIControlStateDisabled];
         self.filterButton.imageView.contentMode = UIViewContentModeCenter;
         UIColor *tint = self.toolbar.tintColor ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
-        [self.filterButton setImage:RLVFilterToolbarIconImage(tint) forState:UIControlStateNormal];
-        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.4])
+        BOOL compact = self.compactToolbar;
+        [self.filterButton setImage:RLVFilterToolbarIconImage(tint, compact) forState:UIControlStateNormal];
+        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.4], compact)
                             forState:UIControlStateHighlighted];
-        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.35])
+        [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.35], compact)
                             forState:UIControlStateDisabled];
     } else {
         BOOL highlighted = self.filterChooserVisible ||

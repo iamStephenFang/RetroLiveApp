@@ -179,10 +179,12 @@ selected filter; reopening the camera restores it before capture preparation.
 ## Asset detail adjustment contract
 
 1. `RLVAssetDetailViewController` places one 44-point-high filter icon control
-   in its bottom toolbar: 44 points wide with the glossy glyph on Legacy and
-   26 points wide (`RLVFilterToolbarIconSide`) with the flat glyph on Classic,
-   where the 1-point optical padding per side keeps the gaps to neighboring
-   system items even. Tapping it toggles a 96-point-high chooser strip
+   in its bottom toolbar: 44 points wide with the glossy glyph on Legacy; on
+   Classic the flat glyph uses a 26-point regular control
+   (`RLVFilterToolbarIconSide`) in portrait and a 20-point compact control
+   (`RLVFilterToolbarCompactIconSide`) in phone landscape, where the 1-point
+   optical padding per side keeps the gaps to neighboring system items even.
+   Tapping it toggles a 96-point-high chooser strip
    above the toolbar with one color-swatch cell per filter; the selected cell
    uses the same yellow border and label as the camera chooser. The chooser and
    the info/metadata panel are mutually exclusive: opening either panel closes
@@ -191,18 +193,20 @@ selected filter; reopening the camera restores it before capture preparation.
    (iOS 6) the icon uses the camera glyph: white while idle and the active
    yellow tint while the chooser is open or a non-Original detail filter is
    active. On Classic (iOS 7+) the toolbar's system items are template-tinted
-   by the bar tint (default system blue), so the detail icon uses a 26-point
-   canvas carrying a pixel-snapped 24-point three-ring glyph with a 1-point
-   stroke matching neighboring system toolbar items in the toolbar's tint
-   color; pressed and disabled states use reduced alpha instead of the
-   yellow active tint. Its accessibility label uses `camera.filter.value`
-   with the localized filter name. The icon is disabled while an adjustment
-   is running or when no asset is selected.
+   by the bar tint (default system blue), so the detail icon uses a
+   pixel-snapped three-ring glyph with a 1-point stroke matching neighboring
+   system toolbar items in the toolbar's tint color: 24 points on a 26-point
+   canvas in regular metrics, or 18 points on a 20-point canvas in compact
+   landscape metrics; pressed and disabled states use reduced alpha instead
+   of the yellow active tint. Its accessibility label uses
+   `camera.filter.value` with the localized filter name. The icon is disabled
+   while an adjustment is running or when no asset is selected.
 2. The detail bottom toolbar always follows the phone's current bar metrics:
    44 points in portrait and 32 points in landscape. Rotating between the two
-   updates the toolbar height constraint during layout so returning to portrait
-   restores the regular-height system glyphs instead of leaving the compact
-   landscape chrome in place.
+   updates the toolbar height constraint during layout and switches the flat
+   filter control between its regular and compact glyph variants, so returning
+   to portrait restores regular system glyphs and entering landscape does not
+   leave the filter glyph oversized beside compact system items.
 3. The detail chooser uses the same static color swatches as the camera; it
    never decodes the asset photo or runs a background render to open the panel.
    A paging change, dismissal, or full-screen preview closes the chooser.
