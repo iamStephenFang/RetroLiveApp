@@ -185,22 +185,43 @@ UIButton *RLVCreateMetalButton(void)
 @property (nonatomic, strong) UIView *distributionSpacer2;
 @property (nonatomic, strong) UIView *distributionSpacer3;
 @property (nonatomic, strong) NSArray *distributionConstraints;
+@property (nonatomic, strong) NSArray *collapsedSpacerConstraints;
+@property (nonatomic, strong) NSLayoutConstraint *hiddenFilterCenterConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailLeadingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailTrailingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *switchLeadingConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *switchTrailingConstraint;
 @property (nonatomic, assign) BOOL cornerControlsMirrored;
+@property (nonatomic, assign) BOOL filterControlVisible;
 @end
 
 @implementation RLVCameraLayout
 
+- (id)init
+{
+    self = [super init];
+    if (self) {
+        _filterControlVisible = YES;
+    }
+    return self;
+}
+
 - (NSArray *)controlDistributionConstraintsForMirrored:(BOOL)mirrored
 {
-    NSArray *sequence = mirrored
-        ? @[self.aspectRatioButton, self.distributionSpacer1, self.filterButton,
-            self.distributionSpacer2, self.livePhotoButton, self.distributionSpacer3, self.flashButton]
-        : @[self.flashButton, self.distributionSpacer1, self.livePhotoButton,
-            self.distributionSpacer2, self.filterButton, self.distributionSpacer3, self.aspectRatioButton];
+    NSArray *sequence = nil;
+    if (self.filterControlVisible) {
+        sequence = mirrored
+            ? @[self.aspectRatioButton, self.distributionSpacer1, self.filterButton,
+                self.distributionSpacer2, self.livePhotoButton, self.distributionSpacer3, self.flashButton]
+            : @[self.flashButton, self.distributionSpacer1, self.livePhotoButton,
+                self.distributionSpacer2, self.filterButton, self.distributionSpacer3, self.aspectRatioButton];
+    } else {
+        sequence = mirrored
+            ? @[self.aspectRatioButton, self.distributionSpacer1, self.livePhotoButton,
+                self.distributionSpacer3, self.flashButton]
+            : @[self.flashButton, self.distributionSpacer1, self.livePhotoButton,
+                self.distributionSpacer3, self.aspectRatioButton];
+    }
     NSMutableArray *constraints = [NSMutableArray array];
     for (NSUInteger index = 0; index + 2 < [sequence count]; index += 2) {
         UIView *leadingView = [sequence objectAtIndex:index];
@@ -241,6 +262,41 @@ UIButton *RLVCreateMetalButton(void)
     [bottom addConstraints:mirrored
         ? @[self.thumbnailTrailingConstraint, self.switchLeadingConstraint]
         : @[self.thumbnailLeadingConstraint, self.switchTrailingConstraint]];
+}
+
+- (void)setFilterControlVisible:(BOOL)visible
+{
+    if (_filterControlVisible == visible) return;
+    _filterControlVisible = visible;
+    self.filterButton.hidden = !visible;
+    UIView *top = self.topChromeView;
+    if (!top) return;
+    if (self.distributionConstraints) [top removeConstraints:self.distributionConstraints];
+    if (self.collapsedSpacerConstraints) {
+        [top removeConstraints:self.collapsedSpacerConstraints];
+        self.collapsedSpacerConstraints = nil;
+    }
+    if (self.hiddenFilterCenterConstraint) {
+        [top removeConstraint:self.hiddenFilterCenterConstraint];
+        self.hiddenFilterCenterConstraint = nil;
+    }
+    self.distributionConstraints = [self controlDistributionConstraintsForMirrored:self.cornerControlsMirrored];
+    [top addConstraints:self.distributionConstraints];
+    if (!visible) {
+        self.collapsedSpacerConstraints = @[
+            [NSLayoutConstraint constraintWithItem:self.distributionSpacer2
+                attribute:NSLayoutAttributeWidth relatedBy:NSLayoutRelationEqual toItem:nil
+                attribute:NSLayoutAttributeNotAnAttribute multiplier:1.0 constant:0.0],
+            [NSLayoutConstraint constraintWithItem:self.distributionSpacer2
+                attribute:NSLayoutAttributeLeading relatedBy:NSLayoutRelationEqual toItem:self.livePhotoButton
+                attribute:NSLayoutAttributeTrailing multiplier:1.0 constant:0.0]
+        ];
+        [top addConstraints:self.collapsedSpacerConstraints];
+        self.hiddenFilterCenterConstraint = [NSLayoutConstraint constraintWithItem:self.filterButton
+            attribute:NSLayoutAttributeCenterX relatedBy:NSLayoutRelationEqual toItem:top
+            attribute:NSLayoutAttributeCenterX multiplier:1.0 constant:0.0];
+        [top addConstraint:self.hiddenFilterCenterConstraint];
+    }
 }
 
 @end

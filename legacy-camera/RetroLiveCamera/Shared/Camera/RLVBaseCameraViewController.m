@@ -242,7 +242,6 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
     [self.previewInteraction cancelPendingFeedback];
     [self setFilterChooserVisible:NO animated:NO];
-    [self resetFilteredPreviewPresentation];
     [self.captureController stopRunning];
 }
 
@@ -254,9 +253,6 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self resetCameraSwitchFlip];
     [self.previewInteraction cancelFocusFeedback];
     [self setFilterChooserVisible:NO animated:NO];
-#if RLV_CLASSIC
-    [self resetFilteredPreviewPresentation];
-#endif
     [self.captureController interrupt];
 }
 
@@ -502,8 +498,10 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     self.cameraSwitchButton.enabled = available;
     self.flashButton.enabled = available;
     self.aspectRatioButton.enabled = available;
-    self.filterButton.enabled = available && self.captureController.supportsFilters;
-    if (self.filterChooserVisible && (!available || !self.captureController.supportsFilters)) {
+    BOOL filterAvailable = available && self.captureController.supportsFilters;
+    self.filterButton.enabled = filterAvailable;
+    self.filterChooserView.interactionEnabled = filterAvailable && self.filterChooserVisible;
+    if (self.filterChooserVisible && !filterAvailable) {
         [self setFilterChooserVisible:NO animated:YES];
     }
     self.previewInteraction.enabled = available;
@@ -694,6 +692,8 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
         }
     }
     [self updateFilterButton];
+    self.filterChooserView.interactionEnabled = self.filterChooserVisible &&
+        [self isCameraInteractionAvailable] && self.captureController.supportsFilters;
 }
 
 - (void)filterChooserView:(RLVFilterChooserView *)chooserView didSelectFilter:(RLVCameraFilter)filter
@@ -706,24 +706,14 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 {
     BOOL supported = self.captureController.supportsFilters;
     self.filterButton.hidden = !supported;
+    [self.cameraLayout setFilterControlVisible:supported];
     RLVCameraFilter filter = self.activeFilter;
-    [self.filterButton setTitle:nil forState:UIControlStateNormal];
-    [self.filterButton setTitle:nil forState:UIControlStateHighlighted];
-    [self.filterButton setTitle:nil forState:UIControlStateDisabled];
-    self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     BOOL highlighted = supported && (filter != RLVCameraFilterOriginal || self.filterChooserVisible);
-    UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                                       : [UIColor whiteColor];
-    UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
-                                        : [UIColor colorWithWhite:0.62 alpha:1.0];
     // Keep the idle glyph at full opacity pure white like the raster camera
     // chrome; the Live toggle's dimmed off state made the filter glyph look
     // washed out.
     self.filterButton.alpha = 1.0;
-    [self.filterButton setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
-    [self.filterButton setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide) forState:UIControlStateHighlighted];
-    [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
-                       forState:UIControlStateDisabled];
+    RLVFilterConfigureGlyphButton(self.filterButton, highlighted);
     self.filterChooserView.selectedFilter = filter;
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:
         NSLocalizedString(@"camera.filter.value", nil), RLVCameraFilterLocalizedName(filter)];

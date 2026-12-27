@@ -46,6 +46,27 @@ UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
     return image;
 }
 
+UIColor *RLVFilterActiveTintColor(void)
+{
+    return [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0];
+}
+
+void RLVFilterConfigureGlyphButton(UIButton *button, BOOL highlighted)
+{
+    if (!button) return;
+    [button setTitle:nil forState:UIControlStateNormal];
+    [button setTitle:nil forState:UIControlStateHighlighted];
+    [button setTitle:nil forState:UIControlStateDisabled];
+    button.imageView.contentMode = UIViewContentModeCenter;
+    UIColor *normalColor = highlighted ? RLVFilterActiveTintColor() : [UIColor whiteColor];
+    UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
+                                        : [UIColor colorWithWhite:0.62 alpha:1.0];
+    [button setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
+    [button setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide) forState:UIControlStateHighlighted];
+    [button setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
+            forState:UIControlStateDisabled];
+}
+
 UIImage *RLVFilterToolbarIconImage(UIColor *color)
 {
     UIColor *stroke = color ?: [UIColor whiteColor];
@@ -131,10 +152,6 @@ UIImage *RLVFilterImageByApplyingFilter(UIImage *sourceImage, RLVCameraFilter fi
     CGFloat scale = MIN(1.0, limit / MAX(width, height));
     size_t outputWidth = (size_t)MAX(1.0, floor(width * scale));
     size_t outputHeight = (size_t)MAX(1.0, floor(height * scale));
-    if (outputWidth > (size_t)width && outputHeight > (size_t)height) {
-        outputWidth = (size_t)width;
-        outputHeight = (size_t)height;
-    }
 #if RLV_CLASSIC
     CIImage *input = [CIImage imageWithCGImage:sourceRef];
     CGAffineTransform resize = CGAffineTransformMakeScale(outputWidth / width, outputHeight / height);

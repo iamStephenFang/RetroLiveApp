@@ -333,7 +333,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)setFullScreenPreview:(BOOL)fullScreen animated:(BOOL)animated;
 - (void)updatePreviewChromeVisibility;
 - (void)updateFilterControl;
-- (void)updateFilterChooserLayout;
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated;
 - (void)applyDetailFilter:(RLVCameraFilter)filter;
 - (void)finishFilterApplyWithAsset:(RLVAsset *)updatedAsset
@@ -523,6 +522,21 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     [self tearDownPlayer];
 }
 
+- (void)viewDidDisappear:(BOOL)animated
+{
+    [super viewDidDisappear:animated];
+    UINavigationController *navigationController = self.navigationController;
+    BOOL leftNavigationStack = self.isMovingFromParentViewController ||
+        (navigationController && navigationController.topViewController != self);
+    BOOL dismissing = self.isBeingDismissed || navigationController.isBeingDismissed ||
+        navigationController.tabBarController.isBeingDismissed;
+    // Do not clear on a full-screen modal such as sharing, which keeps this
+    // controller on the navigation stack and resumes the same filter session.
+    if (leftNavigationStack || dismissing) {
+        [self clearFilterBaseSnapshot];
+    }
+}
+
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
@@ -545,12 +559,11 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.metadataView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds), CGRectGetWidth(bounds), infoHeight);
     }
     self.pagingScrollView.frame = bounds;
-    [self updateFilterChooserLayout];
-    if (chooserShown) {
-        self.filterChooserView.hidden = NO;
-    } else if (!self.filterChooserVisible || self.isFullScreenPreview) {
-        self.filterChooserView.hidden = YES;
-    }
+    // Keep the chooser at its full height even while hidden so its cells keep
+    // valid geometry and the fade-out animation can finish before hiding it.
+    CGFloat chooserY = MAX(0.0, CGRectGetMaxY(rootBounds) - toolbarHeight - RLVFilterChooserHeight);
+    self.filterChooserView.frame = CGRectMake(0.0, chooserY,
+        CGRectGetWidth(rootBounds), RLVFilterChooserHeight);
     [self updatePagingGeometry];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -586,7 +599,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         [self setFilterChooserVisible:NO animated:NO];
     }
     self.toolbar.hidden = self.isFullScreenPreview;
-    self.filterChooserView.hidden = self.isFullScreenPreview || !self.filterChooserVisible;
+    if (self.isFullScreenPreview) {
+        self.filterChooserView.hidden = YES;
+        self.filterChooserView.alpha = 1.0;
+    }
     self.liveBadge.hidden = self.isFullScreenPreview || ![self.asset hasMotion];
     BOOL showMetadata = self.metadataVisible && !self.isFullScreenPreview;
     self.metadataView.hidden = !showMetadata;
@@ -604,14 +620,14 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.filterChooserView.selectedFilter = self.hasPendingFilter ? self.pendingFilter : self.detailFilter;
     }
     NSString *name = RLVCameraFilterLocalizedName(self.detailFilter);
-    [self.filterButton setTitle:nil forState:UIControlStateNormal];
-    [self.filterButton setTitle:nil forState:UIControlStateHighlighted];
-    [self.filterButton setTitle:nil forState:UIControlStateDisabled];
-    self.filterButton.imageView.contentMode = UIViewContentModeCenter;
     if (RLVUsesFlatInterfaceStyle()) {
         // On iOS 7+ the toolbar renders share, info, and delete as system-tint
         // template glyphs. Match that tint and size so the filter control sits
         // naturally among them instead of appearing as a tiny white outlier.
+        [self.filterButton setTitle:nil forState:UIControlStateNormal];
+        [self.filterButton setTitle:nil forState:UIControlStateHighlighted];
+        [self.filterButton setTitle:nil forState:UIControlStateDisabled];
+        self.filterButton.imageView.contentMode = UIViewContentModeCenter;
         UIColor *tint = self.toolbar.tintColor ?: [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
         [self.filterButton setImage:RLVFilterToolbarIconImage(tint) forState:UIControlStateNormal];
         [self.filterButton setImage:RLVFilterToolbarIconImage([tint colorWithAlphaComponent:0.4])
@@ -621,15 +637,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     } else {
         BOOL highlighted = self.filterChooserVisible ||
             (enabled && self.detailFilter != RLVCameraFilterOriginal);
-        UIColor *normalColor = highlighted ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                                           : [UIColor whiteColor];
-        UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
-                                            : [UIColor colorWithWhite:1.0 alpha:0.6];
-        [self.filterButton setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
-        [self.filterButton setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide)
-                           forState:UIControlStateHighlighted];
-        [self.filterButton setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
-                           forState:UIControlStateDisabled];
+        RLVFilterConfigureGlyphButton(self.filterButton, highlighted);
     }
     self.filterButton.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"camera.filter.value", nil), name];
 }
@@ -645,19 +653,6 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     self.filterBaseMotionURL = nil;
 }
 
-- (void)updateFilterChooserLayout
-{
-    if (!self.filterChooserView) return;
-    CGRect rootBounds = self.view.bounds;
-    CGFloat toolbarHeight = self.isFullScreenPreview ? 0.0 : CGRectGetHeight(self.toolbar.frame);
-    BOOL chooserShown = self.filterChooserVisible && !self.isFullScreenPreview;
-    CGFloat chooserHeight = chooserShown ? RLVFilterChooserHeight : 0.0;
-    CGRect bounds = rootBounds;
-    bounds.size.height = MAX(0.0, CGRectGetHeight(rootBounds) - toolbarHeight - chooserHeight);
-    self.filterChooserView.frame = CGRectMake(0.0, CGRectGetMaxY(bounds),
-        CGRectGetWidth(rootBounds), chooserHeight);
-}
-
 - (void)filterPressed:(id)sender
 {
     (void)sender;
@@ -668,6 +663,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 - (void)setFilterChooserVisible:(BOOL)visible animated:(BOOL)animated
 {
     if (self.filterChooserVisible == visible) return;
+    if (visible && self.isFullScreenPreview) return;
     if (visible && self.metadataVisible) {
         self.metadataVisible = NO;
         [self updatePreviewChromeVisibility];
@@ -679,17 +675,9 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         self.hasPendingFilter = NO;
     }
     [self updateFilterControl];
-    [self updateFilterChooserLayout];
     [self.view setNeedsLayout];
-    [self.view layoutIfNeeded];
     if (visible) {
-        if (self.isFullScreenPreview) {
-            self.filterChooserVisible = NO;
-            self.filterChooserView.hidden = YES;
-            [self updateFilterControl];
-            return;
-        }
-        [self updateFilterChooserLayout];
+        [self.view layoutIfNeeded];
         [self.view bringSubviewToFront:self.filterChooserView];
         self.filterChooserView.hidden = NO;
         self.filterChooserView.alpha = 0.0;
@@ -699,12 +687,18 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
             self.filterChooserView.alpha = 1.0;
         }
     } else if (animated) {
-        [UIView animateWithDuration:0.16 animations:^{ self.filterChooserView.alpha = 0.0; }
-            completion:^(BOOL finished) {
-                if (!self.filterChooserVisible) self.filterChooserView.hidden = YES;
+        [UIView animateWithDuration:0.16 animations:^{
+            self.filterChooserView.alpha = 0.0;
+            [self.view layoutIfNeeded];
+        } completion:^(BOOL finished) {
+            (void)finished;
+            if (!self.filterChooserVisible) {
+                self.filterChooserView.hidden = YES;
                 self.filterChooserView.alpha = 1.0;
-            }];
+            }
+        }];
     } else {
+        [self.view layoutIfNeeded];
         self.filterChooserView.hidden = YES;
         self.filterChooserView.alpha = 1.0;
     }
@@ -951,9 +945,10 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
         if (restorePreview) [self reloadPagingImages];
         self.pagingScrollView.scrollEnabled = [self.assets count] > 1 && ![self.currentPage isZoomed];
         if ([self.asset hasMotion]) [self preparePlayer];
+        if (error) NSLog(@"RetroLive: filter adjustment failed: %@", error);
         UIAlertView *alert = [[UIAlertView alloc]
             initWithTitle:NSLocalizedString(@"asset.filter.failed", nil)
-                  message:[error localizedDescription]
+                  message:nil
                  delegate:nil
         cancelButtonTitle:NSLocalizedString(@"common.ok", nil)
         otherButtonTitles:nil];
@@ -1153,6 +1148,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
 {
     (void)sender;
     [self setFullScreenPreview:NO animated:NO];
+    [self clearFilterBaseSnapshot];
     if (self.delegate) [self.delegate assetDetailViewControllerDidRequestClose:self];
     else [self.navigationController popToRootViewControllerAnimated:YES];
 }

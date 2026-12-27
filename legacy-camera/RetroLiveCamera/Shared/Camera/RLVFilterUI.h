@@ -12,6 +12,13 @@ FOUNDATION_EXPORT CGFloat const RLVFilterToolbarIconSide;
 /// Returns the three-circle filter glyph used for camera and legacy detail controls.
 FOUNDATION_EXPORT UIImage *RLVFilterIconImage(UIColor *color, CGFloat size);
 
+/// Shared active yellow used by filter controls and selected chooser cells.
+FOUNDATION_EXPORT UIColor *RLVFilterActiveTintColor(void);
+
+/// Applies the shared three-circle glyph, highlight color and accessibility
+/// image states to a camera or legacy detail filter button.
+FOUNDATION_EXPORT void RLVFilterConfigureGlyphButton(UIButton *button, BOOL highlighted);
+
 /// Returns the 24-point, pixel-snapped three-circle glyph used in the
 /// Classic (iOS 7+) asset-detail toolbar. The returned image uses a 32-point
 /// canvas so the glyph has the same optical weight as neighboring system items.

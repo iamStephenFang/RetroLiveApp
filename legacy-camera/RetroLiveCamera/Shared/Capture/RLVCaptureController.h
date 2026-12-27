@@ -58,7 +58,7 @@ typedef NS_OPTIONS(NSUInteger, RLVPointOfInterestResult) {
 @property (atomic, assign) RLVCameraFilter filter;
 /// YES when the active capture pipeline delivers video frames that can feed the
 /// filtered preview and rolling motion.
-@property (nonatomic, assign, readonly) BOOL supportsFilters;
+@property (atomic, assign, readonly) BOOL supportsFilters;
 
 /// Configures capture devices and outputs. A nil error means the controller is ready to start.
 - (void)prepareWithCompletion:(void (^)(NSError *error))completion;

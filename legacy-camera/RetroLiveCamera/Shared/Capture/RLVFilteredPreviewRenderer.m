@@ -70,18 +70,24 @@ static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
                 image = [renderer createImageForSampleBuffer:sample filter:filter maximumEdge:RLVPreviewMaximumEdge];
             }
             CFRelease(sample);
-            @synchronized(renderer) {
-                renderer.rendering = NO;
-            }
-            if (!image) return;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (generation != renderer.generation) {
-                    CGImageRelease(image);
-                    return;
+            if (!image || generation != renderer.generation) {
+                if (image) CGImageRelease(image);
+                @synchronized(renderer) {
+                    renderer.rendering = NO;
                 }
-                void (^handler)(CGImageRef, NSUInteger) = renderer.frameHandler;
-                if (handler) handler(image, generation);
+                return;
+            }
+            // Keep the single-flight guard until the main queue delivers the
+            // frame so a stalled UI cannot accumulate pending preview images.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (generation == renderer.generation) {
+                    void (^handler)(CGImageRef, NSUInteger) = renderer.frameHandler;
+                    if (handler) handler(image, generation);
+                }
                 CGImageRelease(image);
+                @synchronized(renderer) {
+                    renderer.rendering = NO;
+                }
             });
         }
     });
@@ -110,14 +116,24 @@ static void RLVPreviewFreeImageBytes(void *info, const void *data, size_t size)
         return NULL;
     }
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    if (!colorSpace) {
+        free(pixels);
+        return NULL;
+    }
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels,
         bytesPerRow * outputHeight, RLVPreviewFreeImageBytes);
+    if (!provider) {
+        CGColorSpaceRelease(colorSpace);
+        free(pixels);
+        return NULL;
+    }
     CGImageRef image = CGImageCreate(outputWidth, outputHeight, 8, 32, bytesPerRow, colorSpace,
         (CGBitmapInfo)(kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little),
         provider, NULL, false, kCGRenderingIntentDefault);
+    // On success the image retains the provider; on failure releasing the
+    // provider invokes RLVPreviewFreeImageBytes and frees pixels.
     CGDataProviderRelease(provider);
     CGColorSpaceRelease(colorSpace);
-    if (!image) free(pixels);
     return image;
 }
 

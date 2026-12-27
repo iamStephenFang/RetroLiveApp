@@ -24,6 +24,8 @@ FOUNDATION_EXPORT UIButton *RLVCreateMetalButton(void);
 /// Swaps the bottom corner controls (and the top controls aligned to them) in portrait
 /// coordinates. Landscape right uses YES so aspect stays at the top edge of the screen.
 - (void)setCornerControlsMirrored:(BOOL)mirrored;
+/// Omits the filter control from the top-row distribution when filters are unsupported.
+- (void)setFilterControlVisible:(BOOL)visible;
 @end
 
 /// Installs the complete camera chrome layout using measured control sizes.

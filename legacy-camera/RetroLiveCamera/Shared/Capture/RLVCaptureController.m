@@ -45,7 +45,7 @@ static const CLLocationAccuracy RLVMaximumLocationAccuracy = 100.0;
 @property (nonatomic, strong) AVCaptureVideoDataOutput *videoDataOutput;
 @property (nonatomic, strong) AVCaptureAudioDataOutput *audioDataOutput;
 @property (atomic, strong) RLVFrameMovieRecorder *frameRecorder;
-@property (nonatomic, assign, readwrite) BOOL supportsFilters;
+@property (atomic, assign, readwrite) BOOL supportsFilters;
 @property (nonatomic, strong) RLVFilteredPreviewRenderer *filterPreviewRenderer;
 @property (atomic, strong, readwrite) AVCaptureVideoPreviewLayer *previewLayer;
 @property (nonatomic, assign, readwrite) AVCaptureDevicePosition cameraPosition;
@@ -868,18 +868,7 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
             }
             NSData *data = buffer ? [AVCaptureStillImageOutput jpegStillImageNSDataRepresentation:buffer] : nil;
             CMTime presentationTime = buffer ? CMSampleBufferGetPresentationTimeStamp(buffer) : kCMTimeInvalid;
-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                NSData *finalData = data;
-                if (data && filterSnapshot != RLVCameraFilterOriginal) {
-                    @autoreleasepool {
-                        NSData *filteredData = RLVFilterJPEGDataPreservingMetadata(data, filterSnapshot);
-                        if (filteredData.length) {
-                            finalData = filteredData;
-                        } else {
-                            NSLog(@"RetroLive: keeping unfiltered still after filter encode failure");
-                        }
-                    }
-                }
+            void (^deliver)(NSData *) = ^(NSData *finalData) {
                 dispatch_async(self->_sessionQueue, ^{
                     if (self.pendingEvent != event) return;
                     if (!finalData) {
@@ -894,7 +883,24 @@ static NSData *RLVJPEGDataFromVideoSampleBuffer(CMSampleBufferRef sample,
                         [self completePendingCaptureWithMotionURL:nil];
                     }
                 });
-            });
+            };
+            if (data && filterSnapshot != RLVCameraFilterOriginal) {
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    @autoreleasepool {
+                        NSData *filteredData = RLVFilterJPEGDataPreservingMetadata(data, filterSnapshot);
+                        if (filteredData.length) {
+                            deliver(filteredData);
+                        } else {
+                            NSLog(@"RetroLive: keeping unfiltered still after filter encode failure");
+                            deliver(data);
+                        }
+                    }
+                });
+            } else {
+                // Original keeps the native still path: return straight to the
+                // session queue without a background-queue round trip.
+                deliver(data);
+            }
         }];
         if (self.pendingMotionRequested && self.recordingURL) {
             [self scheduleRollingStopTimeoutForEvent:event];
