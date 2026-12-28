@@ -298,14 +298,10 @@ final class ImporterViewModel: ObservableObject {
                     await api.disconnect()
                     throw CameraAPIError.invalidPayload("deviceId")
                 }
-                selectedDeviceId = info.deviceId
                 savePairing(shouldRemember ? pairing : nil, clientId: clientId, info: info, camera: camera)
-                refreshRememberedDevices()
-                deviceInfo = info
-                connectionState = .connected
                 pairingCode = ""
                 isPairing = false
-                await refreshAssets()
+                await finishConnection(to: info)
                 startQueueIfPossible()
             } catch {
                 guard generation == connectionGeneration, self.api === api else { return }
@@ -345,22 +341,47 @@ final class ImporterViewModel: ObservableObject {
         }
         do {
             if let pairing {
-                try rememberedDeviceStore.save(RememberedDeviceRecord(
+                try saveRecord(
                     serviceName: key,
-                    deviceId: info.deviceId,
-                    deviceName: info.deviceName,
                     clientId: clientId,
                     deviceToken: pairing.deviceToken,
                     session: pairing.deviceToken == nil ? pairing.session : nil,
-                    lastConnectedAt: Date(),
-                    host: camera.hostDescription,
-                    port: camera.port
-                ))
+                    info: info,
+                    camera: camera
+                )
             }
             for record in previous where pairing == nil || record.serviceName != key {
                 try rememberedDeviceStore.remove(serviceName: record.serviceName)
             }
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func saveRecord(
+        serviceName: String,
+        clientId: String?,
+        deviceToken: String?,
+        session: PairingSession?,
+        info: CameraDeviceInfo,
+        camera: DiscoveredCamera
+    ) throws {
+        try rememberedDeviceStore.save(RememberedDeviceRecord(
+            serviceName: serviceName,
+            deviceId: info.deviceId,
+            deviceName: info.deviceName,
+            clientId: clientId,
+            deviceToken: deviceToken,
+            session: session,
+            lastConnectedAt: Date(),
+            host: camera.hostDescription,
+            port: camera.port
+        ))
+    }
+
+    private func finishConnection(to info: CameraDeviceInfo) async {
+        refreshRememberedDevices()
+        deviceInfo = info
+        connectionState = .connected
+        await refreshAssets()
     }
 
     /// Confirmed QR pairing: health-check the scanned endpoint first, then start the same pairing
@@ -1572,13 +1593,13 @@ final class ImporterViewModel: ObservableObject {
             guard generation == connectionGeneration, self.api === api else { return }
             selectedDeviceId = health?.deviceId ?? hint?.deviceId
             guard let record = resolvedRememberedRecord(hint: hint, health: health) else {
-                connectionState = .pairing
+                fallBackToPairing()
                 return
             }
             restoredRecord = record
             if let clientId = record.clientId, let deviceToken = record.deviceToken {
                 guard health?.deviceId == record.deviceId else {
-                    connectionState = .pairing
+                    fallBackToPairing()
                     return
                 }
                 try await requestRememberedSession(
@@ -1592,7 +1613,7 @@ final class ImporterViewModel: ObservableObject {
             } else if let session = record.session {
                 try await api.restore(session)
             } else {
-                connectionState = .pairing
+                fallBackToPairing()
                 return
             }
             let info = try await api.deviceInfo()
@@ -1602,16 +1623,13 @@ final class ImporterViewModel: ObservableObject {
             }
             guard info.deviceId == record.deviceId,
                   rememberedDeviceStore.record(for: record.serviceName) == record else {
-                connectionState = .pairing
                 selectedDeviceId = nil
                 await api.disconnect()
+                fallBackToPairing()
                 return
             }
             saveRestoredRecord(record, info: info, camera: camera)
-            refreshRememberedDevices()
-            deviceInfo = info
-            connectionState = .connected
-            await refreshAssets()
+            await finishConnection(to: info)
             if isQueuePaused { resumeQueue() } else { startQueueIfPossible() }
         } catch {
             guard generation == connectionGeneration, self.api === api else { return }
@@ -1631,15 +1649,22 @@ final class ImporterViewModel: ObservableObject {
         hint: RememberedDeviceRecord?,
         health: CameraHealth?
     ) -> RememberedDeviceRecord? {
+        let serviceName: String
         if let hint {
             if let reportedId = health?.deviceId, reportedId != hint.deviceId { return nil }
-            return rememberedDeviceStore.record(for: hint.serviceName)
+            serviceName = hint.serviceName
+        } else {
+            guard let deviceId = health?.deviceId,
+                  let saved = rememberedDevices.first(where: { $0.deviceId == deviceId }) else {
+                return nil
+            }
+            serviceName = saved.serviceName
         }
-        guard let deviceId = health?.deviceId,
-              let saved = rememberedDevices.first(where: { $0.deviceId == deviceId }) else {
-            return nil
-        }
-        return rememberedDeviceStore.record(for: saved.serviceName)
+        return rememberedDeviceStore.record(for: serviceName)
+    }
+
+    private func fallBackToPairing() {
+        connectionState = .pairing
     }
 
     /// Exchanges the device credential for a temporary bearer session. The camera's challenge is
@@ -1675,17 +1700,14 @@ final class ImporterViewModel: ObservableObject {
         camera: DiscoveredCamera
     ) {
         do {
-            try rememberedDeviceStore.save(RememberedDeviceRecord(
+            try saveRecord(
                 serviceName: record.serviceName,
-                deviceId: info.deviceId,
-                deviceName: info.deviceName,
                 clientId: record.clientId,
                 deviceToken: record.deviceToken,
                 session: record.hasDeviceCredential ? nil : record.session,
-                lastConnectedAt: Date(),
-                host: camera.hostDescription,
-                port: camera.port
-            ))
+                info: info,
+                camera: camera
+            )
         } catch { errorMessage = error.localizedDescription }
     }
 

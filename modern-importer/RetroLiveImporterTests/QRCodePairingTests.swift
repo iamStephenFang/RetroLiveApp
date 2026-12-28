@@ -54,8 +54,9 @@ private final class InMemoryRememberedDeviceStore: RememberedDeviceStoring {
     var storage: [String: RememberedDeviceRecord] = [:]
 
     func record(for serviceName: String) -> RememberedDeviceRecord? {
-        guard let record = storage[serviceName],
-              record.hasDeviceCredential || record.session?.isValid == true else { return nil }
+        guard let record = storage[serviceName], record.canReconnectWithoutPairingCode else {
+            return nil
+        }
         return record
     }
 
@@ -603,11 +604,7 @@ final class QRCodePairingTests: XCTestCase {
     func testRetryAfterOfflineAndReusedAddressKeepsOriginalCredential() async throws {
         let store = InMemoryRememberedDeviceStore()
         let log = QRRequestLog()
-        let saved = RememberedDeviceRecord(
-            serviceName: "Camera", deviceId: deviceId, deviceName: "Camera",
-            clientId: UUID().uuidString, deviceToken: String(repeating: "x", count: 64),
-            session: nil, lastConnectedAt: Date(), host: "192.168.1.12", port: 8080
-        )
+        let saved = makeStoredRecord(deviceId: deviceId)
         try store.save(saved)
         let environment = try makeEnvironment(store: store, log: log) { request in
             if log.entries().count == 1 { throw URLError(.notConnectedToInternet) }
@@ -633,11 +630,7 @@ final class QRCodePairingTests: XCTestCase {
         let log = QRRequestLog()
         let deviceId = self.deviceId
         let token = self.token
-        let saved = RememberedDeviceRecord(
-            serviceName: "Camera", deviceId: deviceId, deviceName: "Camera",
-            clientId: UUID().uuidString, deviceToken: String(repeating: "x", count: 64),
-            session: nil, lastConnectedAt: Date(), host: "192.168.1.12", port: 8080
-        )
+        let saved = makeStoredRecord(deviceId: deviceId)
         try store.save(saved)
         let firstChallenge = String(repeating: "A", count: 64)
         let refreshedChallenge = String(repeating: "B", count: 64)
@@ -684,6 +677,20 @@ final class QRCodePairingTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func makeStoredRecord(deviceId: String) -> RememberedDeviceRecord {
+        RememberedDeviceRecord(
+            serviceName: "Camera",
+            deviceId: deviceId,
+            deviceName: "Camera",
+            clientId: UUID().uuidString,
+            deviceToken: String(repeating: "x", count: 64),
+            session: nil,
+            lastConnectedAt: Date(),
+            host: "192.168.1.12",
+            port: 8080
+        )
+    }
 
     private func makeEnvironment(
         store: InMemoryRememberedDeviceStore = InMemoryRememberedDeviceStore(),

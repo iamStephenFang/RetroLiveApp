@@ -63,11 +63,11 @@ final class KeychainRememberedDeviceStore: RememberedDeviceStoring {
               var record = try? JSONDecoder().decode(RememberedDeviceRecord.self, from: data) else {
             return nil
         }
-        if record.hasDeviceCredential { return record }
-        guard let session = record.session else { return nil }
-        guard session.isValid else {
-            record.session = nil
-            try? save(record)
+        guard record.canReconnectWithoutPairingCode else {
+            if record.session != nil {
+                record.session = nil
+                try? save(record)
+            }
             return nil
         }
         return record

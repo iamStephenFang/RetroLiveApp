@@ -280,7 +280,7 @@ struct ContentView: View {
         Group {
             switch model.connectionState {
             case .restoring:
-                restoringView
+                DelayedReconnectStatus()
             case .reconnectFailed:
                 reconnectFailedView
             case .pairing:
@@ -518,10 +518,6 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(remembered ? L10n.text("device.remembered.hint") : L10n.text("device.connect.hint"))
-    }
-
-    private var restoringView: some View {
-        DelayedReconnectStatus()
     }
 
     private var reconnectFailedView: some View {

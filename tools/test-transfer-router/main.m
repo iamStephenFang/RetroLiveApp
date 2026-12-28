@@ -76,6 +76,15 @@ static NSData *RLVReconnect(RLVTransferRouter *router, NSString *clientId, NSStr
         options:0 error:NULL];
 }
 
+static NSData *RLVPairingBody(NSString *code, NSString *clientName, NSString *clientId, BOOL rememberDevice)
+{
+    NSMutableDictionary *body = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+        code, @"pairingCode", clientName, @"clientName", nil];
+    if (clientId) [body setObject:clientId forKey:@"clientId"];
+    if (rememberDevice) [body setObject:[NSNumber numberWithBool:YES] forKey:@"rememberDevice"];
+    return [NSJSONSerialization dataWithJSONObject:body options:0 error:NULL];
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -103,12 +112,10 @@ int main(void)
         response = [router responseForMethod:@"GET" path:@"/api/v1/device" headers:[NSDictionary dictionary] body:nil];
         RLVAssert(response.statusCode == 401, @"authorization required");
 
-        NSData *badPairing = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"000000", @"pairingCode", @"Importer", @"clientName", nil] options:0 error:NULL];
+        NSData *badPairing = RLVPairingBody(@"000000", @"Importer", nil, NO);
         response = [router responseForMethod:@"POST" path:@"/api/v1/session" headers:[NSDictionary dictionary] body:badPairing];
         RLVAssert(response.statusCode == 401, @"bad pairing rejected");
-        NSData *pairing = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"123456", @"pairingCode", @"Importer", @"clientName", nil] options:0 error:NULL];
+        NSData *pairing = RLVPairingBody(@"123456", @"Importer", nil, NO);
         response = [router responseForMethod:@"POST" path:@"/api/v1/session" headers:[NSDictionary dictionary] body:pairing];
         NSString *token = [RLVJSONObject(response) objectForKey:@"token"];
         RLVAssert(response.statusCode == 200 && [token length] >= 32 &&
@@ -176,9 +183,7 @@ int main(void)
         RLVTransferRouter *rememberRouter = [[RLVTransferRouter alloc] initWithAssetStore:store
             deviceInfo:device pairingCode:@"654321" trustedClientStore:trustedStore];
         NSString *clientId = @"11111111-2222-4333-8444-555555555555";
-        NSData *rememberPairing = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"654321", @"pairingCode", @"Importer", @"clientName", clientId, @"clientId",
-            [NSNumber numberWithBool:YES], @"rememberDevice", nil] options:0 error:NULL];
+        NSData *rememberPairing = RLVPairingBody(@"654321", @"Importer", clientId, YES);
         response = [rememberRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:rememberPairing];
         NSDictionary *rememberBody = RLVJSONObject(response);
         NSString *deviceToken = [rememberBody objectForKey:@"deviceToken"];
@@ -219,9 +224,7 @@ int main(void)
             [NSJSONSerialization dataWithJSONObject:emptyBody options:0 error:NULL]];
         RLVAssert(response.statusCode == 401, @"missing session credentials rejected");
 
-        NSData *rotatedPairing = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"999999", @"pairingCode", @"Importer", @"clientName", clientId, @"clientId",
-            [NSNumber numberWithBool:YES], @"rememberDevice", nil] options:0 error:NULL];
+        NSData *rotatedPairing = RLVPairingBody(@"999999", @"Importer", clientId, YES);
         response = [restartedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:rotatedPairing];
         NSString *rotatedToken = [RLVJSONObject(response) objectForKey:@"deviceToken"];
         RLVAssert(response.statusCode == 200 && [rotatedToken length] >= 32 &&
@@ -233,14 +236,12 @@ int main(void)
         response = [restartedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:rotatedSession];
         RLVAssert(response.statusCode == 200, @"rotated device token accepted");
 
-        NSData *rememberWithoutClientId = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"999999", @"pairingCode", @"Importer", @"clientName", [NSNumber numberWithBool:YES], @"rememberDevice", nil] options:0 error:NULL];
+        NSData *rememberWithoutClientId = RLVPairingBody(@"999999", @"Importer", nil, YES);
         response = [restartedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:rememberWithoutClientId];
         RLVAssert(response.statusCode == 200 && !RLVJSONObject(response)[@"deviceToken"],
             @"legacy rememberDevice without clientId receives a temporary session");
 
-        NSData *transientPairing = [NSJSONSerialization dataWithJSONObject:[NSDictionary dictionaryWithObjectsAndKeys:
-            @"999999", @"pairingCode", @"Transient", @"clientName", clientId, @"clientId", nil] options:0 error:NULL];
+        NSData *transientPairing = RLVPairingBody(@"999999", @"Transient", clientId, NO);
         response = [restartedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:transientPairing];
         RLVAssert(response.statusCode == 200 && RLVJSONObject(response)[@"deviceToken"] == nil,
             @"pairing without rememberDevice issues no device token");

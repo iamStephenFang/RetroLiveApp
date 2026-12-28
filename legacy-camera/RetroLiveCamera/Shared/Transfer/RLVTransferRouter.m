@@ -134,7 +134,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
 - (id)initWithAssetStore:(RLVAssetStore *)assetStore deviceInfo:(NSDictionary *)deviceInfo pairingCode:(NSString *)pairingCode
 {
     return [self initWithAssetStore:assetStore deviceInfo:deviceInfo pairingCode:pairingCode
-        trustedClientStore:[[RLVTrustedClientDefaultsStore alloc] initWithUserDefaults:[NSUserDefaults standardUserDefaults]]];
+        trustedClientStore:nil];
 }
 
 - (id)initWithAssetStore:(RLVAssetStore *)assetStore

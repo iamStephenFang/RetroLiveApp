@@ -84,25 +84,27 @@ enum QRPayloadParser {
         byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
     }
 
+    /// Parses a non-empty, leading-zero-free decimal number of at most `maxDigits` digits.
+    private static func parseDecimal(_ bytes: [UInt8], maxDigits: Int) -> Int? {
+        guard (1...maxDigits).contains(bytes.count) else { return nil }
+        if bytes.count > 1 && bytes[0] == UInt8(ascii: "0") { return nil }
+        guard bytes.allSatisfy(isASCIIDigit) else { return nil }
+        return bytes.reduce(0) { $0 * 10 + Int($1 - UInt8(ascii: "0")) }
+    }
+
     private static func validatedIPv4(_ bytes: [UInt8]) -> String? {
         let octets = split(bytes, separator: UInt8(ascii: "."))
         guard octets.count == 4 else { return nil }
         for octet in octets {
-            guard (1...3).contains(octet.count) else { return nil }
-            if octet.count > 1 && octet[0] == UInt8(ascii: "0") { return nil }
-            guard octet.allSatisfy(isASCIIDigit) else { return nil }
-            let value = octet.reduce(0) { $0 * 10 + Int($1 - UInt8(ascii: "0")) }
-            guard value <= 255 else { return nil }
+            guard let value = parseDecimal(octet, maxDigits: 3), value <= 255 else { return nil }
         }
         return String(decoding: bytes, as: UTF8.self)
     }
 
     private static func validatedPort(_ bytes: [UInt8]) -> Int? {
-        guard (1...5).contains(bytes.count) else { return nil }
-        if bytes.count > 1 && bytes[0] == UInt8(ascii: "0") { return nil }
-        guard bytes.allSatisfy(isASCIIDigit) else { return nil }
-        let value = bytes.reduce(0) { $0 * 10 + Int($1 - UInt8(ascii: "0")) }
-        guard (1...65535).contains(value) else { return nil }
+        guard let value = parseDecimal(bytes, maxDigits: 5), (1...65535).contains(value) else {
+            return nil
+        }
         return value
     }
 
