@@ -8,8 +8,10 @@
 typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     RLVTransferContentLayoutUnset = -1,
     RLVTransferContentLayoutOff = 0,
-    RLVTransferContentLayoutSharing = 1,
-    RLVTransferContentLayoutSharingWithQR = 2
+    RLVTransferContentLayoutWaiting = 1,
+    RLVTransferContentLayoutWaitingWithQR = 2,
+    RLVTransferContentLayoutPaired = 3,
+    RLVTransferContentLayoutPairedWithQR = 4
 };
 
 @interface RLVTransferViewController ()
@@ -24,8 +26,10 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 @property (nonatomic, strong) UIView *contentView;
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, copy) NSArray *offVerticalConstraints;
-@property (nonatomic, copy) NSArray *defaultVerticalConstraints;
-@property (nonatomic, copy) NSArray *qrVerticalConstraints;
+@property (nonatomic, copy) NSArray *waitingVerticalConstraints;
+@property (nonatomic, copy) NSArray *waitingQRVerticalConstraints;
+@property (nonatomic, copy) NSArray *pairedVerticalConstraints;
+@property (nonatomic, copy) NSArray *pairedQRVerticalConstraints;
 @property (nonatomic, strong) NSArray *activeVerticalConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *qrWidthConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *qrHeightConstraint;
@@ -111,10 +115,16 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     self.offVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
         @"V:|[status(28)]-0-[device(0)]-0-[code(0)]-12-[note(>=44)]-18-[action(48)]|"
         options:0 metrics:nil views:views];
-    self.defaultVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
+    self.waitingVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
+        @"V:|[status(28)]-0-[device(0)]-16-[code(58)]-20-[note(>=82)]-18-[action(48)]|"
+        options:0 metrics:nil views:views];
+    self.waitingQRVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
+        @"V:|[status(28)]-0-[device(0)]-16-[code(58)]-12-[qr]-12-[note(>=44)]-18-[action(48)]|"
+        options:0 metrics:nil views:views];
+    self.pairedVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
         @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-20-[note(>=82)]-18-[action(48)]|"
         options:0 metrics:nil views:views];
-    self.qrVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
+    self.pairedQRVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
         @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-12-[qr]-12-[note(>=44)]-18-[action(48)]|"
         options:0 metrics:nil views:views];
     _contentLayout = RLVTransferContentLayoutUnset;
@@ -211,14 +221,15 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     }
     RLVTransferService *service = [RLVTransferService sharedService];
     if (service.running) {
-        self.deviceLabel.hidden = NO;
+        BOOL paired = service.pairedClientName != nil;
+        self.deviceLabel.hidden = !paired;
+        self.deviceLabel.text = paired
+            ? [NSString stringWithFormat:NSLocalizedString(@"transfer.paired_device", nil), service.pairedClientName]
+            : nil;
         self.codeLabel.hidden = NO;
         self.statusLabel.text = NSLocalizedString(@"transfer.status.on", nil);
-        self.deviceLabel.text = service.pairedClientName
-            ? [NSString stringWithFormat:NSLocalizedString(@"transfer.paired_device", nil), service.pairedClientName]
-            : NSLocalizedString(@"transfer.waiting_for_device", nil);
         self.codeLabel.text = service.pairingCode;
-        self.noteLabel.text = NSLocalizedString(service.pairedClientName ? @"transfer.note.paired" : @"transfer.note.on", nil);
+        self.noteLabel.text = NSLocalizedString(paired ? @"transfer.note.paired" : @"transfer.note.on", nil);
         [self.actionButton setTitle:NSLocalizedString(@"transfer.stop", nil) forState:UIControlStateNormal];
         [self updateQRCodeWithService:service];
     } else {
@@ -327,7 +338,7 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     self.qrCardView.isAccessibilityElement = YES;
     self.qrCardView.accessibilityValue = code;
     self.qrCardView.hidden = NO;
-    [self setContentLayout:RLVTransferContentLayoutSharingWithQR];
+    [self refreshContentLayoutWithQRSlot:YES];
 }
 
 - (void)showNoWiFiMessage
@@ -339,7 +350,7 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     self.qrCardView.layer.cornerRadius = 0.0;
     self.qrCardView.isAccessibilityElement = NO;
     self.qrCardView.hidden = NO;
-    [self setContentLayout:RLVTransferContentLayoutSharingWithQR];
+    [self refreshContentLayoutWithQRSlot:YES];
 }
 
 - (void)hideQRSlot
@@ -348,7 +359,7 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     self.qrImageView.image = nil;
     self.qrImageView.hidden = YES;
     self.qrNoWiFiLabel.hidden = YES;
-    [self setContentLayout:RLVTransferContentLayoutSharing];
+    [self refreshContentLayoutWithQRSlot:NO];
 }
 
 - (void)clearQRCode
@@ -358,17 +369,40 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     [self hideQRSlot];
 }
 
+- (BOOL)layoutShowsQR:(RLVTransferContentLayout)layout
+{
+    return layout == RLVTransferContentLayoutWaitingWithQR || layout == RLVTransferContentLayoutPairedWithQR;
+}
+
 - (NSArray *)verticalConstraintsForContentLayout:(RLVTransferContentLayout)layout
 {
     switch (layout) {
         case RLVTransferContentLayoutOff:
             return self.offVerticalConstraints;
-        case RLVTransferContentLayoutSharingWithQR:
-            return self.qrVerticalConstraints;
-        case RLVTransferContentLayoutSharing:
+        case RLVTransferContentLayoutWaitingWithQR:
+            return self.waitingQRVerticalConstraints;
+        case RLVTransferContentLayoutWaiting:
+            return self.waitingVerticalConstraints;
+        case RLVTransferContentLayoutPairedWithQR:
+            return self.pairedQRVerticalConstraints;
+        case RLVTransferContentLayoutPaired:
         default:
-            return self.defaultVerticalConstraints;
+            return self.pairedVerticalConstraints;
     }
+}
+
+- (void)refreshContentLayoutWithQRSlot:(BOOL)qrVisible
+{
+    RLVTransferService *service = [RLVTransferService sharedService];
+    RLVTransferContentLayout layout;
+    if (!service.running) {
+        layout = RLVTransferContentLayoutOff;
+    } else if (service.pairedClientName != nil) {
+        layout = qrVisible ? RLVTransferContentLayoutPairedWithQR : RLVTransferContentLayoutPaired;
+    } else {
+        layout = qrVisible ? RLVTransferContentLayoutWaitingWithQR : RLVTransferContentLayoutWaiting;
+    }
+    [self setContentLayout:layout];
 }
 
 - (void)setContentLayout:(RLVTransferContentLayout)layout
@@ -377,13 +411,13 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     if (self.activeVerticalConstraints != nil) {
         [self.contentView removeConstraints:self.activeVerticalConstraints];
     }
-    if (self.contentLayout == RLVTransferContentLayoutSharingWithQR) {
+    if ([self layoutShowsQR:self.contentLayout]) {
         [self.contentView removeConstraints:@[self.qrWidthConstraint, self.qrHeightConstraint, self.qrCenterXConstraint]];
     }
     _contentLayout = layout;
     self.activeVerticalConstraints = [self verticalConstraintsForContentLayout:layout];
     [self.contentView addConstraints:self.activeVerticalConstraints];
-    if (layout == RLVTransferContentLayoutSharingWithQR) {
+    if ([self layoutShowsQR:layout]) {
         [self.contentView addConstraints:@[self.qrWidthConstraint, self.qrHeightConstraint, self.qrCenterXConstraint]];
     }
     [self.contentView setNeedsLayout];
@@ -405,8 +439,10 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 @synthesize contentView = _contentView;
 @synthesize scrollView = _scrollView;
 @synthesize offVerticalConstraints = _offVerticalConstraints;
-@synthesize defaultVerticalConstraints = _defaultVerticalConstraints;
-@synthesize qrVerticalConstraints = _qrVerticalConstraints;
+@synthesize waitingVerticalConstraints = _waitingVerticalConstraints;
+@synthesize waitingQRVerticalConstraints = _waitingQRVerticalConstraints;
+@synthesize pairedVerticalConstraints = _pairedVerticalConstraints;
+@synthesize pairedQRVerticalConstraints = _pairedQRVerticalConstraints;
 @synthesize activeVerticalConstraints = _activeVerticalConstraints;
 @synthesize qrWidthConstraint = _qrWidthConstraint;
 @synthesize qrHeightConstraint = _qrHeightConstraint;

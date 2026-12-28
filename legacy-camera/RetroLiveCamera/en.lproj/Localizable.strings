@@ -62,7 +62,6 @@
 "transfer.status.off" = "Sharing is Off";
 "transfer.no_server" = "No local server is running";
 "transfer.paired_device" = "Paired with %@";
-"transfer.waiting_for_device" = "Waiting for a device to pair";
 "transfer.note.on" = "Enter the pairing code or scan the QR code on the other device, and keep RetroLive open.";
 "transfer.note.paired" = "Keep RetroLive open and both devices connected to the same Wi-Fi network while importing.";
 "transfer.note.off" = "Start sharing once both devices are connected to the same Wi-Fi network.";

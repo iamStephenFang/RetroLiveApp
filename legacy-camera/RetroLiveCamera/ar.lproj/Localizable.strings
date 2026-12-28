@@ -62,7 +62,6 @@
 "transfer.status.off" = "المشاركة متوقفة";
 "transfer.no_server" = "لا يوجد خادم محلي قيد التشغيل";
 "transfer.paired_device" = "مقترن بـ %@";
-"transfer.waiting_for_device" = "في انتظار جهاز للاقتران";
 "transfer.note.on" = "أدخل رمز الاقتران أو امسح رمز QR على الجهاز الآخر، وأبقِ RetroLive مفتوحًا.";
 "transfer.note.paired" = "أبقِ RetroLive مفتوحًا والجهازين متصلين بشبكة Wi-Fi نفسها أثناء الاستيراد.";
 "transfer.note.off" = "ابدأ المشاركة بعد توصيل الجهازين بشبكة Wi-Fi نفسها.";

@@ -62,7 +62,6 @@
 "transfer.status.off" = "共有はオフです";
 "transfer.no_server" = "ローカルサーバーが起動していません";
 "transfer.paired_device" = "%@ とペアリング済み";
-"transfer.waiting_for_device" = "デバイスのペアリングを待機中";
 "transfer.note.on" = "もう一方のデバイスでペアリングコードを入力するか QR コードをスキャンし、RetroLive を開いたままにしてください。";
 "transfer.note.paired" = "読み込み中はRetroLiveを開いたまま、両方のデバイスを同じWi-Fiに接続してください。";
 "transfer.note.off" = "両方のデバイスを同じ Wi-Fi に接続してから共有を開始してください。";

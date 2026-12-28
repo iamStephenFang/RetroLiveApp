@@ -62,7 +62,6 @@
 "transfer.status.off" = "Partage désactivé";
 "transfer.no_server" = "Aucun serveur local en cours d’exécution";
 "transfer.paired_device" = "Jumelé avec %@";
-"transfer.waiting_for_device" = "En attente d’un appareil à jumeler";
 "transfer.note.on" = "Saisissez le code de jumelage ou scannez le code QR sur l’autre appareil, et gardez RetroLive ouvert.";
 "transfer.note.paired" = "Pendant l’importation, gardez RetroLive ouvert et les deux appareils connectés au même réseau Wi-Fi.";
 "transfer.note.off" = "Lancez le partage lorsque les deux appareils sont connectés au même réseau Wi-Fi.";

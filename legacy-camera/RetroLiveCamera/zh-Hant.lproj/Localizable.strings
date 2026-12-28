@@ -62,7 +62,6 @@
 "transfer.status.off" = "共享已關閉";
 "transfer.no_server" = "本機伺服器未執行";
 "transfer.paired_device" = "已配對：%@";
-"transfer.waiting_for_device" = "正在等待裝置配對";
 "transfer.note.on" = "請在另一部裝置上輸入配對碼或掃描 QR 碼，並保持 RetroLive 開啟。";
 "transfer.note.paired" = "匯入期間請保持 RetroLive 開啟，並確認兩部裝置連接至同一 Wi-Fi。";
 "transfer.note.off" = "兩部裝置連接至同一 Wi-Fi 後即可開始共享。";

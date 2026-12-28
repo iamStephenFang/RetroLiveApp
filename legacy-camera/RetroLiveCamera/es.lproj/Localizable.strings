@@ -62,7 +62,6 @@
 "transfer.status.off" = "Compartir está desactivado";
 "transfer.no_server" = "No hay ningún servidor local en ejecución";
 "transfer.paired_device" = "Enlazado con %@";
-"transfer.waiting_for_device" = "Esperando un dispositivo para enlazar";
 "transfer.note.on" = "Introduce el código de enlace o escanea el código QR en el otro dispositivo y mantén RetroLive abierto.";
 "transfer.note.paired" = "Durante la importación, mantén RetroLive abierto y ambos dispositivos conectados a la misma red Wi-Fi.";
 "transfer.note.off" = "Inicia el uso compartido cuando ambos dispositivos estén conectados a la misma red Wi-Fi.";
