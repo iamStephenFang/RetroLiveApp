@@ -1112,7 +1112,6 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)orientationCoordinator:(RLVCameraOrientationCoordinator *)coordinator didUpdateControlTransform:(CGAffineTransform)transform
 {
     [self.previewInteraction cancelFocusFeedback];
-    [self setFilterChooserVisible:NO animated:NO];
     self.filterChooserView.controlTransform = transform;
     [self.captureController updateVideoOrientation:coordinator.videoOrientation];
     // Landscape right mirrors the portrait corner order so the aspect control stays

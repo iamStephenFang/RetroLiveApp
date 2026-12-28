@@ -91,7 +91,7 @@ selected filter; reopening the camera restores it before capture preparation.
    the first filtered frame and the first frame after a camera switch appear in
    place without zoom or flip transitions.
 2. A tap opens or closes an iOS 7-style filter chooser panel. The panel is a
-   96-point-high dark strip anchored to the bottom of the camera screen,
+   100-point-high dark strip anchored to the bottom of the camera screen,
    covering the bottom chrome while open, and contains one horizontally
    scrollable cell per filter (representative color swatch plus localized name).
    Tapping a cell selects that filter directly; there is no cycle-through
@@ -100,10 +100,13 @@ selected filter; reopening the camera restores it before capture preparation.
    applies the camera chrome `controlTransform` so thumbnails and labels stay
    upright in portrait and landscape while the strip stays anchored to the
    physical shutter edge; cell spacing accounts for the quarter-turn bounds.
+   When the device rotates while the chooser is open, the chooser stays open
+   and its cells transition with the chrome to the new orientation transform
+   and layout.
    A short rounded grabber pill sits at the top center of the panel as a drag
-   affordance; dragging the panel downward requests close through the chooser's
-   optional close delegate, while horizontal drags remain owned by the swatch
-   scroll view.
+   affordance with a small gap above the swatch cells; dragging the panel
+   downward requests close through the chooser's optional close delegate, while
+   horizontal drags remain owned by the swatch scroll view.
 3. Camera and detail share fixed `RLVFilterSwatchImage` tiles. The tiles are
    rounded gradient swatches with a fine dot grid representing each look’s
    highlights, midtones, shadows and accents; exact tile metrics are
@@ -113,8 +116,8 @@ selected filter; reopening the camera restores it before capture preparation.
 4. The control and chooser are enabled only under the same camera-interaction
    availability rule as the shutter and aspect controls, so they cannot change
    during an in-flight capture, camera switch, or presentation transition. The
-   chooser also closes on leaving the screen, resigning active, rotating the
-   device, opening the library, or losing camera-interaction availability.
+   chooser also closes on leaving the screen, resigning active, opening the
+   library, or losing camera-interaction availability.
 5. VoiceOver exposes the localized label and the current filter name via
    `camera.filter.title` and `camera.filter.value`. Chooser cells expose the
    filter name as a button, with the selected trait on the active filter.
@@ -197,7 +200,7 @@ selected filter; reopening the camera restores it before capture preparation.
    portrait and compact landscape bar metrics; pressed and disabled states use
    reduced alpha instead of the yellow active tint. Exact control, canvas, and
    stroke dimensions are shared implementation details with the toolbar icon
-   code. Tapping the icon toggles a 96-point-high chooser strip above the
+   code. Tapping the icon toggles a 100-point-high chooser strip above the
    toolbar with one color-swatch cell per filter; the selected cell uses the
    same yellow border and label as the camera chooser. The chooser and the
    info/metadata panel are mutually exclusive: opening either panel closes the
@@ -359,12 +362,13 @@ selected filter; reopening the camera restores it before capture preparation.
   newer device, confirm the experimental section is absent and filters are
   available by default.
 - With the chooser open, confirm the grabber handle is visible in portrait
-  and landscape, and dragging the panel downward dismisses it without breaking
-  horizontal swatch scrolling.
+  and landscape with a clear gap above the swatch cells, and dragging the
+  panel downward dismisses it without breaking horizontal swatch scrolling.
 - Select filters directly from the chooser without cycling, confirm the live
   preview switches to each selected look without stale frames, close the
-  chooser with the filter icon, and confirm it closes when opening the library,
-  leaving the screen, rotating the device, or losing camera availability.
+  chooser with the filter icon, confirm rotating the device keeps the chooser
+  open with upright cells in the new layout, and confirm it closes when opening
+  the library, leaving the screen, or losing camera availability.
   Rapidly change filters, then press the shutter immediately; confirm the
   captured asset uses the shutter-time filter and that a filter change
   mid-Live does not mix looks in one motion clip.

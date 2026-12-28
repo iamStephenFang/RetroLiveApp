@@ -3,7 +3,7 @@
 #import <ImageIO/ImageIO.h>
 #import <math.h>
 
-CGFloat const RLVFilterChooserHeight = 96.0;
+CGFloat const RLVFilterChooserHeight = 100.0;
 CGFloat const RLVFilterIconSide = 24.0;
 CGFloat const RLVFilterToolbarIconSide = 26.0;
 CGFloat const RLVFilterToolbarCompactIconSide = 20.0;
