@@ -150,21 +150,30 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 {
     [super viewWillLayoutSubviews];
     self.noteLabel.preferredMaxLayoutWidth = MAX(1.0, CGRectGetWidth(self.view.bounds) - 48.0);
+    [self updateQRCardSizeIfNeeded];
 }
 
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
-    CGFloat side = [self qrCardSide];
-    if (fabs(self.qrWidthConstraint.constant - side) > 0.5) {
-        self.qrWidthConstraint.constant = side;
-        self.qrHeightConstraint.constant = side;
-        self.cachedQRImageKey = nil;
-        self.cachedQRImage = nil;
-        [self updateContent];
-    }
     CGFloat extra = MAX(0.0, (CGRectGetHeight(self.scrollView.bounds) - self.scrollView.contentSize.height) / 2.0);
     self.scrollView.contentInset = UIEdgeInsetsMake(extra, 0.0, extra, 0.0);
+}
+
+- (void)updateQRCardSizeIfNeeded
+{
+    // iOS 6 raises an Auto Layout consistency exception if constraints change
+    // during -viewDidLayoutSubviews, so resize the card before the pass starts.
+    CGFloat side = [self qrCardSide];
+    if (fabs(self.qrWidthConstraint.constant - side) <= 0.5) return;
+    self.qrWidthConstraint.constant = side;
+    self.qrHeightConstraint.constant = side;
+    self.cachedQRImageKey = nil;
+    self.cachedQRImage = nil;
+    RLVTransferService *service = [RLVTransferService sharedService];
+    if (service.running) {
+        [self updateQRCodeWithService:service];
+    }
 }
 
 - (UILabel *)labelWithFontSize:(CGFloat)fontSize
