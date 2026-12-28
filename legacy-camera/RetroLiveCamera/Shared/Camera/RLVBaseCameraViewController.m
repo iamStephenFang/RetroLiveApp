@@ -757,9 +757,6 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
     [self.cameraLayout setFilterControlVisible:supported];
     RLVCameraFilter filter = self.activeFilter;
     BOOL highlighted = supported && (filter != RLVCameraFilterOriginal || self.filterChooserVisible);
-    // Keep the idle glyph at full opacity pure white like the raster camera
-    // chrome; the Live toggle's dimmed off state made the filter glyph look
-    // washed out.
     self.filterButton.alpha = 1.0;
     RLVFilterConfigureGlyphButton(self.filterButton, highlighted);
     self.filterChooserView.selectedFilter = filter;
@@ -824,14 +821,14 @@ static CATransform3D RLVCameraFlipTransform(CGFloat angle, CGAffineTransform con
 - (void)updateLivePhotoButton
 {
     BOOL active = self.captureController.isMotionCaptureEnabled;
-    UIColor *color = active ? [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]
-                            : [UIColor colorWithWhite:0.72 alpha:1.0];
-    UIImage *image = RLVTintedInterfaceImage([UIImage imageNamed:@"InterfaceIcons/RLVLiveEffect"], color);
+    UIImage *image = [UIImage imageNamed:active ? @"InterfaceIcons/RLVLiveEffect" : @"InterfaceIcons/RLVLiveEffectOff"];
+    if (active) {
+        image = RLVTintedInterfaceImage(image, [UIColor colorWithRed:1.0 green:0.78 blue:0.0 alpha:1.0]);
+    }
     [self.livePhotoButton setTitle:nil forState:UIControlStateNormal];
     [self.livePhotoButton setBackgroundImage:nil forState:UIControlStateNormal];
     [self.livePhotoButton setImage:image forState:UIControlStateNormal];
     self.livePhotoButton.contentEdgeInsets = UIEdgeInsetsZero;
-    self.livePhotoButton.alpha = active ? 1.0 : 0.72;
     self.livePhotoButton.accessibilityLabel = NSLocalizedString(@"camera.live.toggle", nil);
     self.livePhotoButton.accessibilityValue = active ? NSLocalizedString(@"camera.live.on", nil)
                                                      : NSLocalizedString(@"camera.live.off", nil);

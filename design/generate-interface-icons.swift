@@ -9,7 +9,8 @@ let icons: [(fileName: String, symbolName: String)] = [
     ("RLVFlashOff", "bolt.slash.fill"),
     ("RLVSwitchCamera", "arrow.triangle.2.circlepath"),
     ("RLVTransfer", "square.and.arrow.up"),
-    ("RLVLiveEffect", "livephoto")
+    ("RLVLiveEffect", "livephoto"),
+    ("RLVLiveEffectOff", "livephoto.slash")
 ]
 
 let outputDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
