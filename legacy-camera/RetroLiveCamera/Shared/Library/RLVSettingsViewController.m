@@ -207,7 +207,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     NSString *build = [[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString *)kCFBundleVersionKey] ?: @"—";
     NSString *footer = [NSString stringWithFormat:NSLocalizedString(@"settings.about.version", nil), version, build];
 #if RLV_PERFORMANCE_DIAGNOSTICS
-    footer = [footer stringByAppendingString:@" · PERF"];
+    footer = [footer stringByAppendingString:@" (PERF)"];
 #endif
     return footer;
 }

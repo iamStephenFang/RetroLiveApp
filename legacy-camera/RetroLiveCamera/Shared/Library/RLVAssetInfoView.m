@@ -127,11 +127,11 @@ static NSArray *RLVInfoSections(RLVAsset *asset, NSString *caption, NSDictionary
     if (totalBytes > 0) {
         [media addObject:[NSByteCountFormatter stringFromByteCount:(long long)totalBytes countStyle:NSByteCountFormatterCountStyleFile]];
     }
-    NSString *dimensions = width > 0 && height > 0 ? [NSString stringWithFormat:@"%.2g MP · %lu × %lu", (double)width * height / 1000000.0, (unsigned long)width, (unsigned long)height] : nil;
-    NSString *format = [media componentsJoinedByString:@" · "];
+    NSString *dimensions = width > 0 && height > 0 ? [NSString stringWithFormat:@"%.2g MP, %lu × %lu", (double)width * height / 1000000.0, (unsigned long)width, (unsigned long)height] : nil;
+    NSString *format = [media componentsJoinedByString:@", "];
     [details addObject:RLVInfoRow(RLVInfoRowKindText, dimensions ?: format, dimensions ? format : nil)];
     NSArray *exposure = RLVExposureValues(exif);
-    if ([exposure count] > 0) [details addObject:RLVInfoRow(RLVInfoRowKindText, NSLocalizedString(@"asset.info.exposure", nil), [exposure componentsJoinedByString:@" · "])];
+    if ([exposure count] > 0) [details addObject:RLVInfoRow(RLVInfoRowKindText, NSLocalizedString(@"asset.info.exposure", nil), [exposure componentsJoinedByString:@", "])];
     if ([details count] > 0) [sections addObject:details];
 
     if (location) {

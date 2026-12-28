@@ -58,15 +58,14 @@
 "asset.frame.failed.title" = "تعذر حفظ الإطار";
 "transfer.title" = "نقل";
 "transfer.error.title" = "خطأ في النقل";
-"transfer.status.on" = "المشاركة على الشبكة المحلية";
+"transfer.status.on" = "المشاركة جارية";
 "transfer.status.off" = "المشاركة متوقفة";
 "transfer.no_server" = "لا يوجد خادم محلي قيد التشغيل";
 "transfer.paired_device" = "مقترن بـ %@";
 "transfer.waiting_for_device" = "في انتظار جهاز للاقتران";
-"transfer.no_device" = "لا يوجد جهاز متصل";
-"transfer.note.on" = "أدخل رمز الاقتران لمرة واحدة على الجهاز الحديث. أبقِ RetroLive مفتوحًا ومتصلًا بشبكة Wi-Fi نفسها.";
+"transfer.note.on" = "أدخل رمز الاقتران أو امسح رمز QR على الجهاز الآخر، وأبقِ RetroLive مفتوحًا.";
 "transfer.note.paired" = "أبقِ RetroLive مفتوحًا والجهازين متصلين بشبكة Wi-Fi نفسها أثناء الاستيراد.";
-"transfer.note.off" = "ابدأ المشاركة عندما يتصل الجهازان بشبكة Wi-Fi نفسها. يؤدي إيقاف المشاركة إلى إبطال الجلسة الحالية.";
+"transfer.note.off" = "ابدأ المشاركة بعد توصيل الجهازين بشبكة Wi-Fi نفسها.";
 "transfer.start" = "بدء المشاركة";
 "transfer.stop" = "إيقاف المشاركة";
 "transfer.qr.label" = "رمز QR للاقتران";
@@ -120,7 +119,7 @@
 "storage.retrolive" = "RetroLive";
 "storage.other" = "أخرى";
 "storage.free" = "متاح";
-"storage.breakdown" = "التطبيق %@ · الصور %@";
+"storage.breakdown" = "التطبيق %@، الصور %@";
 "storage.assets.header" = "مساحة الصور";
 "storage.assets.footer" = "تتضمن مساحة كل صورة الصورة الكاملة وفيديو Live Photo والصورة المصغرة وملف البيان. اسحب لليسار لحذف صورة.";
 "storage.assets.empty" = "لا توجد صور";

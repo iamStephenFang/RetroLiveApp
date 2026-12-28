@@ -44,7 +44,7 @@ The card shows:
 - App/cache split so the RetroLive segment is not an opaque single number:
   the Importer card shows two labeled columns (`storage.overview.app` and
   `storage.overview.cache`) with the app bundle and cache byte counts; the
-  camera card draws one `本体 / App X · 照片 / Photos Y` line
+  camera card draws one `本体 / App X，照片 / Photos Y` line
   (`storage.breakdown`) because the camera's local data is the user's captured
   photos, not disposable cache.
 

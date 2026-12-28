@@ -5,6 +5,13 @@
 #import "RLVTransferService.h"
 #import <QuartzCore/QuartzCore.h>
 
+typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
+    RLVTransferContentLayoutUnset = -1,
+    RLVTransferContentLayoutOff = 0,
+    RLVTransferContentLayoutSharing = 1,
+    RLVTransferContentLayoutSharingWithQR = 2
+};
+
 @interface RLVTransferViewController ()
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UILabel *deviceLabel;
@@ -16,12 +23,14 @@
 @property (nonatomic, strong) UILabel *qrNoWiFiLabel;
 @property (nonatomic, strong) UIView *contentView;
 @property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, copy) NSArray *offVerticalConstraints;
 @property (nonatomic, copy) NSArray *defaultVerticalConstraints;
 @property (nonatomic, copy) NSArray *qrVerticalConstraints;
+@property (nonatomic, strong) NSArray *activeVerticalConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *qrWidthConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *qrHeightConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *qrCenterXConstraint;
-@property (nonatomic, assign) BOOL usingQRLayout;
+@property (nonatomic, assign) RLVTransferContentLayout contentLayout;
 @property (nonatomic, copy) NSString *cachedQRImageKey;
 @property (nonatomic, strong) UIImage *cachedQRImage;
 @end
@@ -99,13 +108,16 @@
     RLVAddVisualConstraints(self.contentView, views,
         @[@"H:|[status]|", @"H:|[device]|", @"H:|[code]|", @"H:|-8-[note]-8-|",
           @"H:|-24-[action]-24-|"]);
+    self.offVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
+        @"V:|[status(28)]-0-[device(0)]-0-[code(0)]-12-[note(>=44)]-18-[action(48)]|"
+        options:0 metrics:nil views:views];
     self.defaultVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
         @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-20-[note(>=82)]-18-[action(48)]|"
         options:0 metrics:nil views:views];
     self.qrVerticalConstraints = [NSLayoutConstraint constraintsWithVisualFormat:
         @"V:|[status(28)]-14-[device(24)]-20-[code(58)]-12-[qr]-12-[note(>=44)]-18-[action(48)]|"
         options:0 metrics:nil views:views];
-    [self.contentView addConstraints:self.defaultVerticalConstraints];
+    _contentLayout = RLVTransferContentLayoutUnset;
 
     CGFloat side = [self qrCardSide];
     self.qrWidthConstraint = [NSLayoutConstraint constraintWithItem:self.qrCardView
@@ -190,6 +202,8 @@
     }
     RLVTransferService *service = [RLVTransferService sharedService];
     if (service.running) {
+        self.deviceLabel.hidden = NO;
+        self.codeLabel.hidden = NO;
         self.statusLabel.text = NSLocalizedString(@"transfer.status.on", nil);
         self.deviceLabel.text = service.pairedClientName
             ? [NSString stringWithFormat:NSLocalizedString(@"transfer.paired_device", nil), service.pairedClientName]
@@ -200,11 +214,14 @@
         [self updateQRCodeWithService:service];
     } else {
         self.statusLabel.text = NSLocalizedString(@"transfer.status.off", nil);
-        self.deviceLabel.text = NSLocalizedString(@"transfer.no_device", nil);
-        self.codeLabel.text = @"------";
+        self.deviceLabel.hidden = YES;
+        self.deviceLabel.text = nil;
+        self.codeLabel.hidden = YES;
+        self.codeLabel.text = nil;
         self.noteLabel.text = NSLocalizedString(@"transfer.note.off", nil);
         [self.actionButton setTitle:NSLocalizedString(@"transfer.start", nil) forState:UIControlStateNormal];
         [self clearQRCode];
+        [self setContentLayout:RLVTransferContentLayoutOff];
     }
 }
 
@@ -301,7 +318,7 @@
     self.qrCardView.isAccessibilityElement = YES;
     self.qrCardView.accessibilityValue = code;
     self.qrCardView.hidden = NO;
-    [self setQRLayoutActive:YES];
+    [self setContentLayout:RLVTransferContentLayoutSharingWithQR];
 }
 
 - (void)showNoWiFiMessage
@@ -313,7 +330,7 @@
     self.qrCardView.layer.cornerRadius = 0.0;
     self.qrCardView.isAccessibilityElement = NO;
     self.qrCardView.hidden = NO;
-    [self setQRLayoutActive:YES];
+    [self setContentLayout:RLVTransferContentLayoutSharingWithQR];
 }
 
 - (void)hideQRSlot
@@ -322,7 +339,7 @@
     self.qrImageView.image = nil;
     self.qrImageView.hidden = YES;
     self.qrNoWiFiLabel.hidden = YES;
-    [self setQRLayoutActive:NO];
+    [self setContentLayout:RLVTransferContentLayoutSharing];
 }
 
 - (void)clearQRCode
@@ -332,22 +349,33 @@
     [self hideQRSlot];
 }
 
-- (void)setQRLayoutActive:(BOOL)active
+- (NSArray *)verticalConstraintsForContentLayout:(RLVTransferContentLayout)layout
 {
-    if (self.usingQRLayout == active) return;
-    self.usingQRLayout = active;
-    if (active) {
-        [self.contentView removeConstraints:self.defaultVerticalConstraints];
-        [self.contentView addConstraints:self.qrVerticalConstraints];
-        [self.contentView addConstraint:self.qrWidthConstraint];
-        [self.contentView addConstraint:self.qrHeightConstraint];
-        [self.contentView addConstraint:self.qrCenterXConstraint];
-    } else {
-        [self.contentView removeConstraints:self.qrVerticalConstraints];
-        [self.contentView removeConstraint:self.qrWidthConstraint];
-        [self.contentView removeConstraint:self.qrHeightConstraint];
-        [self.contentView removeConstraint:self.qrCenterXConstraint];
-        [self.contentView addConstraints:self.defaultVerticalConstraints];
+    switch (layout) {
+        case RLVTransferContentLayoutOff:
+            return self.offVerticalConstraints;
+        case RLVTransferContentLayoutSharingWithQR:
+            return self.qrVerticalConstraints;
+        case RLVTransferContentLayoutSharing:
+        default:
+            return self.defaultVerticalConstraints;
+    }
+}
+
+- (void)setContentLayout:(RLVTransferContentLayout)layout
+{
+    if (self.contentLayout == layout) return;
+    if (self.activeVerticalConstraints != nil) {
+        [self.contentView removeConstraints:self.activeVerticalConstraints];
+    }
+    if (self.contentLayout == RLVTransferContentLayoutSharingWithQR) {
+        [self.contentView removeConstraints:@[self.qrWidthConstraint, self.qrHeightConstraint, self.qrCenterXConstraint]];
+    }
+    _contentLayout = layout;
+    self.activeVerticalConstraints = [self verticalConstraintsForContentLayout:layout];
+    [self.contentView addConstraints:self.activeVerticalConstraints];
+    if (layout == RLVTransferContentLayoutSharingWithQR) {
+        [self.contentView addConstraints:@[self.qrWidthConstraint, self.qrHeightConstraint, self.qrCenterXConstraint]];
     }
     [self.contentView setNeedsLayout];
 }
@@ -367,12 +395,14 @@
 @synthesize qrNoWiFiLabel = _qrNoWiFiLabel;
 @synthesize contentView = _contentView;
 @synthesize scrollView = _scrollView;
+@synthesize offVerticalConstraints = _offVerticalConstraints;
 @synthesize defaultVerticalConstraints = _defaultVerticalConstraints;
 @synthesize qrVerticalConstraints = _qrVerticalConstraints;
+@synthesize activeVerticalConstraints = _activeVerticalConstraints;
 @synthesize qrWidthConstraint = _qrWidthConstraint;
 @synthesize qrHeightConstraint = _qrHeightConstraint;
 @synthesize qrCenterXConstraint = _qrCenterXConstraint;
-@synthesize usingQRLayout = _usingQRLayout;
+@synthesize contentLayout = _contentLayout;
 @synthesize cachedQRImageKey = _cachedQRImageKey;
 @synthesize cachedQRImage = _cachedQRImage;
 

@@ -71,15 +71,20 @@ partially recovered fields.
 
 ### Layout
 
-The existing stack in `RLVTransferViewController` is (20 pt top inset):
+`RLVTransferViewController` uses three vertical layouts inside the 16 pt
+horizontal inset, with `contentView` width tied to the view minus 32 pt:
 
-`status(28)` −14− `device(24)` −20− `code(58)` −20− `note(>=82)` −18− `action(48)`,
-inside a 16 pt horizontal inset, in an `RLVAddVisualConstraints` visual format,
-with `contentView` width tied to the view minus 32 pt.
+- Sharing with QR: `status(28)` −14− `device(24)` −20− `code(58)` −12−
+  `qrCard` −12− `note(>=44)` −18− `action(48)`.
+- Sharing with no usable Wi-Fi address: the same stack, with
+  `transfer.qr.no_wifi` shown in place of the QR image inside `qrCard`.
+- Sharing with no QR slot (QR encoding fallback): `status(28)` −14−
+  `device(24)` −20− `code(58)` −20− `note(>=82)` −18− `action(48)`.
+- Sharing off: `status(28)` −12− `note(>=44)` −18− `action(48)`; the device
+  row, pairing code, and QR card are hidden and contribute no height.
 
-Insert one card between `code` and `note`:
-
-`status(28)` −14− `device(24)` −20− `code(58)` −12− `qrCard` −12− `note(>=44)` −18− `action(48)`
+The layouts switch by replacing the active vertical constraint array; the QR
+width, height, and centering constraints are only installed in the QR layout.
 
 - `qrCard`: 112 pt square on 320 pt-wide screens (iPhone 4, iPhone 5), 128 pt on
   375 pt and wider (Classic's 4.7" and 5.5"). Centered horizontally, white
@@ -104,8 +109,10 @@ Insert one card between `code` and `note`:
 ### Visibility and lifecycle
 
 - Shown only when `service.running` is YES and `service.localAddress` is a
-  usable non-loopback IPv4 address (not `0.0.0.0`, not `127.x`). Otherwise the
-  screen is exactly today's: code and note, no placeholder card.
+  usable non-loopback IPv4 address (not `0.0.0.0`, not `127.x`). When sharing
+  is on but no usable address exists, the QR slot shows `transfer.qr.no_wifi`
+  in place of the code image. When sharing is off, the device row, pairing
+  code, and QR card are hidden entirely; no placeholder code is drawn.
 - Generated once per `start:` on the main thread and cached on the view
   controller; `updateContent` runs again on every
   `RLVTransferServiceDidChangeNotification` (including the pair notification and
@@ -124,7 +131,10 @@ Three new keys in the camera `Localizable.strings` set, in all nine locales:
 `transfer.qr.label` (accessibility name), `transfer.qr.no_wifi` (shown in place
 of the card when sharing is on but no usable Wi-Fi address exists), and
 `transfer.qr.hint` (one line under the code, replacing nothing: optional if the
-note already suffices). No existing `transfer.*` text changes.
+note already suffices). The transfer screen's existing copy was simplified in
+all nine locales: `transfer.status.on` is shorter, `transfer.note.on` and
+`transfer.note.off` are each one sentence, and `transfer.no_device` is removed
+because the off state no longer shows a device row.
 
 ## Importer-side design
 
