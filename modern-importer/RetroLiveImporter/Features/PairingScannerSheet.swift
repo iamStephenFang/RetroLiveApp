@@ -391,7 +391,6 @@ private struct ScanStatusIcon: View {
                 .foregroundStyle(failed ? RetroPalette.destructive : RetroPalette.ink)
                 .frame(width: 62, height: 62)
                 .background(RetroPalette.surface, in: Circle())
-                .transition(.scale(scale: 0.7).combined(with: .opacity))
 
             if !failed {
                 Image(systemName: "checkmark")
