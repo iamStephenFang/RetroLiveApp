@@ -23,7 +23,10 @@ and feeds the existing pairing exchange.
 
 Typing the six-digit code after Bonjour discovery works exactly as today. A
 scan needs no discovery: the address is inside the payload, so pairing works on
-networks where mDNS does not cross.
+networks where mDNS does not cross. Scanning is an alternative input available
+regardless of discovery state: it appears in the devices screen in both empty
+and populated states and on the code-entry screen, so it is never hidden behind
+"no nearby camera found".
 
 ## Compatibility decisions
 
@@ -151,8 +154,12 @@ the device row.
 
 ### Entry point
 
-`ContentView`'s devices screen gains a secondary action in both states: empty
-discovery and populated list. It presents a sheet containing only a scanner:
+`ContentView`'s devices screen shows a visible secondary "Scan pairing code"
+action in both states: empty discovery and populated list. The code-entry
+screen for a selected camera shows the same action beside the six-digit field,
+so a user can scan instead of typing even after selecting a discovered camera
+or reopening pairing for a remembered device. The scanner sheet is presented
+from the devices navigation stack and contains only a scanner:
 `DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
 qualityLevel: .balanced, isHighFrameRateTrackingEnabled: false,
 isHighlightingEnabled: true)` wrapped in a `UIViewControllerRepresentable` in the
@@ -183,7 +190,9 @@ the nine `InfoPlist.strings`, and the visible strings below in the nine
    exception is added.
 4. A scanned endpoint is shown in the nearby list with the same row type as a
    discovered one and remembered like any paired device. A later visit
-   reconnects from the remembered host/port without discovery.
+   reconnects from the remembered host/port without discovery. Confirming a scan
+   while on a code-entry screen replaces the pending selection with the scanned
+   endpoint and continues through the same pairing path.
 5. Repeated frames of the same payload are ignored once the confirmation card
    is up. Recognition callbacks are delivered on the main queue.
 

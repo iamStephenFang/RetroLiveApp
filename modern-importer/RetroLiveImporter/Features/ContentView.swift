@@ -237,6 +237,9 @@ struct ContentView: View {
                 }
                 .inAppBrowser(item: $browserItem)
         }
+        .sheet(isPresented: $showsPairingScanner) {
+            PairingScannerSheet(model: model)
+        }
     }
 
     private var libraryNavigation: some View {
@@ -368,6 +371,15 @@ struct ContentView: View {
                             }
                             deviceRow(camera)
                         }
+
+                        Button {
+                            showsPairingScanner = true
+                        } label: {
+                            Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                        }
+                        .buttonStyle(ImporterSecondaryButtonStyle())
+                        .frame(maxWidth: 280)
+                        .padding(.top, 16)
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -377,24 +389,8 @@ struct ContentView: View {
         }
         .background(RetroPalette.canvas)
         .navigationTitle(L10n.text("tab.devices"))
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if model.selectedCamera == nil && !model.cameras.isEmpty {
-                    Button {
-                        showsPairingScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
-                    }
-                    .accessibilityLabel(L10n.text("pairing.scan.action"))
-                    .accessibilityHint(L10n.text("pairing.scan.instruction"))
-                }
-            }
-        }
         .sheet(isPresented: $showsDeviceConnectionGuide) {
             deviceConnectionGuide
-        }
-        .sheet(isPresented: $showsPairingScanner) {
-            PairingScannerSheet(model: model)
         }
     }
 
@@ -616,6 +612,14 @@ struct ContentView: View {
                         }
                     }
                 }
+
+                Button {
+                    showsPairingScanner = true
+                } label: {
+                    Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                }
+                .buttonStyle(ImporterSecondaryButtonStyle())
+                .disabled(model.isPairing)
 
                 Toggle(isOn: $model.rememberDevice) {
                     VStack(alignment: .leading, spacing: 3) {
