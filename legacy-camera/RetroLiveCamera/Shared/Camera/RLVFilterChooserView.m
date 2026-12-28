@@ -66,7 +66,7 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 
 @end
 
-@interface RLVFilterChooserView () <UIScrollViewDelegate, UIGestureRecognizerDelegate>
+@interface RLVFilterChooserView () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIView *separator;
 @property (nonatomic, strong) UIView *grabberView;
@@ -95,7 +95,6 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 
         _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
         _scrollView.backgroundColor = [UIColor clearColor];
-        _scrollView.delegate = self;
         _scrollView.showsHorizontalScrollIndicator = NO;
         _scrollView.showsVerticalScrollIndicator = NO;
         _scrollView.alwaysBounceHorizontal = YES;
@@ -176,10 +175,6 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 - (void)setSelectedFilter:(RLVCameraFilter)selectedFilter
 {
     if (!RLVCameraFilterIsValid(selectedFilter)) selectedFilter = RLVCameraFilterOriginal;
-    if (_selectedFilter == selectedFilter) {
-        [self updateSelectionAppearance];
-        return;
-    }
     _selectedFilter = selectedFilter;
     [self updateSelectionAppearance];
 }
