@@ -141,37 +141,30 @@ screenshot-based still capture path is later verified on the intended device.
 ## Storage transaction
 
 `RLVAssetStore` is the only component that constructs permanent asset paths.
-Each capture is written under `Temporary/{assetId}`, validated, and atomically
-moved into `Assets/{assetId}`. Only committed directories are visible to the
-library and transfer service.
-
-Before commit, validate the canonical UUID, Manifest semantics, media presence,
-dimensions, timing ranges, byte lengths, and exact lowercase SHA-256 values.
-Catalog loading validates the same metadata and checks media lengths. Startup recovery removes abandoned temporary asset
-directories without modifying committed assets.
-
-The filesystem representation is defined by [Asset Storage](../reference/asset-storage.md),
-and Manifest fields are defined by [Protocol V1](../reference/protocol-v1.md).
+Captures are staged under `Temporary/{assetId}`, validated, and committed to
+`Assets/{assetId}`; only committed directories are visible to the library and
+transfer service. Write/commit, validation, catalog load, and startup recovery
+rules are owned by [Asset Storage](../reference/asset-storage.md), and Manifest
+fields by [Protocol V1](../reference/protocol-v1.md).
 
 ## Framing and orientation
 
 `RLVCameraOrientationCoordinator` is the single source for still, movie,
 Manifest, and control orientation. Because the camera UI is portrait-locked,
 the preview connection remains portrait while control contents rotate and
-captured media records the device orientation. The selected `4:3`, `1:1`, or
-`16:9` ratio is presentation intent; original media retains the maximum
-recoverable source area. Preview hit-testing and saved composition must agree.
+captured media records the device orientation. Aspect-ratio framing and
+source-area preservation are owned by [Protocol V1](../reference/protocol-v1.md);
+preview hit-testing and saved composition must agree.
 
 ## Repository acceptance
 
-- The shared Manifest examples and generated boundary cases pass in both production parsers.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)), including the
+  shared Manifest examples and generated boundary cases in both production
+  parsers.
 - The asset-store integration runner covers motion and photo-only commits,
   reload, corrupt or missing resources, hash/media validation, and temporary
   recovery using an injected Documents root.
-- Both camera target source sets compile without raising their intended source
-  compatibility boundary.
-- Plists and localization resources lint successfully, and `git diff --check`
-  passes.
 - A current-SDK build is reported only as source-integration evidence.
 
 ## Physical-device acceptance

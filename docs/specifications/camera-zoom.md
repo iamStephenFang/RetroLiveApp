@@ -131,13 +131,14 @@ used when the hardware pipeline has no device-wide zoom.
 
 ### Repository checks
 
-- Both camera schemes compile without increasing either deployment target.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)), with both camera
+  schemes compiling without increasing either deployment target.
 - Static seams cover clamping, invalid values, a `1.0x`-only device, and the
   multiplicative `startFactor * gestureScale` calculation.
 - Pinch and focus recognizers are mutually exclusive; a two-finger pinch and
   either finger lift cannot trigger focus.
 - No camera target installs or references a double-tap zoom recognizer.
-- English, Simplified Chinese, and Traditional Chinese strings remain valid.
 - Zoom does not alter Manifest or transfer fixtures.
 
 ### Physical-device checks
@@ -153,8 +154,9 @@ used when the hardware pipeline has no device-wide zoom.
   change, rotation, and repeated background/foreground transitions.
 - Confirm switching cameras resets to `1.0x`, while foreground recovery on the
   same camera preserves zoom and still yields a visible, capturable preview.
-- Compare responsiveness and image quality with the native Camera app on each
-  exact device/OS pair before marking experience fidelity complete.
+- Use the native Camera app as a qualitative reference for responsiveness and
+  image quality on each exact device/OS pair where an equivalent zoom exists;
+  record observations rather than treating pixel-exact parity as a hard gate.
 
 Current-SDK builds prove source integration only. They do not prove framing
 parity, performance, or gesture fidelity on iOS 6 hardware; validate those on

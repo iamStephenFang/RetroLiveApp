@@ -3,7 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-static const CGFloat RLVFilterChooserTopInset = 12.0;
+static const CGFloat RLVFilterChooserTopInset = 16.0;
 static const CGFloat RLVFilterChooserSideInset = 10.0;
 static const CGFloat RLVFilterThumbnailSide = 58.0;
 static const CGFloat RLVFilterCellWidth = 66.0;
@@ -66,7 +66,7 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 
 @end
 
-@interface RLVFilterChooserView () <UIScrollViewDelegate, UIGestureRecognizerDelegate>
+@interface RLVFilterChooserView () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIView *separator;
 @property (nonatomic, strong) UIView *grabberView;
@@ -95,7 +95,6 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
 
         _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
         _scrollView.backgroundColor = [UIColor clearColor];
-        _scrollView.delegate = self;
         _scrollView.showsHorizontalScrollIndicator = NO;
         _scrollView.showsVerticalScrollIndicator = NO;
         _scrollView.alwaysBounceHorizontal = YES;
@@ -170,15 +169,12 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
     }
     CGFloat contentWidth = x - RLVFilterCellSpacing + RLVFilterChooserSideInset;
     self.scrollView.contentSize = CGSizeMake(MAX(width, contentWidth), contentHeight);
+    [self ensureSelectedCellVisible];
 }
 
 - (void)setSelectedFilter:(RLVCameraFilter)selectedFilter
 {
     if (!RLVCameraFilterIsValid(selectedFilter)) selectedFilter = RLVCameraFilterOriginal;
-    if (_selectedFilter == selectedFilter) {
-        [self updateSelectionAppearance];
-        return;
-    }
     _selectedFilter = selectedFilter;
     [self updateSelectionAppearance];
 }
@@ -203,19 +199,23 @@ static const CGFloat RLVFilterChooserHandleCenterY = 8.0;
         cell.accessibilityTraits = UIAccessibilityTraitButton |
             (selected ? UIAccessibilityTraitSelected : 0);
     }
+    [self ensureSelectedCellVisible];
+}
+
+- (void)ensureSelectedCellVisible
+{
     RLVFilterChooserCell *selectedCell = [self cellForFilter:self.selectedFilter];
-    if (selectedCell) {
-        CGRect visible = selectedCell.frame;
-        CGFloat minX = CGRectGetMinX(visible) - RLVFilterChooserSideInset;
-        CGFloat maxX = CGRectGetMaxX(visible) + RLVFilterChooserSideInset;
-        CGFloat offsetX = self.scrollView.contentOffset.x;
-        CGFloat visibleWidth = CGRectGetWidth(self.scrollView.bounds);
-        if (minX < offsetX) {
-            [self.scrollView setContentOffset:CGPointMake(MAX(0.0, minX), 0.0) animated:NO];
-        } else if (maxX > offsetX + visibleWidth) {
-            CGFloat maxOffset = MAX(0.0, self.scrollView.contentSize.width - visibleWidth);
-            [self.scrollView setContentOffset:CGPointMake(MIN(maxOffset, maxX - visibleWidth), 0.0) animated:NO];
-        }
+    CGFloat visibleWidth = CGRectGetWidth(self.scrollView.bounds);
+    if (!selectedCell || visibleWidth <= 0.0) return;
+    CGRect visible = selectedCell.frame;
+    CGFloat minX = CGRectGetMinX(visible) - RLVFilterChooserSideInset;
+    CGFloat maxX = CGRectGetMaxX(visible) + RLVFilterChooserSideInset;
+    CGFloat offsetX = self.scrollView.contentOffset.x;
+    if (minX < offsetX) {
+        [self.scrollView setContentOffset:CGPointMake(MAX(0.0, minX), 0.0) animated:NO];
+    } else if (maxX > offsetX + visibleWidth) {
+        CGFloat maxOffset = MAX(0.0, self.scrollView.contentSize.width - visibleWidth);
+        [self.scrollView setContentOffset:CGPointMake(MIN(maxOffset, maxX - visibleWidth), 0.0) animated:NO];
     }
 }
 

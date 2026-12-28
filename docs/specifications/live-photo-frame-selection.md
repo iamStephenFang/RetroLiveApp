@@ -19,10 +19,12 @@ motion clip while reviewing a Live Photo in the library preview. The chosen
 frame becomes the persisted key frame used for the preview cover and for the
 Live Photo imported by the modern importer.
 
-The original `photo.jpg` and `motion.mov` bytes remain immutable. Selection only
-updates `motion.stillImageTimeSeconds` in the committed `manifest.json` through
-the explicit frame-selection action; all other Manifest fields stay unchanged.
-Captions continue to use their independent sidecar.
+Frame selection does not modify `photo.jpg`, `motion.mov`, `thumbnail.jpg`, or
+`caption.txt`. It only updates `motion.stillImageTimeSeconds` in the committed
+`manifest.json` through the explicit action; all other Manifest fields stay
+unchanged. Captions continue to use their independent sidecar. Media
+immutability and its single filter-adjustment exception are owned by
+[Asset Storage](../reference/asset-storage.md).
 
 ## Product boundary
 
@@ -31,10 +33,11 @@ Captions continue to use their independent sidecar.
   before Delete, so Info stays in the middle slot. The control is shown only for
   motion assets and is hidden for photo-only assets; immersive full-screen mode
   hides the whole toolbar.
-- On iOS 7 and later the Choose Frame glyph uses the same 26-point regular
-  (20-point compact) canvas and 24-point (18-point compact) optical width as the
-  filter glyph, with a 19-point (15-point compact) tall filmstrip so the entry
-  matches the neighboring system bar items instead of reading as undersized.
+- On iOS 7 and later the Choose Frame glyph is matched optically to the
+  neighboring system toolbar items in both regular and compact landscape bar
+  metrics, so the filmstrip entry does not read as undersized. Exact canvas,
+  optical-width, and height values are implementation details shared with the
+  toolbar icon code rather than fixed contract values.
 - Selecting the control pauses playback and presents a full-screen picker with
   the current frame preview, a thumbnail filmstrip scrubber anchored at the
   bottom across the safe motion range with a fixed center selection window, a
@@ -43,10 +46,12 @@ Captions continue to use their independent sidecar.
 - During normal preview browsing, Live, Loop, and Bounce idle states show the
   selected key frame extracted from the motion clip. Still mode continues to
   show the independently captured high-quality JPEG.
-- Confirming a frame leaves Still mode for Live mode so the newly selected cover
-  is immediately visible; the next automatic playback pass is suppressed once
-  after dismissal so Loop and Bounce modes also reveal the chosen cover.
-  Cancelling leaves the asset and playback mode alone.
+- Confirming a frame makes the newly selected cover immediately visible after
+  dismissal, including when the current mode would otherwise autoplay over it.
+  Leaving Still mode or suppressing one automatic playback pass are acceptable
+  implementations; the observable requirement is that the chosen cover is not
+  hidden by immediate playback. Cancelling leaves the asset and playback mode
+  alone.
 - Photo-only assets never expose frame selection and reject persistence.
 
 ## Interaction with filters
@@ -127,11 +132,11 @@ selected key frame for `still-image-time`.
 
 - Use iOS 6-compatible `AVFoundation`, UIKit, and `UIAlertView` APIs shared by
   both camera targets.
-- Do not re-encode `motion.mov`, write per-frame media files (including
-  filmstrip thumbnails), mutate `photo.jpg`, create a second asset directory, or
-  change the protocol schema.
-- Do not change the original capture timestamp or automatically retime the
-  shutter-centered motion timeline.
+- Frame selection must not re-encode `motion.mov`, write per-frame media files
+  (including filmstrip thumbnails), mutate `photo.jpg`, create a second asset
+  directory, or change the protocol schema.
+- Frame selection must not change the original capture timestamp or
+  automatically retime the shutter-centered motion timeline.
 
 ## Acceptance
 
@@ -140,11 +145,8 @@ selected key frame for `still-image-time`.
 - `tools/test-asset-store/main.m` covers normalization boundaries, persistence,
   media byte immutability, Manifest field scope, clamping, reload, and
   photo-only rejection.
-- Both camera targets compile without raising deployment targets.
-- The localization checker covers all new strings in every supported locale,
-  and `git diff --check` passes.
-- `tools/test-manifest-fixtures/run.py` and `tools/test-transfer-router/main.m`
-  remain green.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)).
 
 ### Physical-device checks
 

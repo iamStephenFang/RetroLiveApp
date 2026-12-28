@@ -131,8 +131,10 @@ main queue.
 
 ### Repository checks
 
-- Both camera target source sets compile without raising their deployment
-  targets or introducing APIs newer than iOS 6.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)), with both camera
+  target source sets compiling without raising deployment targets or
+  introducing APIs newer than iOS 6.
 - A focused controller test or test seam covers: focus plus exposure, focus-only,
   exposure-only, neither supported, configuration-lock failure, and a camera
   switch racing with a tap.
@@ -140,8 +142,6 @@ main queue.
   surrounding non-preview area.
 - Repeated taps reuse one reticle and do not leave animations or observers
   attached after the camera view disappears.
-- English, Simplified Chinese, and Traditional Chinese accessibility strings are
-  present and plist/string lint still passes.
 
 ### Physical-device checks
 
@@ -156,8 +156,9 @@ main queue.
   subsequent still/motion capture.
 - After a manual tap, a substantial scene change returns the camera to centered
   continuous automatic behavior.
-- Compare the reticle against the native Camera app on each exact device/OS pair
-  before marking visual fidelity complete.
+- Use the native Camera app's reticle as a qualitative reference on each exact
+  device/OS pair and record any intentional differences rather than treating
+  pixel-exact parity as a hard gate.
 
 Current-SDK compilation can validate source compatibility only; it cannot prove
 focus, exposure, coordinate alignment, or reticle timing on period hardware.

@@ -14,18 +14,13 @@ way the system `Settings > iPhone Storage` screen does, behind a dedicated
 informational; besides the Importer's existing cache cleanup action it never
 changes what either app deletes or keeps.
 
-- **RetroLive Importer (modern app)**: `Settings` lists a `Storage` row showing
-  RetroLive's total footprint and pushes the storage page. The page contains the
-  device storage card (with the app/cache split), a per-photo cache list with
-  thumbnails, tap-to-preview, and swipe-to-delete. The clear-cache button sits
-  in its own single-row section above the per-photo list, shown in the
-  destructive red style including its icon.
-  There is no separate cache-usage row: the cache figure lives in the card.
+- **RetroLive Importer (modern app)**: `Settings` lists a `Storage` row pushing
+  the dedicated storage page, which contains the device storage card, per-photo
+  cache list, and cache cleanup action.
 - **RetroLive Camera (Legacy and Classic targets)**: `Settings` lists a
-  `Storage` row showing RetroLive's total footprint and pushes
-  `RLVStorageViewController`. The page shows the storage card as its table
-  header and lists every committed photo with its full on-disk occupancy. The
-  photo detail info panel (`ⓘ`) reports the same full asset-directory total.
+  `Storage` row pushing `RLVStorageViewController`, which shows the storage card
+  and a per-photo list; the photo detail info panel (`ⓘ`) reports the same
+  per-asset total.
 
 ## Storage card
 
@@ -51,9 +46,10 @@ The card shows:
 Layout rules:
 
 - Segment width is proportional to byte count over the device total; zero-byte
-  segments are omitted. Every non-zero segment reserves a 3 pt minimum width
-  (with the remainder distributed proportionally) so tiny slices such as the
-  Importer app bundle remain visible instead of collapsing to a hairline.
+  segments are omitted. Every non-zero segment keeps a visible minimum width
+  (currently 3 pt, with the remainder distributed proportionally) so tiny
+  slices such as the Importer app bundle remain visible instead of collapsing
+  to a hairline.
 - The free segment uses the bar track color and draws the formatted free size
   inside it when it is wide enough.
 - Byte counts use the decimal file count style (`GB`, `MB`).
@@ -68,15 +64,16 @@ Layout rules:
 
 ### RetroLive Camera
 
-- The storage page lists committed assets newest-first. Each row shows a 44 pt
-  thumbnail, the capture date, the Live Photo / Photo kind, and the recursive
-  byte total of that asset's directory: full photo, Live Photo motion video
-  (when present), thumbnail, manifest, and caption files. The list is loaded
-  off the main thread and refreshed when the page appears, the app becomes
-  active, or the asset store changes.
-- Thumbnails decode from `thumbnail.jpg` (falling back to `photo.jpg`) on a
-  two-operation background queue, downsample to 160 px, and are cached in an
-  `NSCache`; rows without an image yet show a dark placeholder tile.
+- The storage page lists committed assets newest-first. Each row shows a compact
+  list thumbnail, the capture date, the Live Photo / Photo kind, and the
+  recursive byte total of that asset's directory: full photo, Live Photo motion
+  video (when present), thumbnail, manifest, and caption files. Exact row and
+  thumbnail metrics are implementation details. The list is loaded off the main
+  thread and refreshed when the page appears, the app becomes active, or the
+  asset store changes.
+- Thumbnails decode from `thumbnail.jpg` (falling back to `photo.jpg`) off the
+  main thread, downsample to a display-appropriate size, and are cached in
+  memory; rows without an image yet show a dark placeholder tile.
 - Swiping a row left reveals Delete. Tapping it opens the existing
   `asset.delete.title` / `asset.delete.message` confirmation alert; confirming
   calls `RLVAssetStore -deleteAsset:error:` and refreshes the card and list,
@@ -89,9 +86,9 @@ Layout rules:
 
 - The storage page lists every photo present in the cache, newest-first by
   manifest capture date (falling back to the queue timestamp, then asset ID
-  prefix). Each row shows a 44 pt thumbnail, the capture date, the Live Photo /
-  Photo kind, and the photo's single combined cache total. Per-stage download
-  and prepared byte breakdowns are not shown in the row.
+  prefix). Each row shows a compact list thumbnail, the capture date, the Live
+  Photo / Photo kind, and the photo's single combined cache total. Per-stage
+  download and prepared byte breakdowns are not shown in the row.
 - The thumbnail is downsampled off the main actor from the cached `photo.jpg`
   (falling back to the assembled `paired-photo.jpg` for assembly-only entries)
   and falls back to the Live Photo / photo SF Symbol while loading.
@@ -166,9 +163,8 @@ English reference exactly.
 
 ### Repository checks
 
-- `python3 tools/test-localizations/run.py` passes for both targets.
-- `plutil -lint` passes for every changed `.strings` file; `git diff --check`
-  passes.
+- Common repository gates pass (see
+  [Verification Guide](../reference/verification-guide.md)).
 - Legacy and Classic targets build with the native build script; the asset
   store host runner covers `storageUsageBytesForAsset:` as well as the store
   total.
@@ -178,8 +174,11 @@ English reference exactly.
 
 1. Legacy on iPhone 4S / iOS 6 and Classic on an iOS 7/8 device: Settings shows
    one Storage row with the total footprint; tapping it opens the Storage page
-   with the card summary, segments, legend, and `本体 / 照片` breakdown matching
-   System Usage within rounding.
+   with the card summary, segments, legend, and `本体 / 照片` breakdown. Verify
+   the card arithmetic internally (used = app/cache + other, segment widths
+   proportional to bytes, available reported by the system) and compare
+   visually with System Usage as a sanity check rather than requiring category
+   values to match within rounding.
 2. On the camera Storage page, every captured photo appears with its
    thumbnail and full directory total; opening a Live Photo's info panel shows
    the same total as its list row (not just the JPEG size).

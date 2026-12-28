@@ -31,21 +31,23 @@ camera's framing until the preview turns edge-on.
 ## Implementation
 
 1. On tap, the controller takes a short-lived reference to the latest video
-   sample and uses the shared frame converter to create a portrait snapshot up
-   to 480 px on its long side. The rear camera snapshot gets a clockwise
-   quarter turn; the front camera gets the opposite quarter turn because its
-   sensor sits 180° rotated. Neither is mirrored, matching the preview layer in
-   the iPhone 4S reference frames. Reflecting a single sensor axis reverses
-   top and bottom in landscape.
+   sample and uses the shared frame converter to create a bounded portrait
+   snapshot (long-side cap around 480 px, tunable for device performance). The
+   rear camera snapshot gets a clockwise quarter turn; the front camera gets the
+   opposite quarter turn because its sensor sits 180° rotated. Neither is
+   mirrored, matching the preview layer in the iPhone 4S reference frames.
+   Reflecting a single sensor axis reverses top and bottom in landscape.
 2. The snapshot and shade sit above the live layer inside `previewClipView`.
    This view rotates around the viewer's vertical axis using the control
    transform at tap time. The preview layer stays attached during the switch.
 3. After the input change, the first video sample from the selected input
-   starts the flip. A 250 ms fallback covers missing samples and Classic's
-   movie-only configuration. Without a snapshot, only the incoming half runs.
-4. The snapshot turns edge-on in 0.22 s. The view hides it at the midpoint
-   and brings the live preview into view over the next 0.22 s. Interruptions,
-   errors and leaving the camera cancel the animation and release the image.
+   starts the flip. A short fallback (currently 250 ms, tunable) covers missing
+   samples and Classic's movie-only configuration. Without a snapshot, only the
+   incoming half runs.
+4. The snapshot turns edge-on in about 0.2 s. The view hides it at the midpoint
+   and brings the live preview into view over the next roughly equal interval
+   (currently 0.22 s per half). Interruptions, errors and leaving the camera
+   cancel the animation and release the image.
 
 ## Interaction contract
 
