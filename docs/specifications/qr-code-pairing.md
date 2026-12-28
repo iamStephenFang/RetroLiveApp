@@ -21,12 +21,11 @@ the code. The QR carries the current listening address, port, pairing code, and
 camera name. The importer gains a "Scan pairing code" action that reads that QR
 and feeds the existing pairing exchange.
 
-Typing the six-digit code after Bonjour discovery works exactly as today. A
-scan needs no discovery: the address is inside the payload, so pairing works on
-networks where mDNS does not cross. Scanning is an alternative input available
-regardless of discovery state: it appears in the devices screen in both empty
-and populated states and on the code-entry screen, so it is never hidden behind
-"no nearby camera found".
+Typing the six-digit code after Bonjour discovery works exactly as today.
+Scanning is an alternative input on the code-entry screen: after selecting a
+nearby camera the user can type the six digits or scan the QR. The payload
+carries its own address and port, so the scan step does not depend on
+discovering the scanned endpoint over Bonjour.
 
 ## Compatibility decisions
 
@@ -154,12 +153,14 @@ the device row.
 
 ### Entry point
 
-`ContentView`'s devices screen shows a visible secondary "Scan pairing code"
-action in both states: empty discovery and populated list. The code-entry
-screen for a selected camera shows the same action beside the six-digit field,
-so a user can scan instead of typing even after selecting a discovered camera
-or reopening pairing for a remembered device. The scanner sheet is presented
-from the devices navigation stack and contains only a scanner:
+`ContentView`'s devices screen stays discovery and selection only: the empty
+state shows the connection guide and installation link, and the populated list
+shows nearby cameras. Neither state has its own scan action. Tapping a device
+opens the code-entry screen, which shows a secondary "Scan pairing code" action
+beside the six-digit field, so the user can scan instead of typing after
+selecting a discovered camera or reopening pairing for a remembered device. The
+scanner sheet is presented from the devices navigation stack so it can cover
+the pushed code-entry screen, and contains only a scanner:
 `DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
 qualityLevel: .balanced, isHighFrameRateTrackingEnabled: false,
 isHighlightingEnabled: true)` wrapped in a `UIViewControllerRepresentable` in the
@@ -176,9 +177,11 @@ the nine `InfoPlist.strings`, and the visible strings below in the nine
 1. Decode and validate the payload with a small Foundation-only parser type.
 2. Present one confirmation card inside the sheet: the camera name from `n`
    (or localized "RetroLive camera" when absent) and the six digits. Address and
-   port are not shown. Confirm = call the same code path the typed flow uses,
-   with a `DiscoveredCamera`-equivalent endpoint (`host` = ipv4, `port` = port)
-   and code; the scanner sheet dismisses.
+   port are not shown. The card uses a regular-material surface in the scanner's
+   dark appearance over the dimmed preview, enters with a spring scale-and-fade
+   transition, and recognition triggers success haptic feedback. Confirm = call the same code path the
+   typed flow uses, with a `DiscoveredCamera`-equivalent endpoint
+   (`host` = ipv4, `port` = port) and code; the scanner sheet dismisses.
 3. Confirm performs the unauthenticated `GET /api/v1/health` first, then
    `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing uses
    the same Keychain `RememberedDeviceStore` as the typed flow; when the
@@ -268,9 +271,10 @@ Record on one iOS 6 Legacy device and one iOS 7/8 Classic device:
    3.5" and 4" screens, while the six-digit code stays legible; code and QR are
    both on screen without scrolling, and the note/action are reachable. Record
    the lighting conditions and any failed scans.
-2. With mDNS blocked on the network (or with discovery disabled for the test),
-   a scan pairs, lists assets, and completes a verified photo-plus-motion
-   download and import, byte-identical to a typed pairing.
+2. From the code-entry screen, a scan still pairs if the selected camera stops
+   advertising over Bonjour: the scanned endpoint comes from the payload, and
+   pairing lists assets and completes a verified photo-plus-motion download and
+   import byte-identical to a typed pairing.
 3. A typed six-digit code after discovery still pairs exactly as before.
 4. Stopping sharing clears the QR; scanning a screenshot of the old QR fails as
    `api.unauthorized`. A new start shows a different code and a different QR.

@@ -371,10 +371,6 @@ struct ContentView: View {
                             }
                             deviceRow(camera)
                         }
-
-                        scanPairingButton
-                            .frame(maxWidth: 280)
-                            .padding(.top, 16)
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -387,15 +383,6 @@ struct ContentView: View {
         .sheet(isPresented: $showsDeviceConnectionGuide) {
             deviceConnectionGuide
         }
-    }
-
-    private var scanPairingButton: some View {
-        Button {
-            showsPairingScanner = true
-        } label: {
-            Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
-        }
-        .buttonStyle(ImporterSecondaryButtonStyle())
     }
 
     private var deviceEmptyState: some View {
@@ -412,9 +399,6 @@ struct ContentView: View {
                 }
                 .buttonStyle(ImporterPrimaryButtonStyle())
                 .frame(maxWidth: 260)
-
-                scanPairingButton
-                    .frame(maxWidth: 260)
 
                 cameraInstallationLink
             }
@@ -612,8 +596,13 @@ struct ContentView: View {
                     }
                 }
 
-                scanPairingButton
-                    .disabled(model.isPairing)
+                Button {
+                    showsPairingScanner = true
+                } label: {
+                    Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                }
+                .buttonStyle(ImporterSecondaryButtonStyle())
+                .disabled(model.isPairing)
 
                 Toggle(isOn: $model.rememberDevice) {
                     VStack(alignment: .leading, spacing: 3) {

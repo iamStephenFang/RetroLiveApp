@@ -19,6 +19,13 @@ struct PairingScannerSheet: View {
         case unavailable(String)
     }
 
+    private var cardTransition: AnyTransition {
+        .asymmetric(
+            insertion: .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity),
+            removal: .scale(scale: 0.96, anchor: .bottom).combined(with: .opacity)
+        )
+    }
+
     var body: some View {
         Group {
             switch phase {
@@ -28,12 +35,15 @@ struct PairingScannerSheet: View {
                     ProgressView()
                         .tint(.white)
                 }
+                .transition(.opacity)
             case .unavailable(let message):
                 unavailableView(message)
+                    .transition(.opacity)
             case .scanning, .confirming, .checking, .failed:
                 scannerLayer
             }
         }
+        .animation(.snappy(duration: 0.38, extraBounce: 0.08), value: phase)
         .task { await prepare() }
         .interactiveDismissDisabled(isChecking)
     }
@@ -59,12 +69,14 @@ struct PairingScannerSheet: View {
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 16)
-                cardOrFooter
+                ZStack(alignment: .bottom) {
+                    cardOrFooter
+                }
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
             .padding(.bottom, 24)
         }
+        .environment(\.colorScheme, .dark)
     }
 
     private var overlayOpacity: Double {
@@ -76,12 +88,16 @@ struct PairingScannerSheet: View {
 
     private var topBar: some View {
         HStack {
-            Text(L10n.text("pairing.scan.title"))
-                .font(.headline)
+            Label(L10n.text("pairing.scan.title"), systemImage: "qrcode.viewfinder")
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(Color.black.opacity(0.55), in: Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                }
             Spacer()
             Button {
                 dismiss()
@@ -91,11 +107,17 @@ struct PairingScannerSheet: View {
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .background(Color.black.opacity(0.55), in: Circle())
+                    .overlay {
+                        Circle()
+                            .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                    }
             }
             .accessibilityLabel(L10n.text("common.cancel"))
             .disabled(isChecking)
             .opacity(isChecking ? 0.4 : 1)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 
     @ViewBuilder
@@ -117,24 +139,32 @@ struct PairingScannerSheet: View {
     private var scanningFooter: some View {
         VStack(spacing: 12) {
             if let invalidMessage {
-                Text(invalidMessage)
+                Label(invalidMessage, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.red.opacity(0.85), in: Capsule())
+                    .padding(.vertical, 11)
+                    .background(Color.red.opacity(0.82), in: Capsule())
+                    .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
             }
-            Text(L10n.text("pairing.scan.instruction"))
-                .font(.subheadline)
+            Label(L10n.text("pairing.scan.instruction"), systemImage: "qrcode.viewfinder")
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 13)
+                .background(Color.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+                }
         }
         .frame(maxWidth: 340)
+        .padding(.horizontal, 20)
+        .animation(.snappy(duration: 0.28, extraBounce: 0.06), value: invalidMessage)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func confirmationCard(
@@ -142,80 +172,117 @@ struct PairingScannerSheet: View {
         checking: Bool,
         failure: ScannedPairingFailure?
     ) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: failure == nil ? "iphone.gen1" : "exclamationmark.triangle.fill")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(failure == nil ? RetroPalette.ink : RetroPalette.destructive)
-                .frame(width: 52, height: 52)
-                .background(RetroPalette.surface, in: Circle())
-                .accessibilityHidden(true)
+        VStack(spacing: 18) {
+            ScanStatusIcon(failed: failure != nil)
 
-            Text(L10n.text("pairing.scan.confirm.title"))
-                .font(.headline)
-                .foregroundStyle(RetroPalette.ink)
-                .multilineTextAlignment(.center)
-            cameraIdentity(payload)
-            pairingCode(payload)
-            if let failure {
-                Text(failure.errorDescription ?? L10n.text("pairing.scan.not_camera"))
-                    .font(.subheadline)
-                    .foregroundStyle(RetroPalette.destructive)
+            VStack(spacing: 5) {
+                Text(L10n.text("pairing.scan.confirm.title"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(RetroPalette.secondaryInk)
                     .multilineTextAlignment(.center)
+                Text(payload.cameraName ?? L10n.text("pairing.scan.unknown_camera"))
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(RetroPalette.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
+
+            pairingCode(payload)
+
+            if let failure {
+                Label(failure.errorDescription ?? L10n.text("pairing.scan.not_camera"), systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(RetroPalette.destructive)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RetroPalette.destructive.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .transition(.opacity)
+            }
+
             if checking {
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     ProgressView()
+                        .controlSize(.small)
                     Text(L10n.text("pairing.scan.checking"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(RetroPalette.secondaryInk)
                 }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(RetroPalette.secondaryInk)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(RetroPalette.surface, in: Capsule())
+                .transition(.opacity)
             } else {
-                if failure == nil {
-                    Toggle(L10n.text("pairing.remember"), isOn: $model.rememberDevice)
-                        .font(.subheadline)
-                        .foregroundStyle(RetroPalette.ink)
-                }
                 VStack(spacing: 10) {
+                    if failure == nil {
+                        Toggle(isOn: $model.rememberDevice) {
+                            Label(L10n.text("pairing.remember"), systemImage: "key.fill")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(RetroPalette.ink)
+                        }
+                        .tint(RetroPalette.success)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .transition(.opacity)
+                    }
+
                     Button {
                         confirm(payload)
                     } label: {
                         Text(L10n.text(failure == nil ? "pairing.scan.confirm.action" : "common.retry"))
                     }
                     .buttonStyle(ImporterPrimaryButtonStyle())
+
                     Button {
                         resetToScanning()
                     } label: {
-                        Text(L10n.text("pairing.scan.scan_again"))
+                        Label(L10n.text("pairing.scan.scan_again"), systemImage: "arrow.counterclockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(ImporterSecondaryButtonStyle())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(RetroPalette.secondaryInk)
                 }
+                .transition(.opacity)
             }
         }
-        .padding(24)
-        .frame(maxWidth: 340)
-        .background(RetroPalette.canvas, in: RoundedRectangle(cornerRadius: 24))
-        .shadow(color: Color.black.opacity(0.25), radius: 18, y: 8)
-    }
-
-    private func cameraIdentity(_ payload: ScannedPairingPayload) -> some View {
-        Text(payload.cameraName ?? L10n.text("pairing.scan.unknown_camera"))
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(RetroPalette.ink)
-            .multilineTextAlignment(.center)
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 14)
+        .frame(maxWidth: 360)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(.regularMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
+                }
+                .shadow(color: Color.black.opacity(0.28), radius: 28, y: 12)
+        }
+        .padding(.horizontal, 16)
+        .transition(cardTransition)
     }
 
     private func pairingCode(_ payload: ScannedPairingPayload) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 8) {
             Text(L10n.text("pairing.scan.confirm.code"))
-                .font(.caption)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(RetroPalette.secondaryInk)
-            Text(payload.pairingCode)
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .tracking(6)
-                .monospacedDigit()
-                .foregroundStyle(RetroPalette.ink)
-                .accessibilityLabel(L10n.text("pairing.scan.confirm.code"))
-                .accessibilityValue(payload.pairingCode)
+            HStack(spacing: 5) {
+                ForEach(Array(payload.pairingCode.enumerated()), id: \.offset) { _, digit in
+                    Text(String(digit))
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(RetroPalette.ink)
+                        .frame(width: 36, height: 48)
+                        .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("pairing.scan.confirm.code"))
+            .accessibilityValue(payload.pairingCode)
         }
     }
 
@@ -282,12 +349,14 @@ struct PairingScannerSheet: View {
         guard let payload = QRPayloadParser.parse(value) else {
             if lastInvalidPayload != value {
                 lastInvalidPayload = value
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 invalidMessage = L10n.text("pairing.scan.invalid")
             }
             return
         }
         lastInvalidPayload = nil
         invalidMessage = nil
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         phase = .confirming(payload)
     }
 
@@ -296,6 +365,7 @@ struct PairingScannerSheet: View {
         Task {
             let failure = await model.acceptScannedEndpoint(payload)
             if let failure {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
                 phase = .failed(payload, failure)
             } else {
                 dismiss()
@@ -307,6 +377,42 @@ struct PairingScannerSheet: View {
         lastInvalidPayload = nil
         invalidMessage = nil
         phase = .scanning
+    }
+}
+
+private struct ScanStatusIcon: View {
+    let failed: Bool
+    @State private var badgeScale: CGFloat = 0.5
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Image(systemName: failed ? "exclamationmark.triangle.fill" : "iphone.gen1")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(failed ? RetroPalette.destructive : RetroPalette.ink)
+                .frame(width: 62, height: 62)
+                .background(RetroPalette.surface, in: Circle())
+                .transition(.scale(scale: 0.7).combined(with: .opacity))
+
+            if !failed {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(RetroPalette.success, in: Circle())
+                    .overlay {
+                        Circle()
+                            .stroke(RetroPalette.canvas, lineWidth: 2)
+                    }
+                    .scaleEffect(badgeScale)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.58).delay(0.1)) {
+                badgeScale = 1
+            }
+        }
     }
 }
 
