@@ -17,26 +17,25 @@ struct ImporterOnboardingView: View {
     private var page: Page { visiblePage ?? .introduction }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    introduction
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .accessibilityHidden(page != .introduction)
-                        .id(Page.introduction)
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                introduction
+                    .containerRelativeFrame(.horizontal)
+                    .accessibilityHidden(page != .introduction)
+                    .id(Page.introduction)
 
-                    features
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .accessibilityHidden(page != .features)
-                        .id(Page.features)
-                }
-                .scrollTargetLayout()
+                features
+                    .containerRelativeFrame(.horizontal)
+                    .accessibilityHidden(page != .features)
+                    .id(Page.features)
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $visiblePage)
-            .scrollIndicators(.hidden)
+            .scrollTargetLayout()
         }
-        .background(RetroPalette.canvas)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $visiblePage)
+        .scrollIndicators(.hidden)
+        .clipped()
+        .background(RetroPalette.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) {
             header
         }

@@ -9,6 +9,7 @@
 "device.none.title" = "اتصل بكاميرا RetroLive";
 "device.none.description" = "تأكد من اتصال جهازي iPhone بشبكة Wi-Fi نفسها.";
 "device.none.quick_start" = "ابدأ المشاركة في تطبيق كاميرا RetroLive على iPhone القديم، وتأكد من اتصال جهازي iPhone بشبكة Wi-Fi نفسها.";
+"device.select.title" = "اختر كاميرا";
 "device.camera" = "الكاميرا";
 "device.connected" = "متصل";
 "device.asset_count" = "العناصر: %d";

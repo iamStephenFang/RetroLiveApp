@@ -64,6 +64,7 @@ struct ContentView: View {
     @StateObject private var model = ImporterViewModel()
     @StateObject private var libraryModel = ImportedLibraryViewModel()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @FocusState private var pairingFieldFocused: Bool
     @State private var selectedTab: ImporterTab = .devices
     @State private var previewAsset: CameraAssetSummary?
@@ -175,7 +176,19 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
     private var deviceNavigation: some View {
+        Group {
+            if horizontalSizeClass == .regular {
+                regularDeviceNavigation
+            } else {
+                compactDeviceNavigation
+            }
+        }
+        .inAppBrowser(item: $browserItem)
+    }
+
+    private var compactDeviceNavigation: some View {
         NavigationStack {
             deviceList
                 .navigationDestination(isPresented: cameraIsSelected) {
@@ -184,8 +197,35 @@ struct ContentView: View {
                             RemoteAssetPreviewView(model: model, libraryModel: libraryModel, asset: asset)
                         }
                 }
-                .inAppBrowser(item: $browserItem)
         }
+    }
+
+    private var regularDeviceNavigation: some View {
+        NavigationSplitView {
+            deviceList
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
+        } detail: {
+            NavigationStack {
+                if model.selectedCamera != nil {
+                    selectedCameraView
+                        .navigationDestination(item: $previewAsset) { asset in
+                            RemoteAssetPreviewView(model: model, libraryModel: libraryModel, asset: asset)
+                        }
+                } else {
+                    deviceSelectionPlaceholder
+                }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    private var deviceSelectionPlaceholder: some View {
+        ContentUnavailableView(
+            L10n.text("device.select.title"),
+            systemImage: "iphone.gen1"
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RetroPalette.canvas.ignoresSafeArea())
     }
 
     private var libraryNavigation: some View {
@@ -242,8 +282,13 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.deviceInfo != nil {
-                    Button(model.selectionMode ? L10n.text("common.cancel") : L10n.text("batch.select")) {
+                    Button {
                         model.setSelectionMode(!model.selectionMode)
+                    } label: {
+                        Label(
+                            model.selectionMode ? L10n.text("common.cancel") : L10n.text("batch.select"),
+                            systemImage: model.selectionMode ? "xmark.circle" : "checkmark.circle"
+                        )
                     }
                 }
             }
@@ -259,7 +304,7 @@ struct ContentView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis")
+                        Label(L10n.text("tab.devices"), systemImage: "iphone.gen1")
                     }
                 }
             }
@@ -271,18 +316,13 @@ struct ContentView: View {
                         Label(L10n.text("batch.select_all"), systemImage: "checkmark.circle")
                     }
 
-                    Spacer()
-
-                    Text(L10n.format("batch.selected_count", model.selectedCount))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(RetroPalette.secondaryInk)
-
-                    Spacer()
-
                     Button {
                         model.startSelectedImports()
                     } label: {
-                        Label(L10n.text("batch.import"), systemImage: "square.and.arrow.down")
+                        Label(
+                            "\(L10n.text("batch.import")) (\(model.selectedCount))",
+                            systemImage: "square.and.arrow.down"
+                        )
                     }
                     .fontWeight(.semibold)
                     .disabled(model.selectedCount == 0 || model.isPreparingBatch)
@@ -368,8 +408,10 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("common.done")) {
+                    Button {
                         showsDeviceConnectionGuide = false
+                    } label: {
+                        Label(L10n.text("common.done"), systemImage: "checkmark")
                     }
                 }
             }
@@ -399,7 +441,13 @@ struct ContentView: View {
         let rememberedName = model.rememberedDeviceName(for: camera)
         let remembered = rememberedName != nil
         return Button {
-            model.select(camera)
+            if model.selectedCamera?.id != camera.id {
+                previewAsset = nil
+                if model.selectedCamera != nil {
+                    model.disconnect()
+                }
+                model.select(camera)
+            }
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: "iphone.gen1")
