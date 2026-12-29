@@ -54,11 +54,16 @@ discovery, pairing, and import form one linear flow, so a split-view sidebar
 would duplicate the empty state and reduce the space available to the asset
 grid. Device discovery and pairing content stay within a centered readable
 width, while the asset grid expands adaptively across regular widths (iPhone Duo
-inner display, iPad). Paged onboarding and media previews size pages against the
-scroll viewport and clip overflow so adjacent pages never draw into reserved
-display regions. Toolbar actions use icon-and-title labels and avoid text-only
-or custom toolbar content so they remain available in the vertical bar
-presentation used on the iPhone Duo outer display.
+inner display, iPad). Onboarding and media previews show one page within the safe
+area at rest. Resizing the window or switching displays preserves the current
+page. On first launch, Continue opens the features and privacy page. Swiping
+and Back update the page indicator and action together. A second tap during
+the transition must not skip the features page. Only Get Started on the
+settled second page completes onboarding. Verify both directions on the
+outer and inner displays and in a narrow Split View. Toolbar actions use
+icon-and-title labels so they remain available in the vertical bar on the
+iPhone Duo outer display. The number of selected assets stays visible even
+when toolbar buttons show only icons.
 
 Outside selection mode, tapping a remote asset opens a preview and never starts
 an import. A photo preview loads the full-resolution still. A motion preview may

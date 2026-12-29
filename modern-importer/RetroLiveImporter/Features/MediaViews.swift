@@ -489,8 +489,7 @@ private struct AssetPreviewBrowser: View {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
                         previewPage(page)
-                            .containerRelativeFrame(.horizontal)
-                            .frame(height: geometry.size.height)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                             .id(page.id)
                     }

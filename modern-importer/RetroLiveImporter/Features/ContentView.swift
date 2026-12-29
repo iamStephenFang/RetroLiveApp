@@ -236,7 +236,7 @@ struct ContentView: View {
             }
         }
         .background(RetroPalette.canvas.ignoresSafeArea())
-        .navigationTitle("")
+        .navigationTitle(model.selectionMode ? L10n.format("batch.selected_count", model.selectedCount) : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(model.selectionMode ? .hidden : .automatic, for: .tabBar)
         .toolbar {
@@ -279,12 +279,10 @@ struct ContentView: View {
                     Button {
                         model.startSelectedImports()
                     } label: {
-                        Label(
-                            "\(L10n.text("batch.import")) (\(model.selectedCount))",
-                            systemImage: "square.and.arrow.down"
-                        )
+                        Label(L10n.text("batch.import"), systemImage: "square.and.arrow.down")
                     }
                     .fontWeight(.semibold)
+                    .accessibilityValue(L10n.format("batch.selected_count", model.selectedCount))
                     .disabled(model.selectedCount == 0 || model.isPreparingBatch)
                 }
             }
