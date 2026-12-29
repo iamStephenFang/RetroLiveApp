@@ -64,7 +64,6 @@ struct ContentView: View {
     @StateObject private var model = ImporterViewModel()
     @StateObject private var libraryModel = ImportedLibraryViewModel()
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @FocusState private var pairingFieldFocused: Bool
     @State private var selectedTab: ImporterTab = .devices
     @State private var previewAsset: CameraAssetSummary?
@@ -176,19 +175,7 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
     private var deviceNavigation: some View {
-        Group {
-            if horizontalSizeClass == .regular {
-                regularDeviceNavigation
-            } else {
-                compactDeviceNavigation
-            }
-        }
-        .inAppBrowser(item: $browserItem)
-    }
-
-    private var compactDeviceNavigation: some View {
         NavigationStack {
             deviceList
                 .navigationDestination(isPresented: cameraIsSelected) {
@@ -198,34 +185,7 @@ struct ContentView: View {
                         }
                 }
         }
-    }
-
-    private var regularDeviceNavigation: some View {
-        NavigationSplitView {
-            deviceList
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
-        } detail: {
-            NavigationStack {
-                if model.selectedCamera != nil {
-                    selectedCameraView
-                        .navigationDestination(item: $previewAsset) { asset in
-                            RemoteAssetPreviewView(model: model, libraryModel: libraryModel, asset: asset)
-                        }
-                } else {
-                    deviceSelectionPlaceholder
-                }
-            }
-        }
-        .navigationSplitViewStyle(.balanced)
-    }
-
-    private var deviceSelectionPlaceholder: some View {
-        ContentUnavailableView(
-            L10n.text("device.select.title"),
-            systemImage: "iphone.gen1"
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RetroPalette.canvas.ignoresSafeArea())
+        .inAppBrowser(item: $browserItem)
     }
 
     private var libraryNavigation: some View {

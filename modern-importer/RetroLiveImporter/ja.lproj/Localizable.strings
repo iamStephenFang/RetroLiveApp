@@ -9,7 +9,6 @@
 "device.none.title" = "RetroLiveカメラに接続";
 "device.none.description" = "両方のiPhoneが同じWi-Fiに接続されていることを確認してください。";
 "device.none.quick_start" = "古いiPhoneのRetroLiveカメラで共有を開始し、両方のiPhoneを同じWi-Fiに接続してください。";
-"device.select.title" = "カメラを選択";
 "device.camera" = "カメラ";
 "device.connected" = "接続済み";
 "device.asset_count" = "%d 項目";

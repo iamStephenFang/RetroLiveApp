@@ -9,7 +9,6 @@
 "device.none.title" = "連線你的 RetroLive 相機";
 "device.none.description" = "請確保兩部 iPhone 連線至同一個 Wi-Fi 網路。";
 "device.none.quick_start" = "在舊 iPhone 的 RetroLive 相機中開始分享，並確保兩部 iPhone 連線至同一 Wi-Fi。";
-"device.select.title" = "選擇一台相機";
 "device.camera" = "相機";
 "device.connected" = "已連線";
 "device.asset_count" = "%d 個項目";

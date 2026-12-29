@@ -9,7 +9,6 @@
 "device.none.title" = "Connect your RetroLive camera";
 "device.none.description" = "Make sure both iPhones are connected to the same Wi-Fi network.";
 "device.none.quick_start" = "Start sharing in the RetroLive camera app on your old iPhone. Connect both iPhones to the same Wi-Fi.";
-"device.select.title" = "Select a camera";
 "device.camera" = "Camera";
 "device.connected" = "Connected";
 "device.asset_count" = "%d items";

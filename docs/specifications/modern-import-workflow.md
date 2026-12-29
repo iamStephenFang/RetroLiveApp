@@ -49,10 +49,12 @@ Earlier systems retain the ordinary Devices, Library, Settings tab order.
 
 The importer supports portrait and landscape orientations on iPhone so it fills
 the iPhone Duo displays and participates in Split View instead of being scaled.
-At regular width (iPhone Duo inner display, iPad), the Devices destination uses a
-two-column layout: the camera list in the sidebar and the selected camera's
-pairing or asset grid in the detail column. Compact widths keep the single
-navigation stack. Paged onboarding and media previews size pages against the
+The Devices destination keeps a single navigation stack at every width: device
+discovery, pairing, and import form one linear flow, so a split-view sidebar
+would duplicate the empty state and reduce the space available to the asset
+grid. Device discovery and pairing content stay within a centered readable
+width, while the asset grid expands adaptively across regular widths (iPhone Duo
+inner display, iPad). Paged onboarding and media previews size pages against the
 scroll viewport and clip overflow so adjacent pages never draw into reserved
 display regions. Toolbar actions use icon-and-title labels and avoid text-only
 or custom toolbar content so they remain available in the vertical bar
