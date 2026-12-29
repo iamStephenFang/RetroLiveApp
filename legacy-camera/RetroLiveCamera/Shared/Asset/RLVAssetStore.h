@@ -41,6 +41,15 @@ extern NSString * const RLVAssetStoreDidChangeNotification;
       withPhotoData:(NSData *)photoData
          motionData:(NSData *)motionData
          completion:(void (^)(RLVAsset *asset, NSError *error))completion;
+/// Validates and atomically imports a downloaded asset directory into committed storage.
+/// `directoryURL` must be named with a canonical asset UUID and contain `manifest.json`, `photo.jpg`,
+/// and exactly the optional `motion.mov`/`thumbnail.jpg` resources declared by the manifest.
+/// On success the directory is moved into committed storage; staging data that fails
+/// hash or image validation is discarded. Duplicate identifiers fail with the existing
+/// already-exists error code and leave both the store and source directory unchanged.
+/// The completion block is delivered on the main thread with exactly one of asset or error.
+- (void)importAssetFromDirectoryURL:(NSURL *)directoryURL
+                         completion:(void (^)(RLVAsset *asset, NSError *error))completion;
 /// Synchronously returns committed assets ordered newest first.
 ///
 /// - Parameter error: Receives a filesystem or validation error, or may be `NULL`.

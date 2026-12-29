@@ -34,15 +34,17 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
                                                            |
                                                 read-only HTTP + Bonjour
                                                            |
-                                                CameraAPIClient
-                                                           |
-                                                  DownloadStore
-                                                           |
-                                             verified immutable cache
-                                                           |
-                                  LivePhotoAssembler -> ImportCoordinator
-                                                           |
-                                                        PhotoKit
+                     +-------------------------------------+-------------------------------------+
+                     |                                                                           |
+            CameraAPIClient                                                           RLVTransferBrowser
+                     |                                                                           |
+              DownloadStore                                                           RLVTransferClient
+                     |                                                                           |
+        verified immutable cache                                                  downloaded staging directory
+                     |                                                                           |
+        LivePhotoAssembler -> ImportCoordinator                              RLVAssetStore import commit
+                     |
+                  PhotoKit
 ```
 
 ## Component ownership
@@ -58,12 +60,15 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | `RLVFilteredPreviewRenderer` | Coalesced preview delivery via Classic GLKView or Legacy CGImage | Camera state, view layout, or capture requests |
 | `RLVFrameMovieRecorder` | Rolling-movie sample encoding, software center-crop zoom, active-filter frame transformation, and audio/video muxing | Camera session lifecycle or permanent asset commits |
 | `RLVCameraOrientationCoordinator` | Preview, capture, Manifest, movie, and control orientation mapping | Media storage |
-| `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, committed-asset discovery, and explicit still-time metadata updates | Camera session or HTTP request parsing |
+| `RLVAssetStore` | Camera-side paths, capture and verified-download validation, atomic commit, recovery, committed-asset discovery, and explicit still-time metadata updates | Camera session or HTTP request parsing |
 | `RLVManifest` and parsers | Cross-device metadata contract | Media-byte trust without length/hash verification |
 | `RLVFrameSelection` | Still-frame time normalization for motion clips | UI state, AVFoundation decoding, or Manifest writes |
 | `RLVFramePickerViewController` | Modal frame selection UI, scrubber state, and background frame extraction | Committed asset writes or Manifest persistence |
 | `RLVTransferRouter` | Authorization, pagination, UUID validation, optional resources, and byte ranges | Socket lifecycle or direct unvalidated path construction |
 | `RLVTransferService` | Listening socket, Bonjour, request parsing, and streaming | Asset discovery rules |
+| `RLVTransferBrowser` | Bonjour browsing, IPv4 resolution, camera list ordering, and main-thread delegate updates | Pairing, sockets, or asset state |
+| `RLVTransferClient` | Protocol V1 client requests, pagination, response validation, resumable verified downloads, and in-memory bearer session | Listening sockets, UI, or local-library commits |
+| `RLVTransferViewController`, `RLVReceiveViewController`, `RLVRemoteDeviceViewController` | Send/Receive mode selector, sharing controls, discovered-camera list, pairing form, receive progress, retry, and session-expiry return flow | Socket handling, protocol parsing, or asset-store validation |
 | `CameraAPIClient` | API requests, responses, authorization, and pagination | Download-cache commits |
 | `DownloadStore` | Resumable staging, length/hash verification, and immutable cache commits | Assembly output or Photos writes |
 | `LivePhotoAssembler` | Generated paired resources in a separate assembly workspace | Mutation of verified downloads or PhotoKit submission state |
@@ -89,8 +94,14 @@ Only committed assets are visible through the read-only API. The router resolves
 asset identifiers through `RLVAssetStore`; neither request paths nor socket code
 construct arbitrary filesystem locations.
 
-See the [LAN Transfer specification](../specifications/lan-transfer.md) and the
-normative [`api.openapi.yaml`](../../protocol/api.openapi.yaml).
+Legacy and Classic cameras can also consume this API as receivers: they discover
+a sharing camera with Bonjour, pair with its six-digit code, download and verify
+one asset at a time, and commit the validated directory through `RLVAssetStore`.
+No server route or protocol file changes for the receiver role.
+
+See the [LAN Transfer specification](../specifications/lan-transfer.md), the
+[Legacy Camera Receive specification](../specifications/legacy-receive.md), and
+the normative [`api.openapi.yaml`](../../protocol/api.openapi.yaml).
 
 ### Modern import
 

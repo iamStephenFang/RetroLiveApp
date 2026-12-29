@@ -17,6 +17,7 @@ RetroLive is under active development. The protocol, storage, transfer, and impo
 - On-device asset library with still and motion playback
 - Explicit, six-digit pairing over the local network
 - Bonjour discovery and a versioned, read-only HTTP API
+- Legacy and Classic cameras can receive assets from another sharing RetroLive camera over the same paired LAN API
 - Resumable downloads with byte-length and SHA-256 verification
 - Durable serial batch-import queue with relaunch recovery
 - Import storage preflight, usage reporting, and safe local-cache cleanup
@@ -39,7 +40,7 @@ Both camera targets use Objective-C and ARC. The importer is a SwiftUI applicati
 
 1. The camera captures `photo.jpg` and, when available, a short `motion.mov` around the shutter event.
 2. It writes the media and `manifest.json` into a temporary asset directory, validates them, and atomically commits the asset.
-3. The importer pairs with the camera, downloads immutable resources, and verifies their declared byte lengths and SHA-256 hashes.
+3. The importer pairs with the camera, downloads immutable resources, and verifies their declared byte lengths and SHA-256 hashes. The same API is also consumed by the Legacy and Classic camera receiver, which verifies and commits each asset into its own local library.
 4. For a motion asset, the importer writes a shared content identifier and still-image-time metadata into a separate working copy before submitting the pair to PhotoKit. A photo-only asset is imported as a normal photo.
 
 The original files on the camera and the verified download cache are never edited in place. The cross-device contract is described by [Protocol V1](docs/reference/protocol-v1.md), with [`protocol/manifest.schema.json`](protocol/manifest.schema.json) as the normative Manifest specification.
@@ -94,9 +95,16 @@ Captured assets stay inside RetroLive. The camera app does not add them directly
 1. Connect both iPhones to the same trusted Wi-Fi network.
 2. Open the camera's local library.
 3. Tap the transfer button in the navigation bar.
-4. Tap **Start Sharing** and keep this screen open. Note the six-digit pairing code.
+4. Select **Send** at the top, tap **Start Sharing**, and keep this screen open. Note the six-digit pairing code.
 
 Sharing advertises a `_retrolive._tcp.` Bonjour service and exposes only committed assets. The camera shows the paired device after it connects. Stopping sharing or sending the camera app to the background invalidates the temporary session token; when you return, RetroLive explains that sharing stopped and you must start it again.
+
+### Receive on another old iPhone
+
+1. On the sending camera, select **Send** on the Transfer screen, tap **Start Sharing**, and note the six-digit pairing code.
+2. On the receiving Legacy or Classic camera, open the local library, tap the transfer button, and select **Receive** in the top segmented control.
+3. Select the sending camera, enter the six-digit code, then tap an asset to receive it. Switching to Receive stops any sharing active on that camera, and only one asset downloads at a time; keep both apps in the foreground on the same Wi-Fi network.
+4. Received assets appear in the receiving camera's library and are marked **In Library** so they are not added twice. If Wi-Fi drops or the sharing session expires, retry the row or start sharing again on the sender.
 
 > [!IMPORTANT]
 > Camera transfer uses authenticated but unencrypted HTTP. Use it only on a trusted local network, stop sharing when finished, and do not expose its port to the internet.

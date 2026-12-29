@@ -108,6 +108,27 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
 /tmp/retrolive-transfer-router
 ```
 
+Build and run the legacy receiver integration check:
+
+```sh
+clang -fobjc-arc -framework Foundation -framework AVFoundation \
+  -framework ImageIO -framework CoreGraphics \
+  -I legacy-camera/RetroLiveCamera/Shared/Transfer \
+  -I legacy-camera/RetroLiveCamera/Shared/Asset \
+  -I legacy-camera/RetroLiveCamera/Shared/Capture \
+  -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
+  tools/test-legacy-receive/main.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVTransferClient.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
+  legacy-camera/RetroLiveCamera/Shared/Capture/RLVCaptureEvent.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
+  -o /tmp/retrolive-legacy-receive
+/tmp/retrolive-legacy-receive
+```
+
 Build and run the QR payload and encoder check:
 
 ```sh
@@ -153,6 +174,7 @@ git diff --check
 | Camera layout fidelity | Screenshot and overlay record | [Camera UI Measurements](../specifications/camera-ui-measurements.md) |
 | Asset detail paging, zoom, and motion preview | Both camera source builds | [Asset Preview Paging](../specifications/asset-preview-paging.md) |
 | Read-only LAN service | `tools/test-transfer-router/main.m` | [LAN Transfer](../specifications/lan-transfer.md) |
+| Legacy camera receive | `tools/test-legacy-receive/main.m`; both camera source builds | [Legacy Receive](../specifications/legacy-receive.md) |
 | QR payload and encoder | `tools/test-qr-encoder/main.m`; importer parsing tests | [QR Code Pairing](../specifications/qr-code-pairing.md) |
 | Discovery, verified download, assembly, and Photos import | `modern-importer/RetroLiveImporterTests` | [Modern Import Workflow](../specifications/modern-import-workflow.md) |
 

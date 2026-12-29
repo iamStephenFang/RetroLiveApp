@@ -8,13 +8,13 @@ type: specification
 
 ## Goal
 
-The transfer feature makes every committed RetroLive asset downloadable from a modern device on the same local network. It does not capture motion, implement the modern import UI, assemble Live Photos, write to PhotoKit, upload files, or remotely delete assets.
+The transfer feature makes every committed RetroLive asset downloadable by another RetroLive device on the same local network, including the modern importer and the Legacy/Classic camera receiver described in [Legacy Camera Receive](legacy-receive.md). It does not capture motion, implement the modern import UI, assemble Live Photos, write to PhotoKit, upload files, or remotely delete assets.
 
 It serves both photo-plus-motion assets and the supported photo-only fallback. The motion endpoint exists only when the committed asset contains `motion.mov`; a photo-only asset returns 404 for that optional resource without affecting its photo or Manifest.
 
 ## Product scope
 
-The Legacy and Classic applications provide a Transfer screen reachable from the local library. The user explicitly starts or stops sharing. The screen derives three states from the service: sharing off, sharing on while waiting for a device to pair, and sharing on with a paired device. When sharing is off, only the status, one short instruction, and the Start Sharing action are shown; the device row, pairing code, and QR code are hidden and no placeholder code is drawn. While sharing is active, the screen shows the Sharing status, the six-digit pairing code, and the QR code; the device row stays hidden until an importer connects, then shows the paired device name. There is no separate waiting-for-device line. The socket address remains an implementation detail because users connect through Bonjour rather than a browser. The screen also reminds the user that transfer requires RetroLive to stay in the foreground.
+The Legacy and Classic applications provide a Transfer screen reachable from the local library. The user explicitly starts or stops sharing. The screen derives three states from the service: sharing off, sharing on while waiting for a device to pair, and sharing on with a paired device. When sharing is off, only the status, one short instruction, and the Start Sharing action are shown; the device row, pairing code, and QR code are hidden and no placeholder code is drawn. While sharing is active, the screen shows the Sharing status, the six-digit pairing code, and the QR code; the device row stays hidden until an importer connects, then shows the paired device name. There is no separate waiting-for-device line. The socket address remains an implementation detail because users connect through Bonjour rather than a browser. The screen also reminds the user that transfer requires RetroLive to stay in the foreground. The receiver-side behavior that consumes this API lives in [Legacy Camera Receive](legacy-receive.md); this document owns server behavior only.
 
 The server is read-only. It exposes health, pairing, device information, paginated asset summaries, manifests, photos, optional motion videos, and a photo-backed thumbnail response. Only directories already committed under Assets are visible.
 
@@ -72,7 +72,7 @@ The feature is repository-complete when all checks below pass:
 
 The feature is device-accepted only after recording all of the following on one iOS 6 Legacy device and one iOS 8 Classic device:
 
-1. A modern phone discovers _retrolive._tcp., pairs using the displayed code, and lists every committed asset in the same order as the local library.
+1. Another RetroLive device, either the modern importer or a Legacy/Classic camera receiver, discovers _retrolive._tcp., pairs using the displayed code, and lists every committed asset in the same order as the local library.
 2. A complete photo download and, when present, a motion download match Manifest byte lengths and SHA-256 values.
 3. At least three interrupted downloads resume with Range and produce byte-identical files.
 4. Invalid codes, expired or replaced tokens, unknown UUIDs, malformed paths, and unsatisfiable ranges do not expose data and return the documented status.

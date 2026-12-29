@@ -322,6 +322,113 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     });
 }
 
+- (void)importAssetFromDirectoryURL:(NSURL *)directoryURL
+                         completion:(void (^)(RLVAsset *asset, NSError *error))completion
+{
+    dispatch_async(_fileQueue, ^{
+        NSError *error = nil;
+        RLVAsset *asset = nil;
+        NSFileManager *manager = [NSFileManager defaultManager];
+        NSString *assetId = [directoryURL lastPathComponent];
+        NSString *sourcePath = [[directoryURL path] stringByStandardizingPath];
+        NSString *rootPath = [self.rootURL.path stringByStandardizingPath];
+        BOOL isDirectory = NO;
+        NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:assetId ?: @""];
+        BOOL sourceInsideStore = sourcePath && rootPath &&
+            ([sourcePath isEqualToString:rootPath] ||
+             [sourcePath hasPrefix:[rootPath stringByAppendingString:@"/"]]);
+        BOOL validSource = [directoryURL isFileURL] && sourcePath &&
+            [manager fileExistsAtPath:sourcePath isDirectory:&isDirectory] && isDirectory &&
+            uuid != nil && [[uuid UUIDString] isEqualToString:assetId] && !sourceInsideStore;
+        NSURL *stagingURL = [self.temporaryURL URLByAppendingPathComponent:assetId ?: @"" isDirectory:YES];
+        NSURL *finalURL = [self.assetsURL URLByAppendingPathComponent:assetId ?: @"" isDirectory:YES];
+        NSDictionary *manifest = nil;
+        if (!validSource) {
+            error = [self errorWithCode:4 description:NSLocalizedString(@"asset.error.outside_store", nil)];
+        } else if ([manager fileExistsAtPath:[finalURL path]]) {
+            error = [self errorWithCode:2 description:NSLocalizedString(@"asset.error.already_exists", nil)];
+        } else {
+            NSData *manifestData = [NSData dataWithContentsOfURL:
+                [directoryURL URLByAppendingPathComponent:@"manifest.json"] options:0 error:NULL];
+            id parsed = manifestData
+                ? [NSJSONSerialization JSONObjectWithData:manifestData options:0 error:NULL] : nil;
+            BOOL validManifest = [parsed isKindOfClass:[NSDictionary class]] &&
+                [RLVManifest validateManifest:parsed creationDate:NULL] &&
+                [[(NSDictionary *)parsed objectForKey:@"assetId"] isEqualToString:assetId];
+            if (!validManifest) {
+                error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            } else {
+                manifest = parsed;
+                NSMutableArray *expectedNames = [NSMutableArray arrayWithObjects:@"manifest.json", @"photo.jpg", nil];
+                id motion = [manifest objectForKey:@"motion"];
+                if (motion && motion != [NSNull null]) [expectedNames addObject:@"motion.mov"];
+                id thumbnail = [manifest objectForKey:@"thumbnail"];
+                if (thumbnail && thumbnail != [NSNull null]) [expectedNames addObject:@"thumbnail.jpg"];
+                NSArray *actualNames = [manager contentsOfDirectoryAtPath:sourcePath error:NULL];
+                NSArray *sortedActual = [actualNames sortedArrayUsingSelector:@selector(compare:)];
+                NSArray *sortedExpected = [expectedNames sortedArrayUsingSelector:@selector(compare:)];
+                if (!actualNames || ![sortedActual isEqualToArray:sortedExpected]) {
+                    error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+                }
+            }
+        }
+
+        if (error == nil) {
+            if ([manager fileExistsAtPath:[stagingURL path]]) [manager removeItemAtURL:stagingURL error:NULL];
+            if (![manager moveItemAtURL:directoryURL toURL:stagingURL error:&error]) {
+                error = error ?: [self errorWithCode:3
+                    description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            }
+        }
+        if (error == nil) {
+            asset = [self loadAssetAtURL:stagingURL verifyHashes:YES error:&error];
+            if (!asset) {
+                if (!error) error = [self errorWithCode:3
+                    description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            } else {
+                CGImageSourceRef source = CGImageSourceCreateWithURL(
+                    (__bridge CFURLRef)[stagingURL URLByAppendingPathComponent:@"photo.jpg"], NULL);
+                NSDictionary *properties = source
+                    ? (__bridge_transfer NSDictionary *)CGImageSourceCopyPropertiesAtIndex(source, 0, NULL) : nil;
+                if (source) CFRelease(source);
+                NSUInteger width = [[properties objectForKey:(id)kCGImagePropertyPixelWidth] unsignedIntegerValue];
+                NSUInteger height = [[properties objectForKey:(id)kCGImagePropertyPixelHeight] unsignedIntegerValue];
+                if (width == 0 || height == 0 || width != asset.width || height != asset.height) {
+                    asset = nil;
+                    error = [self errorWithCode:3 description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+                }
+            }
+        }
+        if (asset && [manager moveItemAtURL:stagingURL toURL:finalURL error:&error]) {
+            asset.photoURL = [finalURL URLByAppendingPathComponent:@"photo.jpg"];
+            asset.manifestURL = [finalURL URLByAppendingPathComponent:@"manifest.json"];
+            if (asset.motionURL) asset.motionURL = [finalURL URLByAppendingPathComponent:@"motion.mov"];
+            if (asset.thumbnailURL) asset.thumbnailURL = [finalURL URLByAppendingPathComponent:@"thumbnail.jpg"];
+            if (self.cachedAssets) {
+                NSMutableArray *updatedAssets = [self.cachedAssets mutableCopy];
+                [updatedAssets addObject:asset];
+                [updatedAssets sortUsingComparator:^NSComparisonResult(RLVAsset *first, RLVAsset *second) {
+                    return [second.createdAt compare:first.createdAt];
+                }];
+                self.cachedAssets = [NSArray arrayWithArray:updatedAssets];
+            }
+        } else {
+            if (asset && !error) error = [self errorWithCode:3
+                description:NSLocalizedString(@"asset.error.validation_failed", nil)];
+            asset = nil;
+        }
+        if (error != nil && [manager fileExistsAtPath:[stagingURL path]]) {
+            [manager removeItemAtURL:stagingURL error:NULL];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (asset) {
+                [[NSNotificationCenter defaultCenter] postNotificationName:RLVAssetStoreDidChangeNotification object:self];
+            }
+            if (completion) completion(asset, error);
+        });
+    });
+}
+
 - (NSArray *)loadAssets:(NSError **)error
 {
     __block NSArray *assets = nil;

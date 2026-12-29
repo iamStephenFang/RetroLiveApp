@@ -2,6 +2,7 @@
 #import "RLVLayout.h"
 #import "RLVQRCodeEncoder.h"
 #import "RLVQRCodePayload.h"
+#import "RLVReceiveViewController.h"
 #import "RLVTransferService.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -15,6 +16,9 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 };
 
 @interface RLVTransferViewController ()
+@property (nonatomic, strong) UISegmentedControl *modeControl;
+@property (nonatomic, strong) RLVReceiveViewController *receiveController;
+@property (nonatomic, assign, getter=isVisible) BOOL visible;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UILabel *deviceLabel;
 @property (nonatomic, strong) UILabel *codeLabel;
@@ -67,6 +71,12 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 #endif
     self.actionButton.titleLabel.font = [UIFont boldSystemFontOfSize:18.0];
     [self.actionButton addTarget:self action:@selector(actionPressed:) forControlEvents:UIControlEventTouchUpInside];
+    self.modeControl = [[UISegmentedControl alloc] initWithItems:@[
+        NSLocalizedString(@"transfer.mode.send", nil),
+        NSLocalizedString(@"transfer.receive.title", nil)]];
+    self.modeControl.selectedSegmentIndex = 0;
+    self.modeControl.accessibilityLabel = NSLocalizedString(@"transfer.title", nil);
+    [self.modeControl addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
 
     self.qrCardView = [[UIView alloc] initWithFrame:CGRectZero];
     self.qrCardView.backgroundColor = [UIColor whiteColor];
@@ -90,7 +100,13 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     self.contentView = [[UIView alloc] initWithFrame:CGRectZero];
     self.scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
     self.scrollView.alwaysBounceVertical = NO;
+    self.receiveController = [[RLVReceiveViewController alloc] init];
+    [self addChildViewController:self.receiveController];
+    [self.view addSubview:self.modeControl];
     [self.view addSubview:self.scrollView];
+    [self.view addSubview:self.receiveController.view];
+    [self.receiveController didMoveToParentViewController:self];
+    self.receiveController.view.hidden = YES;
     [self.scrollView addSubview:self.contentView];
     [self.contentView addSubview:self.statusLabel];
     [self.contentView addSubview:self.deviceLabel];
@@ -99,9 +115,14 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     [self.contentView addSubview:self.noteLabel];
     [self.contentView addSubview:self.actionButton];
 
-    RLVPrepareViewsForAutoLayout(@[self.scrollView, self.contentView, self.statusLabel, self.deviceLabel,
-        self.codeLabel, self.qrCardView, self.qrImageView, self.qrNoWiFiLabel, self.noteLabel, self.actionButton]);
-    RLVPinViewToEdges(self.scrollView, self.view);
+    RLVPrepareViewsForAutoLayout(@[self.modeControl, self.scrollView, self.receiveController.view,
+        self.contentView, self.statusLabel, self.deviceLabel, self.codeLabel, self.qrCardView,
+        self.qrImageView, self.qrNoWiFiLabel, self.noteLabel, self.actionButton]);
+    RLVAddVisualConstraints(self.view,
+        @{@"mode": self.modeControl, @"send": self.scrollView, @"receive": self.receiveController.view},
+        @[@"H:|-12-[mode]-12-|", @"V:|-10-[mode(32)]",
+          @"H:|[send]|", @"V:[mode]-8-[send]|",
+          @"H:|[receive]|", @"V:[mode]-8-[receive]|"]);
     RLVAddVisualConstraints(self.scrollView, @{@"content": self.contentView},
         @[@"H:|-16-[content]-16-|", @"V:|-20-[content]-20-|"]);
     [self.view addConstraint:[NSLayoutConstraint constraintWithItem:self.contentView
@@ -156,6 +177,20 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     [self updateContent];
 }
 
+- (void)viewWillAppear:(BOOL)animated
+{
+    [super viewWillAppear:animated];
+    self.visible = YES;
+    [self applySelectedMode];
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    self.visible = NO;
+    [self applySelectedMode];
+}
+
 - (void)viewWillLayoutSubviews
 {
     [super viewWillLayoutSubviews];
@@ -194,6 +229,24 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     label.textAlignment = NSTextAlignmentCenter;
     label.font = [UIFont systemFontOfSize:fontSize];
     return label;
+}
+
+- (void)modeChanged:(id)sender
+{
+    (void)sender;
+    if (self.modeControl.selectedSegmentIndex == 1) {
+        RLVTransferService *service = [RLVTransferService sharedService];
+        if (service.running) [service stop];
+    }
+    [self applySelectedMode];
+}
+
+- (void)applySelectedMode
+{
+    BOOL receiving = self.modeControl.selectedSegmentIndex == 1;
+    self.scrollView.hidden = receiving;
+    self.receiveController.view.hidden = !receiving;
+    [self.receiveController setActive:receiving && self.visible];
 }
 
 - (void)actionPressed:(id)sender
@@ -428,6 +481,9 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
+@synthesize modeControl = _modeControl;
+@synthesize receiveController = _receiveController;
+@synthesize visible = _visible;
 @synthesize statusLabel = _statusLabel;
 @synthesize deviceLabel = _deviceLabel;
 @synthesize codeLabel = _codeLabel;

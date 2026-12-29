@@ -61,6 +61,7 @@ Feature behavior, implementation boundaries, and acceptance criteria:
 - [`live-photo-frame-selection.md`](specifications/live-photo-frame-selection.md)
 - [`storage-overview-bar.md`](specifications/storage-overview-bar.md)
 - [`lan-transfer.md`](specifications/lan-transfer.md)
+- [`legacy-receive.md`](specifications/legacy-receive.md)
 - [`qr-code-pairing.md`](specifications/qr-code-pairing.md) — QR beside the
   six-digit code and an importer scanner (`provisional`).
 - [`modern-import-workflow.md`](specifications/modern-import-workflow.md)
