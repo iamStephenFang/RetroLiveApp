@@ -38,9 +38,107 @@ link here instead of repeating them.
 - Existing shared Manifest fixtures, transfer-router checks, and asset-store
   regression checks remain green.
 
-Run the commands documented under [Run the checks](../../README.md#run-the-checks) for
-the affected area. When both camera schemes are built in parallel, use separate
-`-derivedDataPath` values to avoid build-database locking.
+## Run the checks
+
+Run the commands for the affected area from the repository root. When both
+camera schemes are built in parallel, use separate `-derivedDataPath` values to
+avoid build-database locking.
+
+Validate localized string tables, format placeholders, and project resource
+registration:
+
+```sh
+python3 tools/test-localizations/run.py
+```
+
+Run the shared examples and generated boundary cases through the production
+Objective-C and Swift Manifest validators:
+
+```sh
+python3 tools/test-manifest-fixtures/run.py
+```
+
+Run the camera filter matrix/pixel, detail video renderer, zoom, and thumbnail
+loader checks:
+
+```sh
+tools/test-camera-filters/run.sh
+tools/test-video-filter-renderer/run.sh
+tools/test-camera-zoom/run.sh
+tools/test-thumbnail-loader/run.sh
+```
+
+Build and run the transactional asset-store integration check:
+
+```sh
+clang -fobjc-arc -framework Foundation -framework AVFoundation \
+  -framework ImageIO -framework CoreGraphics \
+  -I legacy-camera/RetroLiveCamera/Shared/Asset \
+  -I legacy-camera/RetroLiveCamera/Shared/Capture \
+  -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
+  tools/test-asset-store/main.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
+  legacy-camera/RetroLiveCamera/Shared/Capture/RLVCaptureEvent.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
+  -o /tmp/retrolive-asset-store
+/tmp/retrolive-asset-store
+```
+
+Build and run the transfer-router integration check:
+
+```sh
+clang -fobjc-arc -framework Foundation -framework AVFoundation \
+  -framework ImageIO -framework CoreGraphics \
+  -I legacy-camera/RetroLiveCamera/Shared/Transfer \
+  -I legacy-camera/RetroLiveCamera/Shared/Asset \
+  -I legacy-camera/RetroLiveCamera/Shared/Capture \
+  -I legacy-camera/RetroLiveCamera/Shared/Device \
+  -I legacy-camera/RetroLiveCamera/Shared/Utilities \
+  tools/test-transfer-router/main.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVHTTPResponse.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVTransferRouter.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
+  legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
+  legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m \
+  -o /tmp/retrolive-transfer-router
+/tmp/retrolive-transfer-router
+```
+
+Build and run the QR payload and encoder check:
+
+```sh
+clang -fobjc-arc -framework Foundation \
+  -I legacy-camera/RetroLiveCamera/Shared/Transfer \
+  tools/test-qr-encoder/main.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVQRCodeEncoder.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVQRCodePayload.m \
+  -o /tmp/retrolive-qr-encoder
+/tmp/retrolive-qr-encoder
+```
+
+Run the modern test bundle with Xcode's **Product > Test**, or from the command
+line with an installed simulator:
+
+```sh
+xcodebuild test \
+  -project modern-importer/RetroLiveImporter.xcodeproj \
+  -scheme RetroLiveImporter \
+  -destination 'platform=iOS Simulator,id=<simulator-udid>'
+```
+
+Before opening a pull request, also run:
+
+```sh
+find legacy-camera/RetroLiveCamera modern-importer/RetroLiveImporter \
+  -name '*.strings' -print0 | xargs -0 plutil -lint
+find legacy-camera/RetroLiveCamera modern-importer/RetroLiveImporter \
+  -name 'PrivacyInfo.xcprivacy' -print0 | xargs -0 plutil -lint
+git diff --check
+```
 
 ## Verification ownership
 

@@ -6,7 +6,7 @@ import ImageIO
 import XCTest
 @testable import RetroLiveImporter
 
-private final class MockURLProtocol: URLProtocol {
+final class MockURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -37,6 +37,7 @@ final class TransferAndImportTests: XCTestCase {
             serviceName: "camera-one",
             deviceId: "one",
             deviceName: "iPhone 4S",
+            clientId: "11111111-2222-4333-8444-555555555555",
             session: PairingSession(token: "valid", expiresAt: now.addingTimeInterval(3600)),
             lastConnectedAt: now
         )
@@ -44,16 +45,44 @@ final class TransferAndImportTests: XCTestCase {
             serviceName: "camera-two",
             deviceId: "two",
             deviceName: "iPhone 5",
+            clientId: "22222222-2222-4333-8444-555555555555",
             session: PairingSession(token: "expired", expiresAt: now.addingTimeInterval(-60)),
             lastConnectedAt: now.addingTimeInterval(-3600)
+        )
+        let rememberedDevice = RememberedDeviceRecord(
+            serviceName: "camera-three",
+            deviceId: "three",
+            deviceName: "iPhone 4S",
+            clientId: "33333333-2222-4333-8444-555555555555",
+            deviceToken: String(repeating: "t", count: 64),
+            session: PairingSession(token: "expired", expiresAt: now.addingTimeInterval(-60)),
+            lastConnectedAt: now.addingTimeInterval(-7200)
         )
 
         try store.save(valid)
         try store.save(expired)
+        try store.save(rememberedDevice)
+        // Records written before device-level credentials existed still decode.
+        let legacyJSON = try JSONSerialization.data(withJSONObject: [
+            "serviceName": "legacy-camera",
+            "deviceId": "legacy",
+            "deviceName": "Legacy",
+            "lastConnectedAt": 0
+        ])
+        let legacy = try JSONDecoder().decode(RememberedDeviceRecord.self, from: legacyJSON)
+        XCTAssertNil(legacy.clientId)
+        XCTAssertNil(legacy.deviceToken)
+        XCTAssertNil(legacy.session)
 
-        XCTAssertEqual(Set(try store.records().map(\.serviceName)), ["camera-one", "camera-two"])
+        XCTAssertEqual(Set(try store.records().map(\.serviceName)), [
+            "camera-one", "camera-two", "camera-three"
+        ])
         XCTAssertEqual(store.record(for: valid.serviceName), valid)
         XCTAssertNil(store.record(for: expired.serviceName))
+        // A device credential keeps the device reconnectable after its temporary session expires.
+        XCTAssertEqual(store.record(for: rememberedDevice.serviceName), rememberedDevice)
+        XCTAssertTrue(rememberedDevice.canReconnectWithoutPairingCode)
+        XCTAssertFalse(expired.canReconnectWithoutPairingCode)
 
         let retained = try XCTUnwrap(store.records().first { $0.serviceName == expired.serviceName })
         XCTAssertEqual(retained.deviceName, expired.deviceName)
@@ -61,7 +90,7 @@ final class TransferAndImportTests: XCTestCase {
         XCTAssertNil(retained.session)
 
         try store.remove(serviceName: valid.serviceName)
-        XCTAssertEqual(try store.records().map(\.serviceName), [expired.serviceName])
+        XCTAssertEqual(Set(try store.records().map(\.serviceName)), ["camera-two", "camera-three"])
 
         try store.removeAll()
         XCTAssertTrue(try store.records().isEmpty)
@@ -193,7 +222,12 @@ final class TransferAndImportTests: XCTestCase {
             ])
         }
 
-        try await client.pair(code: "123456", clientName: "Tests")
+        let pairing = try await client.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "11111111-2222-4333-8444-555555555555"
+        )
+        XCTAssertNil(pairing.deviceToken)
         let deviceInfo = try await client.deviceInfo()
         XCTAssertEqual(deviceInfo.assetCount, 2)
         let assets = try await client.allAssets(pageSize: 1)
@@ -243,11 +277,13 @@ final class TransferAndImportTests: XCTestCase {
             ])
         }
 
-        let pairingSession = try await client.pair(
+        let pairing = try await client.pair(
             code: "123456",
             clientName: "Tests",
+            clientId: "11111111-2222-4333-8444-555555555555",
             rememberDevice: true
         )
+        let pairingSession = pairing.session
         XCTAssertTrue(pairingSession.isValid)
         let summary = CameraAssetSummary(
             assetId: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
@@ -265,6 +301,91 @@ final class TransferAndImportTests: XCTestCase {
         try await restoredClient.restore(pairingSession)
         let device = try await restoredClient.deviceInfo()
         XCTAssertEqual(device.deviceName, "Camera")
+    }
+
+    func testRememberedDeviceExchangesDeviceTokenWithoutPairingCode() async throws {
+        let session = mockSession()
+        let baseURL = URL(string: "http://camera.local:8080/api/v1")!
+        let client = CameraAPIClient(baseURL: baseURL, session: session)
+        let clientId = "11111111-2222-4333-8444-555555555555"
+        let deviceToken = String(repeating: "d", count: 64)
+        let pairingToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        let renewedToken = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        let challenge = String(repeating: "a", count: 64)
+        MockURLProtocol.handler = { request in
+            if request.url!.path.hasSuffix("/session") {
+                let body = (try? JSONSerialization.jsonObject(with: Self.requestBody(request))) as? [String: Any]
+                if body?["pairingCode"] != nil {
+                    XCTAssertEqual(body?["clientId"] as? String, clientId)
+                    XCTAssertEqual(body?["rememberDevice"] as? Bool, true)
+                    return Self.response(request, status: 200, json: [
+                        "token": pairingToken,
+                        "expiresInSeconds": 900,
+                        "deviceToken": deviceToken,
+                        "clientId": clientId
+                    ])
+                }
+                XCTAssertEqual(body?["clientId"] as? String, clientId)
+                XCTAssertNil(body?["deviceToken"])
+                XCTAssertEqual(body?["challenge"] as? String, challenge)
+                XCTAssertEqual(body?["proof"] as? String, "3d622134250b885e5c65b6d622e95c673bd071f53ac339cce5c0f13b82730e28")
+                XCTAssertNil(body?["pairingCode"])
+                return Self.response(request, status: 200, json: [
+                    "token": renewedToken,
+                    "expiresInSeconds": 900
+                ])
+            }
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "Authorization"),
+                "Bearer \(renewedToken)"
+            )
+            return Self.response(request, status: 200, json: [
+                "protocolVersion": 1,
+                "deviceId": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+                "deviceName": "Camera",
+                "modelIdentifier": "iPhone4,1",
+                "systemVersion": "6.1.6",
+                "appVersion": "1.0",
+                "assetCount": 0,
+                "capabilities": [
+                    "rangeDownload": true,
+                    "batchExport": false,
+                    "delete": false
+                ]
+            ])
+        }
+
+        let pairing = try await client.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: clientId,
+            rememberDevice: true
+        )
+        XCTAssertEqual(pairing.deviceToken, deviceToken)
+
+        try await client.createRememberedSession(
+            clientId: clientId,
+            deviceToken: deviceToken,
+            challenge: challenge
+        )
+        let info = try await client.deviceInfo()
+        XCTAssertEqual(info.deviceName, "Camera")
+    }
+
+    func testRememberedSessionRejectsNonCanonicalClientIdentifier() async throws {
+        let client = CameraAPIClient(
+            baseURL: URL(string: "http://camera.local:8080/api/v1")!,
+            session: mockSession()
+        )
+        do {
+            try await client.createRememberedSession(
+                clientId: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE".lowercased(),
+                deviceToken: String(repeating: "d", count: 64),
+                challenge: String(repeating: "a", count: 64)
+            )
+            XCTFail("Expected invalidRequest")
+        } catch CameraAPIError.invalidRequest {
+        }
     }
 
     func testPaginationLoopIsRejected() async throws {
@@ -293,7 +414,11 @@ final class TransferAndImportTests: XCTestCase {
                 "nextCursor": assetId
             ])
         }
-        try await client.pair(code: "123456", clientName: "Tests")
+        try await client.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "11111111-2222-4333-8444-555555555555"
+        )
         do {
             _ = try await client.allAssets(pageSize: 1)
             XCTFail("Expected repeated pagination cursor to fail")
@@ -356,7 +481,11 @@ final class TransferAndImportTests: XCTestCase {
                 ]
             )
         }
-        try await client.pair(code: "123456", clientName: "Tests")
+        try await client.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "11111111-2222-4333-8444-555555555555"
+        )
         let store = DownloadStore(
             rootURL: temporary.appendingPathComponent("Downloads"),
             session: session
@@ -761,6 +890,21 @@ final class TransferAndImportTests: XCTestCase {
             )
         )
         return try Data(contentsOf: url)
+    }
+
+    private static func requestBody(_ request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
     }
 
     private static func response(

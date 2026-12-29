@@ -1,7 +1,10 @@
+#import <CommonCrypto/CommonHMAC.h>
+#import <CommonCrypto/CommonDigest.h>
 #import "RLVTransferRouter.h"
 #import "RLVAsset.h"
 #import "RLVAssetStore.h"
 #import "RLVHTTPResponse.h"
+#import "RLVManifest.h"
 
 NSString * const RLVTransferRouterDidPairNotification = @"RLVTransferRouterDidPairNotification";
 NSString * const RLVTransferRouterPairedClientNameKey = @"RLVTransferRouterPairedClientName";
@@ -10,11 +13,73 @@ NSString * const RLVTransferRouterPairedClientNameKey = @"RLVTransferRouterPaire
 @property (nonatomic, strong) RLVAssetStore *assetStore;
 @property (nonatomic, copy) NSDictionary *deviceInfo;
 @property (nonatomic, copy, readwrite) NSString *pairingCode;
+@property (nonatomic, copy) NSString *challenge;
+@property (nonatomic, strong) NSDate *challengeExpiration;
 @property (nonatomic, copy) NSString *sessionToken;
 @property (nonatomic, strong) NSDate *sessionExpiration;
 @property (nonatomic, copy, readwrite) NSString *pairedClientName;
 @property (nonatomic, assign) NSUInteger failedPairingAttempts;
 @property (nonatomic, strong) NSDate *pairingLockoutUntil;
+@property (nonatomic, strong) id<RLVTrustedClientStoring> trustedClientStore;
+@end
+
+static NSString * const RLVTrustedClientsDefaultsKey = @"RLVTrustedClients";
+
+@implementation RLVTrustedClientDefaultsStore {
+    NSUserDefaults *_defaults;
+}
+
+- (id)initWithUserDefaults:(NSUserDefaults *)userDefaults
+{
+    self = [super init];
+    if (self) {
+        _defaults = userDefaults;
+    }
+    return self;
+}
+
+- (NSDictionary *)trustedClientForIdentifier:(NSString *)clientId
+{
+    if ([clientId length] == 0) return nil;
+    @synchronized(_defaults) {
+        NSDictionary *clients = [_defaults objectForKey:RLVTrustedClientsDefaultsKey];
+        id client = [clients isKindOfClass:[NSDictionary class]] ? [clients objectForKey:clientId] : nil;
+        return [client isKindOfClass:[NSDictionary class]] ? [NSDictionary dictionaryWithDictionary:client] : nil;
+    }
+}
+
+- (void)saveTrustedClient:(NSDictionary *)client forIdentifier:(NSString *)clientId
+{
+    if ([clientId length] == 0 || ![client isKindOfClass:[NSDictionary class]]) return;
+    @synchronized(_defaults) {
+        id existing = [_defaults objectForKey:RLVTrustedClientsDefaultsKey];
+        NSMutableDictionary *clients = [existing isKindOfClass:[NSDictionary class]]
+            ? [NSMutableDictionary dictionaryWithDictionary:existing]
+            : [NSMutableDictionary dictionary];
+        [clients setObject:[NSDictionary dictionaryWithDictionary:client] forKey:clientId];
+        [_defaults setObject:clients forKey:RLVTrustedClientsDefaultsKey];
+        [_defaults synchronize];
+    }
+}
+
+- (void)removeTrustedClientForIdentifier:(NSString *)clientId
+{
+    if ([clientId length] == 0) return;
+    @synchronized(_defaults) {
+        id existing = [_defaults objectForKey:RLVTrustedClientsDefaultsKey];
+        if (![existing isKindOfClass:[NSDictionary class]] ||
+            [existing objectForKey:clientId] == nil) return;
+        NSMutableDictionary *clients = [NSMutableDictionary dictionaryWithDictionary:existing];
+        [clients removeObjectForKey:clientId];
+        if ([clients count] == 0) {
+            [_defaults removeObjectForKey:RLVTrustedClientsDefaultsKey];
+        } else {
+            [_defaults setObject:clients forKey:RLVTrustedClientsDefaultsKey];
+        }
+        [_defaults synchronize];
+    }
+}
+
 @end
 
 @implementation RLVTransferRouter
@@ -29,6 +94,33 @@ static BOOL RLVParseUnsignedInteger(NSString *value, unsigned long long *result)
     return YES;
 }
 
+static NSString *RLVSessionProof(NSString *key, NSString *clientId, NSString *challenge)
+{
+    NSData *keyBytes = [key dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *message = [NSString stringWithFormat:@"retrolive-session-v1|%@|%@", clientId, challenge];
+    NSData *data = [message dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CCHmac(kCCHmacAlgSHA256, [keyBytes bytes], [keyBytes length], [data bytes], [data length], digest);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:sizeof(digest) * 2];
+    for (NSUInteger i = 0; i < sizeof(digest); i++) [hex appendFormat:@"%02x", digest[i]];
+    return hex;
+}
+
+static BOOL RLVConstantTimeEqualStrings(NSString *left, NSString *right)
+{
+    if (![left isKindOfClass:[NSString class]] || ![right isKindOfClass:[NSString class]]) return NO;
+    NSData *leftData = [left dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *rightData = [right dataUsingEncoding:NSUTF8StringEncoding];
+    if ([leftData length] == 0 || [leftData length] != [rightData length]) return NO;
+    const unsigned char *leftBytes = [leftData bytes];
+    const unsigned char *rightBytes = [rightData bytes];
+    unsigned char difference = 0;
+    for (NSUInteger index = 0; index < [leftData length]; index++) {
+        difference |= leftBytes[index] ^ rightBytes[index];
+    }
+    return difference == 0;
+}
+
 static NSString *RLVPercentDecodedString(NSString *value)
 {
 #pragma clang diagnostic push
@@ -41,11 +133,22 @@ static NSString *RLVPercentDecodedString(NSString *value)
 
 - (id)initWithAssetStore:(RLVAssetStore *)assetStore deviceInfo:(NSDictionary *)deviceInfo pairingCode:(NSString *)pairingCode
 {
+    return [self initWithAssetStore:assetStore deviceInfo:deviceInfo pairingCode:pairingCode
+        trustedClientStore:nil];
+}
+
+- (id)initWithAssetStore:(RLVAssetStore *)assetStore
+              deviceInfo:(NSDictionary *)deviceInfo
+             pairingCode:(NSString *)pairingCode
+      trustedClientStore:(id<RLVTrustedClientStoring>)trustedClientStore
+{
     self = [super init];
     if (self) {
         _assetStore = assetStore;
         _deviceInfo = [deviceInfo copy];
         _pairingCode = [pairingCode copy];
+        _trustedClientStore = trustedClientStore ?: [[RLVTrustedClientDefaultsStore alloc]
+            initWithUserDefaults:[NSUserDefaults standardUserDefaults]];
     }
     return self;
 }
@@ -58,12 +161,21 @@ static NSString *RLVPercentDecodedString(NSString *value)
     route = RLVPercentDecodedString(route);
     if ([method isEqualToString:@"GET"] && [route isEqualToString:@"/api/v1/health"]) {
         NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfFileSystemForPath:[self.assetStore.rootURL path] error:NULL];
+        NSString *challenge;
+        @synchronized(self) {
+            if (!self.challenge || [self.challengeExpiration timeIntervalSinceNow] <= 0) {
+                self.challenge = [self generateToken];
+                self.challengeExpiration = [NSDate dateWithTimeIntervalSinceNow:60];
+            }
+            challenge = self.challenge;
+        }
         return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:[NSDictionary dictionaryWithObjectsAndKeys:
             @"ok", @"status", [self ISO8601StringForDate:[NSDate date]], @"serverTime",
-            [attributes objectForKey:NSFileSystemFreeSize] ?: [NSNumber numberWithUnsignedLongLong:0], @"freeDiskBytes", nil]];
+            [attributes objectForKey:NSFileSystemFreeSize] ?: [NSNumber numberWithUnsignedLongLong:0], @"freeDiskBytes",
+            challenge, @"challenge", [self.deviceInfo objectForKey:@"deviceId"], @"deviceId", nil]];
     }
     if ([method isEqualToString:@"POST"] && [route isEqualToString:@"/api/v1/session"]) {
-        return [self pairingResponseForBody:body];
+        return [self sessionResponseForBody:body];
     }
     if (![self isAuthorizedWithHeaders:headers]) {
         return [self errorResponseWithStatus:401 message:@"Missing, expired, or invalid bearer token."];
@@ -82,16 +194,25 @@ static NSString *RLVPercentDecodedString(NSString *value)
     return [self errorResponseWithStatus:404 message:@"Route not found."];
 }
 
-- (RLVHTTPResponse *)pairingResponseForBody:(NSData *)body
+- (RLVHTTPResponse *)sessionResponseForBody:(NSData *)body
+{
+    NSDictionary *request = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:NULL] : nil;
+    if (![request isKindOfClass:[NSDictionary class]]) return [self unauthorizedSessionResponse];
+    if ([request objectForKey:@"pairingCode"] != nil) {
+        return [self pairingResponseForRequest:request];
+    }
+    return [self rememberedSessionResponseForRequest:request];
+}
+
+- (RLVHTTPResponse *)pairingResponseForRequest:(NSDictionary *)request
 {
     @synchronized(self) {
         if ([self.pairingLockoutUntil compare:[NSDate date]] == NSOrderedDescending) {
             return [self errorResponseWithStatus:429 message:@"Too many pairing attempts. Try again shortly."];
         }
     }
-    NSDictionary *request = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:NULL] : nil;
-    NSString *code = [request isKindOfClass:[NSDictionary class]] ? [request objectForKey:@"pairingCode"] : nil;
-    NSString *clientName = [request isKindOfClass:[NSDictionary class]] ? [request objectForKey:@"clientName"] : nil;
+    NSString *code = [request objectForKey:@"pairingCode"];
+    NSString *clientName = [request objectForKey:@"clientName"];
     if (![code isKindOfClass:[NSString class]] || ![code isEqualToString:self.pairingCode] ||
         ![clientName isKindOfClass:[NSString class]] || [clientName length] == 0 || [clientName length] > 100) {
         @synchronized(self) {
@@ -103,17 +224,92 @@ static NSString *RLVPercentDecodedString(NSString *value)
         }
         return [self errorResponseWithStatus:401 message:@"Invalid pairing code or client name."];
     }
+    NSString *clientId = [self validClientIdentifier:[request objectForKey:@"clientId"]];
+    id rememberValue = [request objectForKey:@"rememberDevice"];
+    BOOL rememberDevice = [rememberValue isKindOfClass:[NSNumber class]] && [rememberValue boolValue];
+    NSString *deviceToken = nil;
+    // Earlier importers sent rememberDevice without a clientId and only understand bearer sessions.
+    if ([request objectForKey:@"clientId"] != nil && clientId == nil) return [self unauthorizedSessionResponse];
+    if (rememberDevice && clientId != nil) {
+        deviceToken = [self generateToken];
+        NSDictionary *trustedClient = [NSDictionary dictionaryWithObjectsAndKeys:
+            [RLVManifest SHA256ForData:[deviceToken dataUsingEncoding:NSUTF8StringEncoding]], @"tokenHash",
+            clientName, @"clientName", nil];
+        [self.trustedClientStore saveTrustedClient:trustedClient forIdentifier:clientId];
+    } else if (clientId != nil) {
+        [self.trustedClientStore removeTrustedClientForIdentifier:clientId];
+    }
     @synchronized(self) {
         self.failedPairingAttempts = 0;
         self.pairingLockoutUntil = nil;
-        self.sessionToken = [NSString stringWithFormat:@"%@%@", [[NSUUID UUID] UUIDString], [[NSUUID UUID] UUIDString]];
+    }
+    return [self issueSessionForClient:clientName identifier:clientId deviceToken:deviceToken];
+}
+
+- (RLVHTTPResponse *)issueSessionForClient:(NSString *)clientName
+                               identifier:(NSString *)clientId
+                              deviceToken:(NSString *)deviceToken
+{
+    NSString *token = [self generateToken];
+    @synchronized(self) {
+        self.challenge = nil;
+        self.sessionToken = token;
         self.sessionExpiration = [NSDate dateWithTimeIntervalSinceNow:900.0];
         self.pairedClientName = clientName;
     }
     [[NSNotificationCenter defaultCenter] postNotificationName:RLVTransferRouterDidPairNotification object:self
         userInfo:[NSDictionary dictionaryWithObject:clientName forKey:RLVTransferRouterPairedClientNameKey]];
-    return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:[NSDictionary dictionaryWithObjectsAndKeys:
-        self.sessionToken, @"token", [NSNumber numberWithInteger:900], @"expiresInSeconds", nil]];
+    NSMutableDictionary *response = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+        token, @"token", [NSNumber numberWithInteger:900], @"expiresInSeconds", nil];
+    if (deviceToken != nil) {
+        [response setObject:deviceToken forKey:@"deviceToken"];
+        [response setObject:clientId forKey:@"clientId"];
+    }
+    return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:response];
+}
+
+- (RLVHTTPResponse *)rememberedSessionResponseForRequest:(NSDictionary *)request
+{
+    NSString *clientId = [self validClientIdentifier:[request objectForKey:@"clientId"]];
+    NSString *challenge = [request objectForKey:@"challenge"];
+    NSString *proof = [request objectForKey:@"proof"];
+    if (!clientId || ![challenge isKindOfClass:[NSString class]] ||
+        ![proof isKindOfClass:[NSString class]] || [proof length] != 64) {
+        return [self unauthorizedSessionResponse];
+    }
+    @synchronized(self) {
+        if (![challenge isEqualToString:self.challenge] || [self.challengeExpiration timeIntervalSinceNow] <= 0) {
+            return [self errorResponseWithStatus:409 message:@"Refresh the reconnect challenge."];
+        }
+        NSDictionary *client = [self.trustedClientStore trustedClientForIdentifier:clientId];
+        NSString *key = [client objectForKey:@"tokenHash"];
+        NSString *name = [client objectForKey:@"clientName"];
+        if (![key isKindOfClass:[NSString class]] || [key length] != 64 ||
+            ![name isKindOfClass:[NSString class]] ||
+            !RLVConstantTimeEqualStrings(proof, RLVSessionProof(key, clientId, challenge))) {
+            return [self unauthorizedSessionResponse];
+        }
+        return [self issueSessionForClient:name identifier:clientId deviceToken:nil];
+    }
+}
+
+- (NSString *)validClientIdentifier:(id)value
+{
+    if (![value isKindOfClass:[NSString class]]) return nil;
+    NSString *clientId = value;
+    NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:clientId];
+    if (uuid == nil || ![[uuid UUIDString] isEqualToString:clientId]) return nil;
+    return clientId;
+}
+
+- (NSString *)generateToken
+{
+    return [NSString stringWithFormat:@"%@%@", [[NSUUID UUID] UUIDString], [[NSUUID UUID] UUIDString]];
+}
+
+- (RLVHTTPResponse *)unauthorizedSessionResponse
+{
+    return [self errorResponseWithStatus:401 message:@"Invalid pairing code, client identifier, or proof."];
 }
 
 - (BOOL)isAuthorizedWithHeaders:(NSDictionary *)headers
@@ -295,10 +491,13 @@ static NSString *RLVPercentDecodedString(NSString *value)
 @synthesize assetStore = _assetStore;
 @synthesize deviceInfo = _deviceInfo;
 @synthesize pairingCode = _pairingCode;
+@synthesize challenge = _challenge;
+@synthesize challengeExpiration = _challengeExpiration;
 @synthesize sessionToken = _sessionToken;
 @synthesize sessionExpiration = _sessionExpiration;
 @synthesize pairedClientName = _pairedClientName;
 @synthesize failedPairingAttempts = _failedPairingAttempts;
 @synthesize pairingLockoutUntil = _pairingLockoutUntil;
+@synthesize trustedClientStore = _trustedClientStore;
 
 @end

@@ -10,7 +10,7 @@ type: specification
 | --- | --- |
 | Targets | `RetroLiveCamera` (iOS 6), `RetroLiveClassic` (iOS 7/8), `RetroLiveImporter` (iOS 17) |
 | Owner boundary | `RLVTransferService` (payload source), `RLVTransferViewController` (card, raster, lifecycle), new `RLVQRCodeEncoder` in shared camera sources, new scanner sheet and payload parser in the importer |
-| Protocol impact | None. Protocol V1 paths, Manifest, and authentication are unchanged |
+| Protocol impact | Adds the optional device credential, `/health` challenge, and remembered-session exchange to `POST /api/v1/session`; paths, Manifest, and bearer authorization are unchanged (see [LAN transfer](lan-transfer.md)) |
 | User input | Type the six digits as today, or scan one QR. Nothing else |
 
 ## Outcome
@@ -21,9 +21,11 @@ the code. The QR carries the current listening address, port, pairing code, and
 camera name. The importer gains a "Scan pairing code" action that reads that QR
 and feeds the existing pairing exchange.
 
-Typing the six-digit code after Bonjour discovery works exactly as today. A
-scan needs no discovery: the address is inside the payload, so pairing works on
-networks where mDNS does not cross.
+Typing the six-digit code after Bonjour discovery works exactly as today.
+Scanning is an alternative input on the code-entry screen: after selecting a
+nearby camera the user can type the six digits or scan the QR. The payload
+carries its own address and port, so the scan step does not depend on
+discovering the scanned endpoint over Bonjour.
 
 ## Compatibility decisions
 
@@ -72,15 +74,28 @@ partially recovered fields.
 
 ### Layout
 
-The existing stack in `RLVTransferViewController` is (20 pt top inset):
+`RLVTransferViewController` uses a vertical layout for each screen state inside
+the 16 pt horizontal inset, with `contentView` width tied to the view minus
+32 pt:
 
-`status(28)` −14− `device(24)` −20− `code(58)` −20− `note(>=82)` −18− `action(48)`,
-inside a 16 pt horizontal inset, in an `RLVAddVisualConstraints` visual format,
-with `contentView` width tied to the view minus 32 pt.
+- Sharing while waiting to pair with QR: `status(28)` −16− `code(58)` −12−
+  `qrCard` −12− `note(>=44)` −18− `action(48)`. The device row is hidden and
+  contributes no height.
+- Sharing while paired with QR: `status(28)` −14− `device(24)` −20− `code(58)`
+  −12− `qrCard` −12− `note(>=44)` −18− `action(48)`.
+- Waiting or paired with no usable Wi-Fi address: the same stack, with
+  `transfer.qr.no_wifi` shown in place of the QR image inside `qrCard`.
+- Sharing with no QR slot (QR encoding fallback): waiting uses
+  `status(28)` −16− `code(58)` −20− `note(>=82)` −18− `action(48)`; paired
+  uses `status(28)` −14− `device(24)` −20− `code(58)` −20− `note(>=82)` −18−
+  `action(48)`.
+- Sharing off: `status(28)` −12− `note(>=44)` −18− `action(48)`; the device
+  row, pairing code, and QR card are hidden and contribute no height.
 
-Insert one card between `code` and `note`:
-
-`status(28)` −14− `device(24)` −20− `code(58)` −12− `qrCard` −12− `note(>=44)` −18− `action(48)`
+The layouts switch by replacing the active vertical constraint array; the QR
+width, height, and centering constraints are only installed in the QR layouts.
+The device row is visible only when a device is paired; the waiting state shows
+only the status row, pairing code, QR slot, and note.
 
 - `qrCard`: a centered white square card with 3 pt corner radius, black
   modules, and a quiet zone of at least 4 modules inside the card. The current
@@ -105,8 +120,10 @@ Insert one card between `code` and `note`:
 ### Visibility and lifecycle
 
 - Shown only when `service.running` is YES and `service.localAddress` is a
-  usable non-loopback IPv4 address (not `0.0.0.0`, not `127.x`). Otherwise the
-  screen is exactly today's: code and note, no placeholder card.
+  usable non-loopback IPv4 address (not `0.0.0.0`, not `127.x`). When sharing
+  is on but no usable address exists, the QR slot shows `transfer.qr.no_wifi`
+  in place of the code image. When sharing is off, the device row, pairing
+  code, and QR card are hidden entirely; no placeholder code is drawn.
 - Generated once per `start:` on the main thread and cached on the view
   controller; `updateContent` runs again on every
   `RLVTransferServiceDidChangeNotification` (including the pair notification and
@@ -125,14 +142,25 @@ Three new keys in the camera `Localizable.strings` set, in all nine locales:
 `transfer.qr.label` (accessibility name), `transfer.qr.no_wifi` (shown in place
 of the card when sharing is on but no usable Wi-Fi address exists), and
 `transfer.qr.hint` (one line under the code, replacing nothing: optional if the
-note already suffices). No existing `transfer.*` text changes.
+note already suffices). The transfer screen's existing copy was simplified in
+all nine locales: `transfer.status.on` is shorter, `transfer.note.on` and
+`transfer.note.off` are each one sentence, `transfer.no_device` is removed
+because the off state no longer shows a device row, and
+`transfer.waiting_for_device` is removed because the waiting state also omits
+the device row.
 
 ## Importer-side design
 
 ### Entry point
 
-`ContentView`'s devices screen gains a secondary action in both states: empty
-discovery and populated list. It presents a sheet containing only a scanner:
+`ContentView`'s devices screen stays discovery and selection only: the empty
+state shows the connection guide and installation link, and the populated list
+shows nearby cameras. Neither state has its own scan action. Tapping a device
+opens the code-entry screen, which shows a secondary "Scan pairing code" action
+beside the six-digit field, so the user can scan instead of typing after
+selecting a discovered camera or reopening pairing for a remembered device. The
+scanner sheet is presented from the devices navigation stack so it can cover
+the pushed code-entry screen, and contains only a scanner:
 `DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
 qualityLevel: .balanced, isHighFrameRateTrackingEnabled: false,
 isHighlightingEnabled: true)` wrapped in a `UIViewControllerRepresentable` in the
@@ -149,18 +177,25 @@ the nine `InfoPlist.strings`, and the visible strings below in the nine
 1. Decode and validate the payload with a small Foundation-only parser type.
 2. Present one confirmation card inside the sheet: the camera name from `n`
    (or localized "RetroLive camera" when absent) and the six digits. Address and
-   port are not shown. Confirm = call the same code path the typed flow uses,
-   with a `DiscoveredCamera`-equivalent endpoint (`host` = ipv4, `port` = port)
-   and code; the scanner sheet dismisses.
+   port are not shown. The card uses a regular-material surface in the scanner's
+   dark appearance over the dimmed preview, enters with a spring scale-and-fade
+   transition, and recognition triggers success haptic feedback. Confirm = call the same code path the
+   typed flow uses, with a `DiscoveredCamera`-equivalent endpoint
+   (`host` = ipv4, `port` = port) and code; the scanner sheet dismisses.
 3. Confirm performs the unauthenticated `GET /api/v1/health` first, then
-   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing,
-   `RememberedDeviceStore`, token in Keychain, asset listing, download,
+   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing uses
+   the same Keychain `RememberedDeviceStore` as the typed flow; when the
+   camera issues a device credential, a later visit reconnects through the
+   remembered-session exchange in the LAN transfer specification, otherwise
+   the saved temporary session is reused. Asset listing, download,
    verification, assembly, and import are unchanged. `NSAllowsLocalNetworking`
    is already set in the importer's ATS dictionary, so no plist transport
    exception is added.
 4. A scanned endpoint is shown in the nearby list with the same row type as a
    discovered one and remembered like any paired device. A later visit
-   reconnects from the remembered host/port without discovery.
+   reconnects from the remembered host/port without discovery. Confirming a scan
+   while on a code-entry screen replaces the pending selection with the scanned
+   endpoint and continues through the same pairing path.
 5. Repeated frames of the same payload are ignored once the confirmation card
    is up. Recognition callbacks are delivered on the main queue.
 
@@ -195,14 +230,15 @@ where the scanner introduces a state the typed flow does not have:
 - Importer: `QRPayloadParser` (Foundation only), one scanner representable, and
   an accept-scanned-endpoint method on `ImporterViewModel` beside
   `updatePairingCode` / `retryPairing`.
-- `CameraAPIClient` gains only a health call used before pairing.
+- `CameraAPIClient` gains the health call used before pairing and scanning, plus the remembered-session exchange (`clientId`, `challenge`, `proof`).
 
 ## Acceptance
 
 ### Repository checks
 
 1. `tools/test-qr-encoder/main.m` (clang, same pattern as
-   `tools/test-transfer-router/main.m`, command added to README's check list)
+   `tools/test-transfer-router/main.m`, command in the
+   [verification guide](../reference/verification-guide.md#run-the-checks))
    proves: the payload builder rejects IPv6, out-of-range or leading-zero
    octets, ports outside `1...65535`, codes not six digits, and oversized
    names; encode produces deterministic, ISO/IEC 18004-decodable matrices for a
@@ -236,9 +272,10 @@ Record on one iOS 6 Legacy device and one iOS 7/8 Classic device:
    3.5" and 4" screens, while the six-digit code stays legible; code and QR are
    both on screen without scrolling, and the note/action are reachable. Record
    the lighting conditions and any failed scans.
-2. With mDNS blocked on the network (or with discovery disabled for the test),
-   a scan pairs, lists assets, and completes a verified photo-plus-motion
-   download and import, byte-identical to a typed pairing.
+2. From the code-entry screen, a scan still pairs if the selected camera stops
+   advertising over Bonjour: the scanned endpoint comes from the payload, and
+   pairing lists assets and completes a verified photo-plus-motion download and
+   import byte-identical to a typed pairing.
 3. A typed six-digit code after discovery still pairs exactly as before.
 4. Stopping sharing clears the QR; scanning a screenshot of the old QR fails as
    `api.unauthorized`. A new start shows a different code and a different QR.

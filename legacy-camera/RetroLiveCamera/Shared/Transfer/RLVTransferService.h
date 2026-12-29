@@ -11,6 +11,8 @@ extern NSString * const RLVTransferServiceDidChangeNotification;
 @property (nonatomic, copy, readonly) NSString *pairingCode;
 @property (nonatomic, copy, readonly) NSString *localAddress;
 @property (nonatomic, copy, readonly) NSString *pairedClientName;
+/// Derived pairing QR payload for the current session, or nil when sharing is stopped.
+@property (nonatomic, copy, readonly) NSString *pairingPayloadString;
 
 + (RLVTransferService *)sharedService;
 /// Starts listening and advertising. Returns NO and sets error when no listener can be created.

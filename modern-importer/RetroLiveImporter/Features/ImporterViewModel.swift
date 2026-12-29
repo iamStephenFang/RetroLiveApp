@@ -84,9 +84,37 @@ struct RemoteLivePhotoPreview {
     let livePhoto: PHLivePhoto
 }
 
+enum ScannedPairingFailure: Error, Equatable, LocalizedError {
+    case unreachable
+    case notRetroLiveCamera
+
+    var errorDescription: String? {
+        switch self {
+        case .unreachable:
+            L10n.text("pairing.scan.unreachable")
+        case .notRetroLiveCamera:
+            L10n.text("pairing.scan.not_camera")
+        }
+    }
+}
+
+enum DeviceConnectionState: Equatable {
+    /// Waiting for the six-digit pairing code from the camera.
+    case pairing
+    /// Reconnecting with the session saved for a remembered device.
+    case restoring
+    /// The saved device credential is intact, but the camera could not be reached.
+    case reconnectFailed
+    /// Connected and showing the device's assets.
+    case connected
+}
+
 @MainActor
 final class ImporterViewModel: ObservableObject {
-    @Published private(set) var cameras: [DiscoveredCamera] = []
+    @Published private(set) var discoveredCameras: [DiscoveredCamera] = []
+    @Published private var rememberedEndpointCameras: [DiscoveredCamera] = []
+    @Published private var scannedCameras: [DiscoveredCamera] = []
+    @Published private(set) var pairingRetryAvailableAt: Date?
     @Published var selectedCamera: DiscoveredCamera?
     @Published var pairingCode = ""
     @Published var rememberDevice = true
@@ -95,7 +123,7 @@ final class ImporterViewModel: ObservableObject {
     @Published private(set) var assetStates: [String: ImporterAssetState] = [:]
     @Published private(set) var thumbnailImages: [String: UIImage] = [:]
     @Published private(set) var isPairing = false
-    @Published private(set) var isRestoringSession = false
+    @Published private(set) var connectionState: DeviceConnectionState = .pairing
     @Published private(set) var isLoadingAssets = false
     @Published private(set) var pairingErrorMessage: String?
     @Published private(set) var pairingFailureCount = 0
@@ -113,7 +141,7 @@ final class ImporterViewModel: ObservableObject {
     @Published private(set) var importedStorageAssetIds: Set<String> = []
     @Published private(set) var unconfirmedStorageAssetIds: Set<String> = []
     @Published private(set) var lastPreflight: ImportStoragePreflight?
-    @Published private(set) var rememberedDevices: [RememberedDeviceSummary] = []
+    @Published private(set) var rememberedDevices: [RememberedDeviceRecord] = []
 
     private let discovery: DeviceDiscovery
     private let downloadStore: DownloadStore
@@ -122,6 +150,7 @@ final class ImporterViewModel: ObservableObject {
     private let history: ImportHistoryStore
     private let queueStore: ImportQueueStore
     private let rememberedDeviceStore: any RememberedDeviceStoring
+    private let urlSession: URLSession
     private var loadingThumbnailIds: Set<String> = []
     private var failedThumbnailIds: Set<String> = []
     private var assetAspectRatios: [String: ManifestV1.AspectRatio] = [:]
@@ -131,6 +160,8 @@ final class ImporterViewModel: ObservableObject {
     private var lastAttemptedPairingCode: String?
     private var api: CameraAPIClient?
     private var connectionGeneration = 0
+    // Only an endpoint hint until /health or /device identifies the camera.
+    private var selectedDeviceId: String?
     private var activeQueueTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
@@ -141,7 +172,8 @@ final class ImporterViewModel: ObservableObject {
         photoImporter: any PhotoLibraryImporting = PhotoLibraryImporter(),
         history: ImportHistoryStore = ImportHistoryStore(),
         queueStore: ImportQueueStore = ImportQueueStore(),
-        rememberedDeviceStore: any RememberedDeviceStoring = KeychainRememberedDeviceStore()
+        rememberedDeviceStore: any RememberedDeviceStoring = KeychainRememberedDeviceStore(),
+        urlSession: URLSession = .shared
     ) {
         self.discovery = discovery
         self.downloadStore = downloadStore
@@ -150,19 +182,36 @@ final class ImporterViewModel: ObservableObject {
         self.history = history
         self.queueStore = queueStore
         self.rememberedDeviceStore = rememberedDeviceStore
+        self.urlSession = urlSession
         discovery.$cameras
             .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.cameras = $0 }
+            .sink { [weak self] in self?.discoveredCameras = $0 }
             .store(in: &cancellables)
         discovery.$errorMessage
             .compactMap { $0 }
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.errorMessage = $0 }
             .store(in: &cancellables)
+        refreshRememberedDevices()
         Task { [weak self] in await self?.restoreQueue() }
     }
 
+    var cameras: [DiscoveredCamera] {
+        var result: [DiscoveredCamera] = []
+        var seen: Set<String> = []
+        for camera in discoveredCameras + rememberedEndpointCameras + scannedCameras {
+            let key = camera.endpointDescription
+            if seen.insert(key).inserted { result.append(camera) }
+        }
+        return result
+    }
+
     var selectedCount: Int { selectedAssetIds.count }
+
+    var isPairingRetryDisabled: Bool {
+        guard let pairingRetryAvailableAt else { return false }
+        return pairingRetryAvailableAt > Date()
+    }
 
     var visibleQueueItems: [ImportQueueItem] {
         guard let deviceId = deviceInfo?.deviceId else { return [] }
@@ -178,10 +227,20 @@ final class ImporterViewModel: ObservableObject {
         discovery.start()
     }
 
+    private func savedRecord(for camera: DiscoveredCamera) -> RememberedDeviceRecord? {
+        let key = rememberedDevices.first { $0.serviceName == camera.rememberedKey }?.serviceName
+            ?? rememberedDevices.first { $0.host == camera.hostDescription && $0.port == camera.port }?.serviceName
+            ?? camera.rememberedKey
+        return rememberedDeviceStore.record(for: key)
+    }
+
     func select(_ camera: DiscoveredCamera) {
+        select(camera, restoringRememberedSession: true)
+    }
+
+    private func select(_ camera: DiscoveredCamera, restoringRememberedSession: Bool) {
         discovery.stop()
         connectionGeneration &+= 1
-        selectedCamera = camera
         pairingCode = ""
         deviceInfo = nil
         assets = []
@@ -191,58 +250,174 @@ final class ImporterViewModel: ObservableObject {
         selectionMode = false
         selectedAssetIds = []
         pairingErrorMessage = nil
+        pairingRetryAvailableAt = nil
         lastAttemptedPairingCode = nil
-        api = CameraAPIClient(baseURL: camera.baseURL)
-        restoreRememberedSession(for: camera)
+        let client = CameraAPIClient(baseURL: camera.baseURL, session: urlSession)
+        api = client
+        isPairing = false
+        selectedDeviceId = nil
+        // Restore when this endpoint maps to a saved record, or when a durable credential exists:
+        // a remembered camera can also appear at a new address and is identified by /health's deviceId.
+        let hasSavedRecord = savedRecord(for: camera) != nil
+        let canMatchByDeviceId = rememberedDevices.contains(where: \.hasDeviceCredential)
+        if restoringRememberedSession && (hasSavedRecord || canMatchByDeviceId) {
+            restoreRememberedSession(for: camera, api: client)
+        } else {
+            connectionState = .pairing
+        }
+        selectedCamera = camera
     }
 
     func pair() {
         guard let api, let camera = selectedCamera, pairingCode.count == 6,
-              !isPairing, lastAttemptedPairingCode != pairingCode else { return }
+              connectionState == .pairing, !isPairing, lastAttemptedPairingCode != pairingCode,
+              !isPairingRetryDisabled else { return }
         let submittedCode = pairingCode
         let generation = connectionGeneration
+        let shouldRemember = rememberDevice
+        let expectedDeviceId = selectedDeviceId
+        let clientId = rememberedDevices.first { $0.deviceId == selectedDeviceId }?.clientId ?? UUID().uuidString
         lastAttemptedPairingCode = submittedCode
         isPairing = true
         pairingErrorMessage = nil
         Task { [weak self] in
             guard let self else { return }
             do {
-                let session = try await api.pair(
+                let pairing = try await api.pair(
                     code: submittedCode,
                     clientName: Self.clientName,
-                    rememberDevice: rememberDevice
+                    clientId: clientId,
+                    rememberDevice: shouldRemember
                 )
                 let info = try await api.deviceInfo()
                 guard generation == connectionGeneration, self.api === api else {
                     await api.disconnect()
                     return
                 }
-                if rememberDevice {
-                    do {
-                        try rememberedDeviceStore.save(RememberedDeviceRecord(
-                            serviceName: camera.name,
-                            deviceId: info.deviceId,
-                            deviceName: info.deviceName,
-                            session: session,
-                            lastConnectedAt: Date()
-                        ))
-                    } catch { errorMessage = error.localizedDescription }
-                } else {
-                    try? rememberedDeviceStore.remove(serviceName: camera.name)
+                if let expectedDeviceId, info.deviceId != expectedDeviceId {
+                    await api.disconnect()
+                    throw CameraAPIError.invalidPayload("deviceId")
                 }
-                refreshRememberedDevices()
-                deviceInfo = info
+                savePairing(shouldRemember ? pairing : nil, clientId: clientId, info: info, camera: camera)
                 pairingCode = ""
                 isPairing = false
-                await refreshAssets()
+                await finishConnection(to: info)
                 startQueueIfPossible()
             } catch {
                 guard generation == connectionGeneration, self.api === api else { return }
                 isPairing = false
                 pairingErrorMessage = error.localizedDescription
                 pairingFailureCount += 1
+                if let apiError = error as? CameraAPIError, apiError == .lockedOut {
+                    let retryAt = Date().addingTimeInterval(30)
+                    pairingRetryAvailableAt = retryAt
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(30))
+                        if self?.pairingRetryAvailableAt == retryAt {
+                            self?.pairingRetryAvailableAt = nil
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private func savePairing(
+        _ pairing: PairingResult?,
+        clientId: String,
+        info: CameraDeviceInfo,
+        camera: DiscoveredCamera
+    ) {
+        // A QR endpoint and a Bonjour service can refer to the same physical camera.
+        let previous = rememberedDevices.filter { $0.deviceId == info.deviceId }
+        let key: String
+        if let existing = previous.first {
+            key = existing.serviceName
+        } else if rememberedDevices.contains(where: { $0.serviceName == camera.rememberedKey }) {
+            // The endpoint now identifies another camera; keep that camera's record untouched.
+            key = "device|" + info.deviceId
+        } else {
+            key = camera.rememberedKey
+        }
+        do {
+            if let pairing {
+                try saveRecord(
+                    serviceName: key,
+                    clientId: clientId,
+                    deviceToken: pairing.deviceToken,
+                    session: pairing.deviceToken == nil ? pairing.session : nil,
+                    info: info,
+                    camera: camera
+                )
+            }
+            for record in previous where pairing == nil || record.serviceName != key {
+                try rememberedDeviceStore.remove(serviceName: record.serviceName)
+            }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func saveRecord(
+        serviceName: String,
+        clientId: String?,
+        deviceToken: String?,
+        session: PairingSession?,
+        info: CameraDeviceInfo,
+        camera: DiscoveredCamera
+    ) throws {
+        try rememberedDeviceStore.save(RememberedDeviceRecord(
+            serviceName: serviceName,
+            deviceId: info.deviceId,
+            deviceName: info.deviceName,
+            clientId: clientId,
+            deviceToken: deviceToken,
+            session: session,
+            lastConnectedAt: Date(),
+            host: camera.hostDescription,
+            port: camera.port
+        ))
+    }
+
+    private func finishConnection(to info: CameraDeviceInfo) async {
+        refreshRememberedDevices()
+        deviceInfo = info
+        connectionState = .connected
+        await refreshAssets()
+    }
+
+    /// Confirmed QR pairing: health-check the scanned endpoint first, then start the same pairing
+    /// path the typed flow uses with the scanned endpoint and six-digit code.
+    func acceptScannedEndpoint(_ payload: ScannedPairingPayload) async -> ScannedPairingFailure? {
+        let camera = scannedCamera(for: payload)
+        let client = CameraAPIClient(baseURL: camera.baseURL, session: urlSession)
+        let health: CameraHealth
+        let generation = connectionGeneration
+        do { health = try await client.health() }
+        catch { return scannedFailure(for: error) }
+        guard !Task.isCancelled, generation == connectionGeneration else { return .unreachable }
+        scannedCameras.removeAll { $0.id == camera.id }
+        scannedCameras.append(camera)
+        select(camera, restoringRememberedSession: false)
+        selectedDeviceId = health.deviceId
+        updatePairingCode(payload.pairingCode)
+        return nil
+    }
+
+    private func scannedCamera(for payload: ScannedPairingPayload) -> DiscoveredCamera {
+        let endpointKey = "scanned|\(payload.ipv4Address)|\(payload.port)"
+        return DiscoveredCamera(
+            id: endpointKey,
+            name: L10n.text("pairing.scan.unknown_camera"),
+            host: payload.ipv4Address,
+            port: payload.port,
+            rememberedServiceName: endpointKey
+        )
+    }
+
+    private func scannedFailure(for error: Error) -> ScannedPairingFailure {
+        if error is CancellationError || (error as NSError).domain == NSURLErrorDomain {
+            return .unreachable
+        }
+        return .notRetroLiveCamera
     }
 
     func updatePairingCode(_ value: String) {
@@ -260,11 +435,14 @@ final class ImporterViewModel: ObservableObject {
     }
 
     func isRemembered(_ camera: DiscoveredCamera) -> Bool {
-        rememberedDeviceStore.record(for: camera.name) != nil
+        rememberedDeviceName(for: camera) != nil
     }
 
     func rememberedDeviceName(for camera: DiscoveredCamera) -> String? {
-        rememberedDeviceStore.record(for: camera.name)?.deviceName
+        if camera == selectedCamera, let info = deviceInfo {
+            return rememberedDevices.first { $0.deviceId == info.deviceId }?.deviceName
+        }
+        return savedRecord(for: camera)?.deviceName
     }
 
     private static var clientName: String {
@@ -1269,9 +1447,19 @@ final class ImporterViewModel: ObservableObject {
 
     func refreshRememberedDevices() {
         do {
-            rememberedDevices = try rememberedDeviceStore.records()
-                .map { RememberedDeviceSummary(record: $0) }
-                .sorted { $0.lastConnectedAt > $1.lastConnectedAt }
+            let records = try rememberedDeviceStore.records()
+            rememberedDevices = records.sorted { $0.lastConnectedAt > $1.lastConnectedAt }
+            rememberedEndpointCameras = records.compactMap { record in
+                guard let host = record.host, let port = record.port, port > 0,
+                      !record.serviceName.isEmpty else { return nil }
+                return DiscoveredCamera(
+                    id: "remembered|\(record.serviceName)",
+                    name: record.deviceName.isEmpty ? record.serviceName : record.deviceName,
+                    host: host,
+                    port: port,
+                    rememberedServiceName: record.serviceName
+                )
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1343,6 +1531,7 @@ final class ImporterViewModel: ObservableObject {
         if let api { Task { await api.disconnect() } }
         api = nil
         selectedCamera = nil
+        selectedDeviceId = nil
         deviceInfo = nil
         assets = []
         assetStates = [:]
@@ -1354,10 +1543,11 @@ final class ImporterViewModel: ObservableObject {
         selectionMode = false
         pairingCode = ""
         pairingErrorMessage = nil
+        pairingRetryAvailableAt = nil
         lastAttemptedPairingCode = nil
         isPairing = false
         isLoadingAssets = false
-        isRestoringSession = false
+        connectionState = .pairing
         errorMessage = nil
         if restartDiscovery {
             discovery.start()
@@ -1367,55 +1557,179 @@ final class ImporterViewModel: ObservableObject {
     }
 
     func forgetSelectedDevice() {
-        if let camera = selectedCamera, !forgetRememberedDevice(camera.name) { return }
+        if let key = rememberedDevices.first(where: { $0.deviceId == deviceInfo?.deviceId })?.serviceName,
+           !forgetRememberedDevice(key) { return }
         disconnect()
     }
 
-    private func restoreRememberedSession(for camera: DiscoveredCamera) {
-        guard let api, let record = rememberedDeviceStore.record(for: camera.name),
-              let session = record.session else { return }
+    private func restoreRememberedSession(
+        for camera: DiscoveredCamera,
+        api: CameraAPIClient
+    ) {
         let generation = connectionGeneration
-        isRestoringSession = true
+        connectionState = .restoring
         Task { [weak self] in
             guard let self else { return }
-            do {
-                try await api.restore(session)
-                let info = try await api.deviceInfo()
-                guard generation == connectionGeneration, self.api === api else {
-                    await api.disconnect()
+            await self.performRememberedRestore(for: camera, api: api, generation: generation)
+        }
+    }
+
+    private func performRememberedRestore(
+        for camera: DiscoveredCamera,
+        api: CameraAPIClient,
+        generation: Int
+    ) async {
+        var restoredRecord: RememberedDeviceRecord?
+        var authenticatedWithCredential = false
+        do {
+            let hint = savedRecord(for: camera)
+            // Cameras that only saved a temporary bearer session restore directly, as before.
+            let health: CameraHealth?
+            if let hint, !hint.hasDeviceCredential {
+                health = nil
+            } else {
+                health = try await api.health()
+            }
+            guard generation == connectionGeneration, self.api === api else { return }
+            selectedDeviceId = health?.deviceId ?? hint?.deviceId
+            guard let record = resolvedRememberedRecord(hint: hint, health: health) else {
+                fallBackToPairing()
+                return
+            }
+            restoredRecord = record
+            if let clientId = record.clientId, let deviceToken = record.deviceToken {
+                guard health?.deviceId == record.deviceId else {
+                    fallBackToPairing()
                     return
                 }
-                guard info.deviceId == record.deviceId else {
-                    throw CameraAPIError.invalidPayload("deviceId")
-                }
-                if rememberedDeviceStore.record(for: camera.name) == record {
-                    do {
-                        try rememberedDeviceStore.save(RememberedDeviceRecord(
-                            serviceName: camera.name,
-                            deviceId: info.deviceId,
-                            deviceName: info.deviceName,
-                            session: session,
-                            lastConnectedAt: Date()
-                        ))
-                    } catch { errorMessage = error.localizedDescription }
-                }
-                refreshRememberedDevices()
-                deviceInfo = info
-                isRestoringSession = false
-                await refreshAssets()
-                if isQueuePaused { resumeQueue() } else { startQueueIfPossible() }
-            } catch {
-                guard generation == connectionGeneration, self.api === api else { return }
-                if rememberedDeviceStore.record(for: camera.name) == record {
-                    var expiredRecord = record
-                    expiredRecord.session = nil
-                    try? rememberedDeviceStore.save(expiredRecord)
-                }
-                refreshRememberedDevices()
-                isRestoringSession = false
+                try await requestRememberedSession(
+                    clientId: clientId,
+                    deviceToken: deviceToken,
+                    expectedDeviceId: record.deviceId,
+                    challenge: health?.challenge,
+                    api: api
+                )
+                authenticatedWithCredential = true
+            } else if let session = record.session {
+                try await api.restore(session)
+            } else {
+                fallBackToPairing()
+                return
+            }
+            let info = try await api.deviceInfo()
+            guard generation == connectionGeneration, self.api === api else {
+                await api.disconnect()
+                return
+            }
+            guard info.deviceId == record.deviceId,
+                  rememberedDeviceStore.record(for: record.serviceName) == record else {
+                selectedDeviceId = nil
+                await api.disconnect()
+                fallBackToPairing()
+                return
+            }
+            saveRestoredRecord(record, info: info, camera: camera)
+            await finishConnection(to: info)
+            if isQueuePaused { resumeQueue() } else { startQueueIfPossible() }
+        } catch {
+            guard generation == connectionGeneration, self.api === api else { return }
+            if !authenticatedWithCredential, (error as? CameraAPIError) == .unauthorized {
+                invalidateRejectedCredential(restoredRecord)
+                connectionState = .pairing
                 pairingErrorMessage = L10n.text("pairing.saved_expired")
-                pairingFailureCount += 1
+            } else {
+                connectionState = .reconnectFailed
             }
         }
+    }
+
+    /// Finds the saved record this endpoint should restore. An explicit hint must still report the
+    /// same device ID; otherwise the endpoint is matched by the device ID published in `/health`.
+    private func resolvedRememberedRecord(
+        hint: RememberedDeviceRecord?,
+        health: CameraHealth?
+    ) -> RememberedDeviceRecord? {
+        let serviceName: String
+        if let hint {
+            if let reportedId = health?.deviceId, reportedId != hint.deviceId { return nil }
+            serviceName = hint.serviceName
+        } else {
+            guard let deviceId = health?.deviceId,
+                  let saved = rememberedDevices.first(where: { $0.deviceId == deviceId }) else {
+                return nil
+            }
+            serviceName = saved.serviceName
+        }
+        return rememberedDeviceStore.record(for: serviceName)
+    }
+
+    private func fallBackToPairing() {
+        connectionState = .pairing
+    }
+
+    /// Exchanges the device credential for a temporary bearer session. The camera's challenge is
+    /// single-use and shared between reconnecting clients, so a 409 is retried once with a fresh one.
+    private func requestRememberedSession(
+        clientId: String,
+        deviceToken: String,
+        expectedDeviceId: String,
+        challenge: String?,
+        api: CameraAPIClient
+    ) async throws {
+        var currentChallenge = challenge
+        for attempt in 0..<2 {
+            guard let challenge = currentChallenge else { throw CameraAPIError.invalidPayload("health") }
+            do {
+                try await api.createRememberedSession(
+                    clientId: clientId, deviceToken: deviceToken, challenge: challenge
+                )
+                return
+            } catch let CameraAPIError.server(status, _) where status == 409 && attempt == 0 {
+                let refreshed = try await api.health()
+                guard refreshed.deviceId == expectedDeviceId else {
+                    throw CameraAPIError.invalidPayload("health")
+                }
+                currentChallenge = refreshed.challenge
+            }
+        }
+    }
+
+    private func saveRestoredRecord(
+        _ record: RememberedDeviceRecord,
+        info: CameraDeviceInfo,
+        camera: DiscoveredCamera
+    ) {
+        do {
+            try saveRecord(
+                serviceName: record.serviceName,
+                clientId: record.clientId,
+                deviceToken: record.deviceToken,
+                session: record.hasDeviceCredential ? nil : record.session,
+                info: info,
+                camera: camera
+            )
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    func retryRestoreSelectedDevice() {
+        guard connectionState == .reconnectFailed,
+              let camera = selectedCamera,
+              let api else { return }
+        restoreRememberedSession(for: camera, api: api)
+    }
+
+    private func invalidateRejectedCredential(_ rejected: RememberedDeviceRecord?) {
+        guard let rejected,
+              var record = rememberedDeviceStore.record(for: rejected.serviceName) else { return }
+        record.session = nil
+        record.deviceToken = nil
+        do { try rememberedDeviceStore.save(record) }
+        catch { errorMessage = error.localizedDescription }
+        refreshRememberedDevices()
+    }
+
+    func showPairingForSelectedDevice() {
+        pairingErrorMessage = nil
+        connectionState = .pairing
     }
 }

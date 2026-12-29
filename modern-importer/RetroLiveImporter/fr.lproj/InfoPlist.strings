@@ -2,3 +2,4 @@
 "NSLocalNetworkUsageDescription" = "RetroLive détecte votre caméra jumelée et télécharge ses éléments sur le réseau local.";
 "NSPhotoLibraryAddUsageDescription" = "RetroLive ajoute les photos et Live Photos vérifiées à votre photothèque.";
 "NSPhotoLibraryUsageDescription" = "RetroLive affiche les photos et Live Photos précédemment importées par cette app.";
+"NSCameraUsageDescription" = "RetroLive utilise la caméra pour scanner le QR code de jumelage affiché sur votre ancien iPhone et se connecter à la caméra.";

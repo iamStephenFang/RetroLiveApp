@@ -19,21 +19,29 @@ paths:
   /session:
     post:
       security: []
+      description: >
+        Exchanges either the displayed six-digit pairing code for a temporary session,
+        or a proof bound to a current camera challenge for a new
+        temporary session without asking the user to pair again.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PairingRequest'
+              oneOf:
+                - $ref: '#/components/schemas/PairingRequest'
+                - $ref: '#/components/schemas/RememberedSessionRequest'
       responses:
         '200':
-          description: Temporary session
+          description: Temporary session, plus a device credential when a remembered pairing issues one
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Stale reconnect challenge. Fetch health again and retry.
         '429':
           description: Too many failed pairing attempts; retry after the temporary lockout
   /device:
@@ -148,7 +156,7 @@ components:
       schema: { type: string, example: bytes=1048576- }
   responses:
     Unauthorized:
-      description: Missing or invalid session token
+      description: Missing or invalid session token or credential
     NotFound:
       description: Asset or resource not found
     Media:
@@ -173,15 +181,48 @@ components:
       properties:
         pairingCode: { type: string, pattern: '^[0-9]{6}$' }
         clientName: { type: string, minLength: 1, maxLength: 100 }
+        clientId:
+          type: string
+          format: uuid
+          pattern: '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$'
+          description: >
+            Stable canonical UUID bound to this credential. Omit for legacy temporary pairing.
+            Pairing with rememberDevice disabled revokes this client's credential.
         rememberDevice:
           type: boolean
-          description: Client preference to retain the temporary bearer session securely; the server still controls expiry.
+          description: >
+            When true with a valid clientId, the camera persists a device-level credential
+            across sharing restarts and returns it as deviceToken. When false, a supplied clientId
+            revokes any previously stored credential. Temporary bearer sessions still expire.
+    RememberedSessionRequest:
+      type: object
+      required: [clientId, challenge, proof]
+      properties:
+        clientId:
+          type: string
+          format: uuid
+          pattern: '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$'
+        challenge:
+          type: string
+          description: Single-use challenge from GET /health. Expires after 60 seconds or on session issuance.
+        proof:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: HMAC-SHA256 proof defined by the LAN transfer specification.
     Session:
       type: object
       required: [token, expiresInSeconds]
       properties:
         token: { type: string, minLength: 32 }
         expiresInSeconds: { type: integer, minimum: 1 }
+        deviceToken:
+          type: string
+          minLength: 32
+          description: Present only when a remembered pairing issued a device-level credential. Store securely; the camera keeps only its hash.
+        clientId:
+          type: string
+          format: uuid
+          description: Echoes the client identifier bound to deviceToken.
     DeviceInfo:
       type: object
       required: [protocolVersion, deviceId, deviceName, modelIdentifier, systemVersion, appVersion, assetCount, capabilities]
@@ -221,6 +262,8 @@ components:
       type: object
       required: [status, serverTime, freeDiskBytes]
       properties:
+        deviceId: { type: string, format: uuid, description: Present on cameras supporting credential reconnection. }
+        challenge: { type: string, minLength: 32, maxLength: 128 }
         status: { type: string, enum: [ok] }
         serverTime: { type: string, format: date-time }
         freeDiskBytes: { type: integer, minimum: 0 }

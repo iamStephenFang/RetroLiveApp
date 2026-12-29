@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct DiscoveredCamera: Identifiable, Hashable, Sendable {
@@ -5,6 +6,17 @@ struct DiscoveredCamera: Identifiable, Hashable, Sendable {
     let name: String
     let host: String
     let port: Int
+    let rememberedServiceName: String?
+
+    init(id: String, name: String, host: String, port: Int, rememberedServiceName: String? = nil) {
+        self.id = id
+        self.name = name
+        self.host = host
+        self.port = port
+        self.rememberedServiceName = rememberedServiceName
+    }
+
+    var rememberedKey: String { rememberedServiceName ?? name }
 
     var hostDescription: String {
         host.hasSuffix(".") ? String(host.dropLast()) : host
@@ -31,6 +43,11 @@ struct PairingSession: Codable, Equatable, Sendable {
     var isValid: Bool { expiresAt > Date() }
 }
 
+struct PairingResult: Equatable, Sendable {
+    let session: PairingSession
+    let deviceToken: String?
+}
+
 struct CameraDeviceInfo: Codable, Equatable, Sendable {
     struct Capabilities: Codable, Equatable, Sendable {
         let rangeDownload: Bool
@@ -46,6 +63,18 @@ struct CameraDeviceInfo: Codable, Equatable, Sendable {
     let appVersion: String
     let assetCount: Int
     let capabilities: Capabilities
+}
+
+struct CameraHealth: Codable, Equatable, Sendable {
+    let status: String
+    let serverTime: String
+    let freeDiskBytes: Int
+    let deviceId: String?
+    let challenge: String?
+
+    var isRetroLiveCamera: Bool {
+        status == "ok" && freeDiskBytes >= 0 && RetroLiveISO8601.date(from: serverTime) != nil
+    }
 }
 
 struct CameraAssetSummary: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -116,12 +145,21 @@ actor CameraAPIClient {
     private struct PairingRequest: Encodable {
         let pairingCode: String
         let clientName: String
+        let clientId: String
         let rememberDevice: Bool
+    }
+
+    private struct RememberedSessionRequest: Encodable {
+        let clientId: String
+        let challenge: String
+        let proof: String
     }
 
     private struct SessionResponse: Decodable {
         let token: String
         let expiresInSeconds: Int
+        let deviceToken: String?
+        let clientId: String?
     }
 
     private struct ErrorResponse: Decodable {
@@ -137,33 +175,78 @@ actor CameraAPIClient {
         self.session = session
     }
 
+    func health() async throws -> CameraHealth {
+        var request = URLRequest(url: endpoint("health"))
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let health = try? JSONDecoder().decode(CameraHealth.self, from: data),
+              health.isRetroLiveCamera else {
+            throw CameraAPIError.invalidPayload("health")
+        }
+        return health
+    }
+
     @discardableResult
-    func pair(code: String, clientName: String, rememberDevice: Bool = false) async throws -> PairingSession {
+    func pair(
+        code: String,
+        clientName: String,
+        clientId: String,
+        rememberDevice: Bool = false
+    ) async throws -> PairingResult {
         guard code.count == 6, code.allSatisfy(\.isNumber),
-              !clientName.isEmpty, clientName.count <= 100 else {
+              !clientName.isEmpty, clientName.count <= 100,
+              Self.isCanonicalClientIdentifier(clientId) else {
             throw CameraAPIError.invalidRequest
         }
+        let response = try await startSession(PairingRequest(
+            pairingCode: code, clientName: clientName, clientId: clientId, rememberDevice: rememberDevice
+        ))
+        if let deviceToken = response.deviceToken,
+           !rememberDevice || deviceToken.count < 32 || response.clientId != clientId {
+            throw CameraAPIError.invalidResponse
+        }
+        return PairingResult(
+            session: PairingSession(
+                token: response.token,
+                expiresAt: Date().addingTimeInterval(TimeInterval(response.expiresInSeconds))
+            ),
+            deviceToken: response.deviceToken
+        )
+    }
+
+    func createRememberedSession(clientId: String, deviceToken: String, challenge: String) async throws {
+        guard Self.isCanonicalClientIdentifier(clientId), deviceToken.count >= 32,
+              (32...128).contains(challenge.utf8.count) else {
+            throw CameraAPIError.invalidRequest
+        }
+        let key = SHA256.hash(data: Data(deviceToken.utf8)).map { String(format: "%02x", $0) }.joined()
+        let message = Data("retrolive-session-v1|\(clientId)|\(challenge)".utf8)
+        let mac = HMAC<SHA256>.authenticationCode(for: message, using: SymmetricKey(data: Data(key.utf8)))
+        _ = try await startSession(RememberedSessionRequest(
+            clientId: clientId, challenge: challenge,
+            proof: mac.map { String(format: "%02x", $0) }.joined()
+        ))
+    }
+
+    private static func isCanonicalClientIdentifier(_ clientId: String) -> Bool {
+        UUID(uuidString: clientId)?.uuidString == clientId
+    }
+
+    private func startSession(_ body: some Encodable) async throws -> SessionResponse {
         var request = URLRequest(url: endpoint("session"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(
-            PairingRequest(
-                pairingCode: code,
-                clientName: clientName,
-                rememberDevice: rememberDevice
-            )
-        )
+        request.httpBody = try JSONEncoder().encode(body)
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
-        let sessionResponse = try JSONDecoder().decode(SessionResponse.self, from: data)
-        guard sessionResponse.token.count >= 32, sessionResponse.expiresInSeconds > 0 else {
+        let result = try JSONDecoder().decode(SessionResponse.self, from: data)
+        guard result.token.count >= 32, result.expiresInSeconds > 0 else {
             throw CameraAPIError.invalidResponse
         }
-        token = sessionResponse.token
-        return PairingSession(
-            token: sessionResponse.token,
-            expiresAt: Date().addingTimeInterval(TimeInterval(sessionResponse.expiresInSeconds))
-        )
+        token = result.token
+        return result
     }
 
     func restore(_ session: PairingSession) throws {

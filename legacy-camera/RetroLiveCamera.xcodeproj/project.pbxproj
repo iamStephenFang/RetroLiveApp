@@ -38,6 +38,8 @@
 		A00000000000000000000013 /* RLVTransferRouter.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* RLVTransferRouter.m */; };
 		A00000000000000000000014 /* RLVTransferService.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* RLVTransferService.m */; };
 		A00000000000000000000015 /* RLVTransferViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000015 /* RLVTransferViewController.m */; };
+		A00000000000000000000032 /* RLVQRCodePayload.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000032 /* RLVQRCodePayload.m */; };
+		A00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000033 /* RLVQRCodeEncoder.m */; };
 		A00000000000000000000016 /* RLVLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000016 /* RLVLayout.m */; };
 		A00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000E01 /* RLVPerformanceTrace.m */; };
 		A00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* RLVLibraryTabBarController.m */; };
@@ -94,6 +96,8 @@
 		B00000000000000000000013 /* RLVTransferRouter.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* RLVTransferRouter.m */; };
 		B00000000000000000000014 /* RLVTransferService.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* RLVTransferService.m */; };
 		B00000000000000000000015 /* RLVTransferViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000015 /* RLVTransferViewController.m */; };
+		B00000000000000000000032 /* RLVQRCodePayload.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000032 /* RLVQRCodePayload.m */; };
+		B00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000033 /* RLVQRCodeEncoder.m */; };
 		B00000000000000000000016 /* RLVLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000016 /* RLVLayout.m */; };
 		B00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000E01 /* RLVPerformanceTrace.m */; };
 		B00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* RLVLibraryTabBarController.m */; };
@@ -171,6 +175,8 @@
 		F00000000000000000000013 /* RLVTransferRouter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferRouter.m; sourceTree = "<group>"; };
 		F00000000000000000000014 /* RLVTransferService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferService.m; sourceTree = "<group>"; };
 		F00000000000000000000015 /* RLVTransferViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferViewController.m; sourceTree = "<group>"; };
+		F00000000000000000000032 /* RLVQRCodePayload.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVQRCodePayload.m; sourceTree = "<group>"; };
+		F00000000000000000000033 /* RLVQRCodeEncoder.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVQRCodeEncoder.m; sourceTree = "<group>"; };
 		F00000000000000000000016 /* RLVLayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVLayout.m; sourceTree = "<group>"; };
 		F00000000000000000000E01 /* RLVPerformanceTrace.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVPerformanceTrace.m; sourceTree = "<group>"; };
 		F00000000000000000000017 /* RLVLibraryTabBarController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVLibraryTabBarController.m; sourceTree = "<group>"; };
@@ -229,6 +235,8 @@
 		F20000000000000000000012 /* RLVTransferRouter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVTransferRouter.h; sourceTree = "<group>"; };
 		F20000000000000000000013 /* RLVTransferService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVTransferService.h; sourceTree = "<group>"; };
 		F20000000000000000000014 /* RLVTransferViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVTransferViewController.h; sourceTree = "<group>"; };
+		F20000000000000000000032 /* RLVQRCodePayload.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVQRCodePayload.h; sourceTree = "<group>"; };
+		F20000000000000000000033 /* RLVQRCodeEncoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVQRCodeEncoder.h; sourceTree = "<group>"; };
 		F20000000000000000000015 /* RLVLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLayout.h; sourceTree = "<group>"; };
 		F20000000000000000000E02 /* RLVPerformanceTrace.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVPerformanceTrace.h; sourceTree = "<group>"; };
 		F20000000000000000000016 /* RLVLibraryTabBarController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLibraryTabBarController.h; sourceTree = "<group>"; };
@@ -560,6 +568,10 @@
 				F00000000000000000000014 /* RLVTransferService.m */,
 				F20000000000000000000014 /* RLVTransferViewController.h */,
 				F00000000000000000000015 /* RLVTransferViewController.m */,
+				F20000000000000000000032 /* RLVQRCodePayload.h */,
+				F00000000000000000000032 /* RLVQRCodePayload.m */,
+				F20000000000000000000033 /* RLVQRCodeEncoder.h */,
+				F00000000000000000000033 /* RLVQRCodeEncoder.m */,
 			);
 			path = Transfer;
 			sourceTree = "<group>";
@@ -781,6 +793,8 @@
 				A00000000000000000000013 /* RLVTransferRouter.m in Sources */,
 				A00000000000000000000014 /* RLVTransferService.m in Sources */,
 				A00000000000000000000015 /* RLVTransferViewController.m in Sources */,
+				A00000000000000000000032 /* RLVQRCodePayload.m in Sources */,
+				A00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */,
 				A00000000000000000000016 /* RLVLayout.m in Sources */,
 				A00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */,
 				A00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */,
@@ -827,6 +841,8 @@
 				B00000000000000000000013 /* RLVTransferRouter.m in Sources */,
 				B00000000000000000000014 /* RLVTransferService.m in Sources */,
 				B00000000000000000000015 /* RLVTransferViewController.m in Sources */,
+				B00000000000000000000032 /* RLVQRCodePayload.m in Sources */,
+				B00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */,
 				B00000000000000000000016 /* RLVLayout.m in Sources */,
 				B00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */,
 				B00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */,
