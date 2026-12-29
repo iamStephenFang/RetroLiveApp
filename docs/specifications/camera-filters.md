@@ -82,7 +82,7 @@ selected filter; reopening the camera restores it before capture preparation.
    flash, Live, and aspect-ratio controls, and includes it in
    `rotatingControls`. The four top controls keep equal edge-to-edge gaps
    across the portrait width (and in mirrored landscape-right order). The icon
-   is the original three-overlapping-ring filter glyph drawn by `RLVFilterUI`,
+   is the original three-overlapping-ring glyph bundled as `RLVFilter.png`,
    sized to stay optically balanced with the neighboring top controls; exact
    canvas and stroke metrics are implementation details. The rings are white
    while idle. On both targets, non-Original selections and an open chooser use

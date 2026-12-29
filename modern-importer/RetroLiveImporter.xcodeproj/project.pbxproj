@@ -37,6 +37,7 @@
 		A10000000000000000000042 /* PairingScannerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* PairingScannerSheet.swift */; };
 		A10000000000000000000038 /* InAppBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* InAppBrowser.swift */; };
 		A10000000000000000000039 /* ImageFraming.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* ImageFraming.swift */; };
+		A10000000000000000000043 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +68,7 @@
 		A20000000000000000000010 /* ImporterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImporterViewModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* TransferAndImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferAndImportTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000043 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		A20000000000000000000021 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A20000000000000000000022 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		A20000000000000000000023 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -136,6 +138,7 @@
 				A40000000000000000000014 /* API */,
 				A40000000000000000000018 /* Transfer */,
 				A40000000000000000000019 /* Import */,
+				A20000000000000000000043 /* AppIcon.icon */,
 				A20000000000000000000020 /* Assets.xcassets */,
 				A4000000000000000000001A /* Localizable.strings */,
 				A4000000000000000000001B /* InfoPlist.strings */,
@@ -317,6 +320,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000043 /* AppIcon.icon in Resources */,
 				A10000000000000000000020 /* Assets.xcassets in Resources */,
 				A10000000000000000000021 /* Localizable.strings in Resources */,
 				A10000000000000000000022 /* InfoPlist.strings in Resources */,
