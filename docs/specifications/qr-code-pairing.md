@@ -237,7 +237,8 @@ where the scanner introduces a state the typed flow does not have:
 ### Repository checks
 
 1. `tools/test-qr-encoder/main.m` (clang, same pattern as
-   `tools/test-transfer-router/main.m`, command added to README's check list)
+   `tools/test-transfer-router/main.m`, command in the
+   [verification guide](../reference/verification-guide.md#run-the-checks))
    proves: the payload builder rejects IPv6, out-of-range or leading-zero
    octets, ports outside `1...65535`, codes not six digits, and oversized
    names; encode produces deterministic, ISO/IEC 18004-decodable matrices for a

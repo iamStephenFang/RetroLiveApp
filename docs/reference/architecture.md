@@ -11,6 +11,18 @@ camera targets share Objective-C capture, storage, library, Manifest, and
 transfer code. The Swift importer communicates only through the versioned
 protocol and does not share legacy implementation code.
 
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `legacy-camera/` | Objective-C camera targets and their shared core |
+| `modern-importer/` | SwiftUI importer and XCTest target |
+| `protocol/` | JSON Schema, OpenAPI contract, and shared examples |
+| `tools/` | Dependency-free host-side validation and test runners |
+| `scripts/` | Repository workflow and build automation |
+| `docs/` | Architecture, formats, build notes, delivery notes, and test plans |
+| `design/` | Source artwork and interface-icon tooling |
+
 ## System overview
 
 ```text
