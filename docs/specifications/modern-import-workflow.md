@@ -47,6 +47,26 @@ Native tab visibility continues to apply in asset previews and batch selection
 mode.
 Earlier systems retain the ordinary Devices, Library, Settings tab order.
 
+The importer supports portrait and landscape orientations on iPhone so it fills
+the iPhone Duo displays and participates in Split View instead of being scaled.
+The Devices destination keeps a single navigation stack at every width: device
+discovery, pairing, and import form one linear flow, so a split-view sidebar
+would duplicate the empty state and reduce the space available to the asset
+grid. Device discovery and pairing content stay within a centered readable
+width, while the asset grid expands adaptively across regular widths (iPhone Duo
+inner display, iPad). Onboarding and media previews show one page within the safe
+area at rest. Resizing the window or switching displays preserves the current
+page. On first launch, Continue opens the features and privacy page. Swiping
+and Back update the page indicator and action together. A second tap during
+the transition must not skip the features page. Only Get Started on the
+settled second page completes onboarding. Verify both directions on the
+outer and inner displays and in a narrow Split View. The system places Back
+with the navigation controls as the device changes orientation or folds.
+Toolbar actions use
+icon-and-title labels so they remain available in the vertical bar on the
+iPhone Duo outer display. The number of selected assets stays visible even
+when toolbar buttons show only icons.
+
 Outside selection mode, tapping a remote asset opens a preview and never starts
 an import. A photo preview loads the full-resolution still. A motion preview may
 show the existing thumbnail while one verified download and assembly pass creates

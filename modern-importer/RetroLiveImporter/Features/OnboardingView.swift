@@ -6,7 +6,8 @@ struct ImporterOnboardingView: View {
     let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var visiblePage: Page? = .introduction
+    @State private var page: Page = .introduction
+    @State private var isTurningPage = false
     @State private var browserItem: InAppBrowserItem?
 
     private enum Page: Int, CaseIterable {
@@ -14,41 +15,40 @@ struct ImporterOnboardingView: View {
         case features
     }
 
-    private var page: Page { visiblePage ?? .introduction }
-
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    introduction
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .accessibilityHidden(page != .introduction)
-                        .id(Page.introduction)
-
-                    features
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .accessibilityHidden(page != .features)
-                        .id(Page.features)
+        NavigationStack {
+            VStack(spacing: 0) {
+                TabView(selection: $page) {
+                    introduction.tag(Page.introduction)
+                    features.tag(Page.features)
                 }
-                .scrollTargetLayout()
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .clipped()
+                footer
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $visiblePage)
-            .scrollIndicators(.hidden)
-        }
-        .background(RetroPalette.canvas)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            header
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            footer
+            .background(RetroPalette.canvas.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if page == .features {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            move(to: .introduction)
+                        } label: {
+                            Label(L10n.text("onboarding.back"), systemImage: "chevron.backward")
+                        }
+                    }
+                }
+            }
         }
         .inAppBrowser(item: $browserItem)
     }
 
     private func move(to destination: Page) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.36)) {
-            visiblePage = destination
+        isTurningPage = true
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.36), completionCriteria: .removed) {
+            page = destination
+        } completion: {
+            isTurningPage = false
         }
     }
 
@@ -170,31 +170,6 @@ struct ImporterOnboardingView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            if page == .features {
-                Button {
-                    move(to: .introduction)
-                } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(RetroPalette.surface, in: Circle())
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.text("onboarding.back"))
-                .transition(.opacity)
-            }
-            Spacer()
-        }
-        .frame(maxWidth: 480, minHeight: 44)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .background(RetroPalette.canvas)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: page)
-    }
-
     private var footer: some View {
         VStack(spacing: 12) {
             HStack(spacing: 6) {
@@ -220,6 +195,7 @@ struct ImporterOnboardingView: View {
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: page)
             }
             .buttonStyle(ImporterPrimaryButtonStyle())
+            .disabled(isTurningPage)
             .frame(maxWidth: 360)
             .accessibilityHint(L10n.text(page == .introduction ? "onboarding.next.hint" : "onboarding.continue.hint"))
         }

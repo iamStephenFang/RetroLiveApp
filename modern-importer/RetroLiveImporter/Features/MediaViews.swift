@@ -489,8 +489,7 @@ private struct AssetPreviewBrowser: View {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { page in
                         previewPage(page)
-                            .containerRelativeFrame(.horizontal)
-                            .frame(height: geometry.size.height)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                             .id(page.id)
                     }
@@ -501,6 +500,7 @@ private struct AssetPreviewBrowser: View {
             .scrollPosition(id: scrollPosition, anchor: .center)
             .scrollIndicators(.hidden)
             .scrollDisabled(isZoomed || isPreparingShare || isDeleting)
+            .clipped()
         }
         .background(RetroPalette.canvas.ignoresSafeArea())
         .navigationTitle(currentPage?.title ?? "")
@@ -666,7 +666,10 @@ private struct AssetPreviewBrowser: View {
             if !model.selectionMode { model.setSelectionMode(true) }
             model.toggleSelection(asset.id)
         } label: {
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            Label(
+                L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item"),
+                systemImage: isSelected ? "checkmark.circle.fill" : "circle"
+            )
         }
         .disabled(!model.canSelect(asset.id) && !isSelected)
         .accessibilityLabel(L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item"))
@@ -712,25 +715,21 @@ private struct AssetPreviewBrowser: View {
             if isPreparingShare {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: "square.and.arrow.up")
+                Label(L10n.text("library.preview.share"), systemImage: "square.and.arrow.up")
             }
         }
         .disabled(loaded?.page != currentPage || loaded?.image == nil || isPreparingShare || isDeleting)
         .accessibilityLabel(L10n.text("library.preview.share"))
-
-        Spacer()
 
         Button {
             details = nil
             detailsError = nil
             infoItem = item
         } label: {
-            Image(systemName: "info.circle")
+            Label(L10n.text("library.preview.info"), systemImage: "info.circle")
         }
         .disabled(isDeleting)
         .accessibilityLabel(L10n.text("library.preview.info"))
-
-        Spacer()
 
         Button(role: .destructive) {
             deleteItem(item)
@@ -738,7 +737,7 @@ private struct AssetPreviewBrowser: View {
             if isDeleting {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: "trash")
+                Label(L10n.text("library.preview.delete"), systemImage: "trash")
             }
         }
         .disabled(isPreparingShare || isDeleting)
@@ -833,7 +832,9 @@ private struct ImportedAssetInfoSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("common.done"), action: onDone)
+                    Button(action: onDone) {
+                        Label(L10n.text("common.done"), systemImage: "checkmark")
+                    }
                 }
             }
         }
