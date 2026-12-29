@@ -60,7 +60,9 @@ page. On first launch, Continue opens the features and privacy page. Swiping
 and Back update the page indicator and action together. A second tap during
 the transition must not skip the features page. Only Get Started on the
 settled second page completes onboarding. Verify both directions on the
-outer and inner displays and in a narrow Split View. Toolbar actions use
+outer and inner displays and in a narrow Split View. The system places Back
+with the navigation controls as the device changes orientation or folds.
+Toolbar actions use
 icon-and-title labels so they remain available in the vertical bar on the
 iPhone Duo outer display. The number of selected assets stays visible even
 when toolbar buttons show only icons.

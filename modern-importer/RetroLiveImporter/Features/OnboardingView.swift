@@ -16,17 +16,30 @@ struct ImporterOnboardingView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            TabView(selection: $page) {
-                introduction.tag(Page.introduction)
-                features.tag(Page.features)
+        NavigationStack {
+            VStack(spacing: 0) {
+                TabView(selection: $page) {
+                    introduction.tag(Page.introduction)
+                    features.tag(Page.features)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .clipped()
+                footer
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .clipped()
-            footer
+            .background(RetroPalette.canvas.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if page == .features {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            move(to: .introduction)
+                        } label: {
+                            Label(L10n.text("onboarding.back"), systemImage: "chevron.backward")
+                        }
+                    }
+                }
+            }
         }
-        .background(RetroPalette.canvas.ignoresSafeArea())
         .inAppBrowser(item: $browserItem)
     }
 
@@ -155,31 +168,6 @@ struct ImporterOnboardingView: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-    }
-
-    private var header: some View {
-        HStack {
-            if page == .features {
-                Button {
-                    move(to: .introduction)
-                } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(RetroPalette.surface, in: Circle())
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.text("onboarding.back"))
-                .transition(.opacity)
-            }
-            Spacer()
-        }
-        .frame(maxWidth: 480, minHeight: 44)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .background(RetroPalette.canvas)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: page)
     }
 
     private var footer: some View {
