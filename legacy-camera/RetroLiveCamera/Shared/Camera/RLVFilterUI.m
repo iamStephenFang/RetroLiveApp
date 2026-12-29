@@ -1,10 +1,10 @@
 #import "RLVFilterUI.h"
 #import "RLVFilterPipeline.h"
+#import "RLVLayout.h"
 #import <ImageIO/ImageIO.h>
 #import <math.h>
 
 CGFloat const RLVFilterChooserHeight = 100.0;
-CGFloat const RLVFilterIconSide = 24.0;
 CGFloat const RLVFilterToolbarIconSide = 26.0;
 CGFloat const RLVFilterToolbarCompactIconSide = 20.0;
 
@@ -16,35 +16,6 @@ static UIImage *RLVFilterNormalizedImage(UIImage *image)
     UIImage *normalized = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return normalized ?: image;
-}
-
-UIImage *RLVFilterIconImage(UIColor *color, CGFloat size)
-{
-    if (size <= 0.0) return nil;
-    UIColor *stroke = color ?: [UIColor whiteColor];
-    CGFloat scale = [[UIScreen mainScreen] scale];
-    if (scale <= 0.0) scale = 1.0;
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, scale);
-    CGContextRef context = UIGraphicsGetCurrentContext();
-    if (!context) {
-        UIGraphicsEndImageContext();
-        return nil;
-    }
-    // The solid rings need a smaller outline than Live’s dotted perimeter.
-    // At 2x the 36 x 35 px glyph keeps all four stroke extrema on whole pixels.
-    CGFloat unit = size / 24.0;
-    CGFloat radius = 4.75 * unit;
-    CGContextSetStrokeColorWithColor(context, stroke.CGColor);
-    CGContextSetLineWidth(context, 1.5 * unit);
-    const CGPoint centers[] = { {12, 8.5}, {8.5, 15}, {15.5, 15} };
-    for (NSUInteger index = 0; index < 3; index++) {
-        CGPoint center = centers[index];
-        CGContextStrokeEllipseInRect(context, CGRectMake(center.x * unit - radius, center.y * unit - radius,
-                                                         radius * 2.0, radius * 2.0));
-    }
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return image;
 }
 
 UIColor *RLVFilterActiveTintColor(void)
@@ -59,13 +30,19 @@ void RLVFilterConfigureGlyphButton(UIButton *button, BOOL highlighted)
     [button setTitle:nil forState:UIControlStateHighlighted];
     [button setTitle:nil forState:UIControlStateDisabled];
     button.imageView.contentMode = UIViewContentModeCenter;
-    UIColor *normalColor = highlighted ? RLVFilterActiveTintColor() : [UIColor whiteColor];
-    UIColor *pressedColor = highlighted ? [normalColor colorWithAlphaComponent:0.62]
-                                        : [UIColor colorWithWhite:0.62 alpha:1.0];
-    [button setImage:RLVFilterIconImage(normalColor, RLVFilterIconSide) forState:UIControlStateNormal];
-    [button setImage:RLVFilterIconImage(pressedColor, RLVFilterIconSide) forState:UIControlStateHighlighted];
-    [button setImage:RLVFilterIconImage([UIColor colorWithWhite:1.0 alpha:0.35], RLVFilterIconSide)
-            forState:UIControlStateDisabled];
+    static UIImage *idle, *active, *pressed, *activePressed, *disabled;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        idle = [UIImage imageNamed:@"InterfaceIcons/RLVFilter"];
+        UIColor *yellow = RLVFilterActiveTintColor();
+        active = RLVTintedInterfaceImage(idle, yellow);
+        pressed = RLVTintedInterfaceImage(idle, [UIColor colorWithWhite:0.62 alpha:1.0]);
+        activePressed = RLVTintedInterfaceImage(idle, [yellow colorWithAlphaComponent:0.62]);
+        disabled = RLVTintedInterfaceImage(idle, [UIColor colorWithWhite:1.0 alpha:0.35]);
+    });
+    [button setImage:highlighted ? active : idle forState:UIControlStateNormal];
+    [button setImage:highlighted ? activePressed : pressed forState:UIControlStateHighlighted];
+    [button setImage:disabled forState:UIControlStateDisabled];
 }
 
 UIImage *RLVFilterToolbarIconImage(UIColor *color, BOOL compact)

@@ -4,8 +4,6 @@
 /// Height of the horizontal filter chooser strip used by camera and detail screens.
 FOUNDATION_EXPORT CGFloat const RLVFilterChooserHeight;
 
-FOUNDATION_EXPORT CGFloat const RLVFilterIconSide;
-
 /// Canvas side of the flat asset-detail toolbar variant of the filter glyph
 /// in regular (portrait) bar metrics.
 FOUNDATION_EXPORT CGFloat const RLVFilterToolbarIconSide;
@@ -13,9 +11,6 @@ FOUNDATION_EXPORT CGFloat const RLVFilterToolbarIconSide;
 /// Canvas side of the flat asset-detail toolbar variant of the filter glyph
 /// in compact (phone landscape) bar metrics.
 FOUNDATION_EXPORT CGFloat const RLVFilterToolbarCompactIconSide;
-
-/// Returns the three-circle filter glyph used for camera and legacy detail controls.
-FOUNDATION_EXPORT UIImage *RLVFilterIconImage(UIColor *color, CGFloat size);
 
 /// Shared active yellow used by filter controls and selected chooser cells.
 FOUNDATION_EXPORT UIColor *RLVFilterActiveTintColor(void);
