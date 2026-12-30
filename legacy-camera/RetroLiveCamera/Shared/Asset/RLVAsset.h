@@ -8,6 +8,8 @@
 @property (nonatomic, strong) NSDate *createdAt;
 @property (nonatomic, strong) NSURL *photoURL;
 @property (nonatomic, strong) NSURL *thumbnailURL;
+/// Immutable photo revision for thumbnail caches across in-place filter edits.
+@property (nonatomic, copy) NSString *photoSHA256;
 @property (nonatomic, strong) NSURL *motionURL;
 @property (nonatomic, strong) NSURL *manifestURL;
 @property (nonatomic, assign) NSUInteger width;

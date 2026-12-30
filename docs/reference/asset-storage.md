@@ -39,7 +39,8 @@ through startup recovery rather than a single atomic filesystem exchange.
 Lengths and SHA-256 values change with the media; `assetId`, `createdAt`,
 dimensions, motion timing, and captions are preserved. Startup restores
 `Temporary/backup.{assetId}` when the final directory is missing and discards it
-when the final directory exists.
+only after validating the replacement. An inaccessible destination or a failed
+restore leaves the backup in place for the next startup.
 
 `photo.jpg` is always the independently captured high-quality still. A
 successful motion capture adds the trimmed QuickTime movie and a motion object

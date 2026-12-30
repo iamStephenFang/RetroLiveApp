@@ -3,7 +3,7 @@
 #import "RLVLayout.h"
 #import "RLVPerformanceTrace.h"
 #import "RLVSettingsViewController.h"
-#import <ImageIO/ImageIO.h>
+#import "RLVThumbnailLoader.h"
 
 @interface RLVAssetCell : UICollectionViewCell
 @property (nonatomic, strong) UIImageView *imageView;
@@ -277,28 +277,27 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
     // Aspect-fit thumbnails should read as the photo's own outline rather than
     // as a photo placed inside a black square tile.
     cell.imageView.backgroundColor = [UIColor clearColor];
-    UIImage *cachedImage = [self.thumbnailCache objectForKey:asset.assetId];
+    UIImage *cachedImage = [self.thumbnailCache objectForKey:asset.photoSHA256];
     cell.imageView.image = cachedImage;
 #if RLV_PERFORMANCE_DIAGNOSTICS
     if (cachedImage) [self recordFirstLibraryTile];
 #endif
     if (!cachedImage) {
-        NSString *assetId = [asset.assetId copy];
-        NSURL *thumbnailURL = asset.thumbnailURL;
-        NSURL *photoURL = asset.photoURL;
+        NSString *revision = asset.photoSHA256;
         __weak RLVLibraryViewController *controller = self;
         [self.thumbnailQueue addOperationWithBlock:^{
-            UIImage *image = thumbnailURL ? [controller thumbnailAtURL:thumbnailURL maximumSize:240] : nil;
-            if (!image) image = [controller thumbnailAtURL:photoURL maximumSize:240];
+            CGImageRef decoded = [RLVThumbnailLoader createThumbnailForAsset:asset maximumSize:240];
+            UIImage *image = decoded ? [UIImage imageWithCGImage:decoded] : nil;
+            if (decoded) CGImageRelease(decoded);
             if (image) {
                 CGImageRef imageRef = image.CGImage;
                 NSUInteger cost = imageRef ? CGImageGetBytesPerRow(imageRef) * CGImageGetHeight(imageRef) : 0;
-                [controller.thumbnailCache setObject:image forKey:assetId cost:cost];
+                [controller.thumbnailCache setObject:image forKey:revision cost:cost];
             }
             [[NSOperationQueue mainQueue] addOperationWithBlock:^{
                 if (!controller || indexPath.item >= [controller.assets count]) return;
                 RLVAsset *currentAsset = [controller.assets objectAtIndex:indexPath.item];
-                if (![currentAsset.assetId isEqualToString:assetId]) return;
+                if (![currentAsset.photoSHA256 isEqualToString:revision]) return;
                 RLVAssetCell *visibleCell = (RLVAssetCell *)[controller.collectionView cellForItemAtIndexPath:indexPath];
                 visibleCell.imageView.image = image;
 #if RLV_PERFORMANCE_DIAGNOSTICS
@@ -398,21 +397,6 @@ static NSInteger const RLVBatchDeleteConfirmationAlertTag = 920;
             otherButtonTitles:nil];
         [failure show];
     }
-}
-
-- (UIImage *)thumbnailAtURL:(NSURL *)url maximumSize:(CGFloat)size
-{
-    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-    if (!source) return nil;
-    NSDictionary *options = [NSDictionary dictionaryWithObjectsAndKeys:
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailFromImageAlways,
-        [NSNumber numberWithFloat:size], (id)kCGImageSourceThumbnailMaxPixelSize,
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailWithTransform, nil];
-    CGImageRef imageRef = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
-    UIImage *image = imageRef ? [UIImage imageWithCGImage:imageRef] : nil;
-    if (imageRef) CGImageRelease(imageRef);
-    CFRelease(source);
-    return image;
 }
 
 - (void)dealloc

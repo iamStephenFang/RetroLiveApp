@@ -11,6 +11,7 @@ static const NSTimeInterval RLVThumbnailRetryDelay = 0.35;
 
 static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
 {
+    if (!url) return NULL;
     CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
     if (!source) return NULL;
     NSDictionary *options = [NSDictionary dictionaryWithObjectsAndKeys:
@@ -26,6 +27,12 @@ static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
 {
     RLVThumbnailAssetsLoader _assetsLoader;
     NSUInteger _requestGeneration;
+}
+
++ (CGImageRef)createThumbnailForAsset:(RLVAsset *)asset maximumSize:(CGFloat)size
+{
+    CGImageRef image = RLVCreateThumbnailAtURL(asset.thumbnailURL, size);
+    return image ?: RLVCreateThumbnailAtURL(asset.photoURL, size);
 }
 
 - (id)init
@@ -68,12 +75,9 @@ static CGImageRef RLVCreateThumbnailAtURL(NSURL *url, CGFloat size)
 
 - (void)decodeAsset:(RLVAsset *)asset generation:(NSUInteger)generation retry:(BOOL)retry
 {
-    NSURL *thumbnailURL = asset.thumbnailURL;
-    NSURL *photoURL = asset.photoURL;
     __weak RLVThumbnailLoader *loader = self;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        CGImageRef image = thumbnailURL ? RLVCreateThumbnailAtURL(thumbnailURL, RLVThumbnailMaximumSize) : NULL;
-        if (!image) image = RLVCreateThumbnailAtURL(photoURL, RLVThumbnailMaximumSize);
+        CGImageRef image = [RLVThumbnailLoader createThumbnailForAsset:asset maximumSize:RLVThumbnailMaximumSize];
         dispatch_async(dispatch_get_main_queue(), ^{
             RLVThumbnailLoader *strongLoader = loader;
             if (!strongLoader || generation != strongLoader->_requestGeneration) {

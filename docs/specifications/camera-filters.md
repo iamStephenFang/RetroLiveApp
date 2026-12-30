@@ -389,7 +389,8 @@ selected filter; reopening the camera restores it before capture preparation.
   icon and bottom chooser strip match the camera interaction, select every
   filter directly, and confirm the displayed image changes immediately before
   the spinner finishes, the selected cell matches the committed filter, and
-  the library thumbnail and shared/exported file reflect the applied look.
+  the library and storage thumbnails and shared/exported file reflect the applied
+  look, including when a previous thumbnail decode completes after the edit.
 - Confirm choosing another filter while the chooser remains open runs from the
   same session base. If chooser cells stay tappable while the spinner is
   visible, tap two other filters and confirm only the most recent choice runs
@@ -406,7 +407,9 @@ selected filter; reopening the camera restores it before capture preparation.
   and a failed rewrite shows `asset.filter.failed` without losing the old asset.
 - Force an app termination (or simulate a leftover `Temporary/backup.<assetId>`)
   and confirm startup recovery restores the previous asset when the final
-  directory is missing, and removes the backup when the final directory exists.
+  directory is missing, and removes the backup when the final directory passes
+  validation. A failed restore or unreadable
+  replacement must leave the backup available for a later recovery attempt.
 - Measure detail filtering memory on iPhone 4S for a maximum-length Live motion
   asset and confirm no memory termination or idle spinner hang.
 

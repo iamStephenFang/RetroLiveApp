@@ -11,6 +11,7 @@ typedef NS_ENUM(NSInteger, RLVThumbnailResult) {
     RLVThumbnailResultUnavailable
 };
 
+@class RLVAsset;
 @protocol RLVThumbnailLoaderDelegate;
 #if RLV_PERFORMANCE_DIAGNOSTICS
 @class RLVPerformanceTrace;
@@ -35,6 +36,9 @@ typedef void (^RLVThumbnailAssetsLoader)(RLVThumbnailAssetsCompletion completion
 /// Optional capture trace that receives the lookup and decode stage marks.
 @property (nonatomic, strong) RLVPerformanceTrace *performanceTrace;
 #endif
+
+/// Decode off the main thread, falling back to the still if the thumbnail is unreadable.
++ (CGImageRef)createThumbnailForAsset:(RLVAsset *)asset maximumSize:(CGFloat)size CF_RETURNS_RETAINED;
 
 /// Creates a loader backed by the shared asset store.
 - (id)init;

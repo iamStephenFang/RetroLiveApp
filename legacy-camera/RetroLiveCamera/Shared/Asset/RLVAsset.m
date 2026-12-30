@@ -22,6 +22,7 @@
 @synthesize createdAt = _createdAt;
 @synthesize photoURL = _photoURL;
 @synthesize thumbnailURL = _thumbnailURL;
+@synthesize photoSHA256 = _photoSHA256;
 @synthesize motionURL = _motionURL;
 @synthesize manifestURL = _manifestURL;
 @synthesize width = _width;

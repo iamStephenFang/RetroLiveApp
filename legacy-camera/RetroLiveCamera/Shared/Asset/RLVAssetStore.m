@@ -583,10 +583,13 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
         if ([name hasPrefix:@"backup."]) {
             NSString *assetId = [name substringFromIndex:[@"backup." length]];
             NSURL *finalURL = [self.assetsURL URLByAppendingPathComponent:assetId isDirectory:YES];
-            if (assetId.length && ![manager fileExistsAtPath:[finalURL path]] &&
-                [manager moveItemAtURL:url toURL:finalURL error:NULL]) {
+            // A failed move or unreadable replacement can leave this as the only copy.
+            if (![[NSUUID alloc] initWithUUIDString:assetId]) continue;
+            if (![manager fileExistsAtPath:[finalURL path]]) {
+                [manager moveItemAtURL:url toURL:finalURL error:NULL];
                 continue;
             }
+            if (![self validateAssetAtURL:finalURL error:NULL]) continue;
         }
         [manager removeItemAtURL:url error:NULL];
     }
@@ -627,6 +630,7 @@ static BOOL RLVVerifyResource(NSDictionary *resource, NSURL *url, BOOL verifyHas
     asset.createdAt = createdAt;
     asset.photoURL = photoURL;
     asset.thumbnailURL = thumbnailURL;
+    asset.photoSHA256 = [photo objectForKey:@"sha256"];
     asset.motionURL = motionURL;
     asset.manifestURL = manifestURL;
     asset.width = [[photo objectForKey:@"width"] unsignedIntegerValue];

@@ -1,5 +1,5 @@
 #import "RLVStorageViewController.h"
-#import <ImageIO/ImageIO.h>
+#import "RLVThumbnailLoader.h"
 #import <limits.h>
 #import <QuartzCore/QuartzCore.h>
 #import "RLVAsset.h"
@@ -605,7 +605,7 @@ static const NSInteger RLVStorageDeleteConfirmationAlertTag = 7301;
     BOOL hasMotion = [[row objectForKey:@"hasMotion"] boolValue];
     cell.kindLabel.text = NSLocalizedString(hasMotion ? @"storage.kind.live_photo" : @"storage.kind.photo", nil);
     cell.sizeLabel.text = RLVStorageByteCount([[row objectForKey:@"bytes"] unsignedLongLongValue]);
-    UIImage *cachedImage = [self.thumbnailCache objectForKey:asset.assetId];
+    UIImage *cachedImage = [self.thumbnailCache objectForKey:asset.photoSHA256];
     cell.thumbnailView.image = cachedImage;
     if (!cachedImage) [self loadThumbnailForRowAtIndexPath:indexPath];
     return cell;
@@ -616,47 +616,30 @@ static const NSInteger RLVStorageDeleteConfirmationAlertTag = 7301;
     if (indexPath.row >= [self.assetRows count]) return;
     NSDictionary *row = [self.assetRows objectAtIndex:indexPath.row];
     RLVAsset *asset = [row objectForKey:@"asset"];
-    NSString *assetId = [asset.assetId copy];
-    NSURL *thumbnailURL = asset.thumbnailURL;
-    NSURL *photoURL = asset.photoURL;
+    NSString *revision = asset.photoSHA256;
     __weak RLVStorageViewController *weakSelf = self;
     [self.thumbnailQueue addOperationWithBlock:^{
         RLVStorageViewController *controller = weakSelf;
         if (!controller) return;
-        UIImage *image = thumbnailURL ? [controller thumbnailAtURL:thumbnailURL maximumSize:160.0] : nil;
-        if (!image) image = [controller thumbnailAtURL:photoURL maximumSize:160.0];
+        CGImageRef decoded = [RLVThumbnailLoader createThumbnailForAsset:asset maximumSize:160];
+        UIImage *image = decoded ? [UIImage imageWithCGImage:decoded] : nil;
+        if (decoded) CGImageRelease(decoded);
         if (image) {
             CGImageRef imageRef = image.CGImage;
             NSUInteger cost = imageRef ? CGImageGetBytesPerRow(imageRef) * CGImageGetHeight(imageRef) : 0;
-            [controller.thumbnailCache setObject:image forKey:assetId cost:cost];
+            [controller.thumbnailCache setObject:image forKey:revision cost:cost];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             RLVStorageViewController *strongSelf = weakSelf;
             if (!strongSelf || indexPath.row >= [strongSelf.assetRows count]) return;
             NSDictionary *currentRow = [strongSelf.assetRows objectAtIndex:indexPath.row];
             RLVAsset *currentAsset = [currentRow objectForKey:@"asset"];
-            if (![currentAsset.assetId isEqualToString:assetId]) return;
+            if (![currentAsset.photoSHA256 isEqualToString:revision]) return;
             RLVStorageAssetCell *visible = (RLVStorageAssetCell *)[strongSelf.tableView cellForRowAtIndexPath:indexPath];
             if (![visible isKindOfClass:[RLVStorageAssetCell class]]) return;
             visible.thumbnailView.image = image;
         });
     }];
-}
-
-- (UIImage *)thumbnailAtURL:(NSURL *)url maximumSize:(CGFloat)size
-{
-    if (!url) return nil;
-    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-    if (!source) return nil;
-    NSDictionary *options = [NSDictionary dictionaryWithObjectsAndKeys:
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailFromImageAlways,
-        [NSNumber numberWithFloat:size], (id)kCGImageSourceThumbnailMaxPixelSize,
-        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailWithTransform, nil];
-    CGImageRef imageRef = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
-    UIImage *image = imageRef ? [UIImage imageWithCGImage:imageRef] : nil;
-    if (imageRef) CGImageRelease(imageRef);
-    CFRelease(source);
-    return image;
 }
 
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath

@@ -11,6 +11,8 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   -I "$ROOT/legacy-camera/RetroLiveCamera/Shared/Asset" \
   -I "$ROOT/legacy-camera/RetroLiveCamera/Shared/Capture" \
   -I "$ROOT/legacy-camera/RetroLiveCamera/Shared/Device" \
+  -I "$ROOT/legacy-camera/RetroLiveCamera/Shared/Utilities" \
+  "$ROOT/legacy-camera/RetroLiveCamera/Shared/Utilities/RLVFrameSelection.m" \
   "$ROOT/tools/test-thumbnail-loader/main.m" \
   "$ROOT/legacy-camera/RetroLiveCamera/Shared/Camera/RLVThumbnailLoader.m" \
   "$ROOT/legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m" \

@@ -324,7 +324,9 @@ int main(void)
         }
         BOOL updatePhotoOK = updatedAsset && [[NSData dataWithContentsOfURL:updatedAsset.photoURL] isEqualToData:updatedPhoto];
         BOOL updateValidateOK = updatedAsset && [store validateAssetAtURL:photoDirectory error:&updateError];
-        if (!updatedAsset || updateError || ![updatedAsset isComplete] || [updatedAsset hasMotion] ||
+        if (!updatedAsset || !updatedAsset.photoSHA256 ||
+            [updatedAsset.photoSHA256 isEqualToString:committedAsset.photoSHA256] ||
+            updateError || ![updatedAsset isComplete] || [updatedAsset hasMotion] ||
             !updatePhotoOK || !updateValidateOK) {
             fprintf(stderr, "FAIL asset media update: %s photo=%d validate=%d updated=%d complete=%d\n",
                 [[updateError description] UTF8String], updatePhotoOK, updateValidateOK,
@@ -350,6 +352,18 @@ int main(void)
             [@"backup." stringByAppendingString:photoEvent.assetId] isDirectory:YES];
         if (![[NSFileManager defaultManager] moveItemAtURL:photoDirectory toURL:backupURL error:&commitError]) {
             fprintf(stderr, "FAIL could not stage backup recovery fixture: %s\n", [[commitError description] UTF8String]);
+            return 1;
+        }
+        NSFileManager *manager = [NSFileManager defaultManager];
+        if (![manager createDirectoryAtURL:photoDirectory withIntermediateDirectories:NO attributes:nil error:&commitError]) {
+            fprintf(stderr, "FAIL could not stage an incomplete replacement\n");
+            return 1;
+        }
+        RLVAssetStore *blockedStore = [[RLVAssetStore alloc] initWithDocumentsURL:documentsURL];
+        [blockedStore loadAssets:NULL];
+        if (![manager fileExistsAtPath:[backupURL path]] ||
+            ![manager removeItemAtURL:photoDirectory error:&commitError]) {
+            fprintf(stderr, "FAIL recovery discarded the only valid backup\n");
             return 1;
         }
         RLVAssetStore *restartedStore = [[RLVAssetStore alloc] initWithDocumentsURL:documentsURL];
