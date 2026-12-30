@@ -388,6 +388,7 @@ actor CameraAPIClient {
         guard let token, !token.isEmpty else { throw CameraAPIError.unauthorized }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("original", forHTTPHeaderField: "X-RetroLive-Device-Photos")
         return request
     }
 

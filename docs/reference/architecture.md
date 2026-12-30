@@ -90,10 +90,10 @@ Committed assets are the primary read-only API content. The router resolves
 asset identifiers through `RLVAssetStore`; neither request paths nor socket code
 construct arbitrary filesystem locations. When the experimental device photo
 transfer is enabled and the user opted in, `RLVTransferService` attaches an
-`RLVSystemPhotoLibrary` for the sharing session. The router then appends its
+`RLVSystemPhotoLibrary` for the sharing session. For clients declaring original framing support the router appends its
 device library summaries after committed assets and resolves unmatched UUIDs
 through that source, which materializes derived JPEGs under
-`Temporary/SystemPhotos`; that cache is never a committed asset directory. With
+`Temporary/SystemPhotos/{sessionId}`; that cache is never a committed asset directory. With
 the switch off the router receives no source and behavior is unchanged.
 
 See the [LAN Transfer specification](../specifications/lan-transfer.md), the

@@ -202,16 +202,16 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
     if ([method isEqualToString:@"GET"] && [route isEqualToString:@"/api/v1/device"]) {
         NSMutableDictionary *info = [NSMutableDictionary dictionaryWithDictionary:self.deviceInfo];
-        [info setObject:[NSNumber numberWithUnsignedInteger:[[self visibleAssetEntries] count]] forKey:@"assetCount"];
+        [info setObject:[NSNumber numberWithUnsignedInteger:[[self visibleAssetEntriesIncludingDevicePhotos:[self includesDevicePhotosForHeaders:headers]] count]] forKey:@"assetCount"];
         NSDictionary *existingCapabilities = [self.deviceInfo objectForKey:@"capabilities"];
         NSMutableDictionary *capabilities = [NSMutableDictionary dictionaryWithDictionary:
             [existingCapabilities isKindOfClass:[NSDictionary class]] ? existingCapabilities : [NSDictionary dictionary]];
-        [capabilities setObject:[NSNumber numberWithBool:self.systemPhotoSource != nil] forKey:@"devicePhotoLibrary"];
+        [capabilities setObject:[NSNumber numberWithBool:[self includesDevicePhotosForHeaders:headers]] forKey:@"devicePhotoLibrary"];
         [info setObject:[capabilities copy] forKey:@"capabilities"];
         return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:info];
     }
     if ([method isEqualToString:@"GET"] && [route isEqualToString:@"/api/v1/assets"]) {
-        return [self assetListResponseWithQuery:[self queryDictionary:query]];
+        return [self assetListResponseWithQuery:[self queryDictionary:query] headers:headers];
     }
     if ([method isEqualToString:@"GET"] && [route hasPrefix:@"/api/v1/assets/"]) {
         return [self assetResponseForRoute:route headers:headers];
@@ -348,6 +348,12 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
 }
 
+- (BOOL)includesDevicePhotosForHeaders:(NSDictionary *)headers
+{
+    return self.systemPhotoSource != nil &&
+        [[headers objectForKey:@"x-retrolive-device-photos"] isEqualToString:@"original"];
+}
+
 - (NSArray *)systemPhotoSummaries
 {
     if (!self.systemPhotoSource) return [NSArray array];
@@ -356,7 +362,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
 }
 
 /// Committed assets first in store order, then visible device photos newest first.
-- (NSArray *)visibleAssetEntries
+- (NSArray *)visibleAssetEntriesIncludingDevicePhotos:(BOOL)includePhotos
 {
     NSMutableArray *entries = [NSMutableArray array];
     NSMutableSet *seenAssetIds = [NSMutableSet set];
@@ -370,6 +376,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
         [entries addObject:entry];
         [seenAssetIds addObject:asset.assetId];
     }
+    if (!includePhotos) return entries;
     for (RLVSystemPhotoSummary *summary in [self systemPhotoSummaries]) {
         if (![summary isKindOfClass:[RLVSystemPhotoSummary class]]) continue;
         NSString *assetId = summary.assetId;
@@ -387,7 +394,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
     return entries;
 }
 
-- (RLVHTTPResponse *)assetListResponseWithQuery:(NSDictionary *)query
+- (RLVHTTPResponse *)assetListResponseWithQuery:(NSDictionary *)query headers:(NSDictionary *)headers
 {
     NSInteger limit = 50;
     NSString *limitValue = [query objectForKey:@"limit"];
@@ -400,7 +407,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
     NSString *cursor = [query objectForKey:@"cursor"];
     if (limit < 1 || limit > 100) return [self errorResponseWithStatus:400 message:@"limit must be between 1 and 100."];
-    NSArray *entries = [self visibleAssetEntries];
+    NSArray *entries = [self visibleAssetEntriesIncludingDevicePhotos:[self includesDevicePhotosForHeaders:headers]];
     NSUInteger start = 0;
     if ([cursor length] > 0) {
         BOOL found = NO;
@@ -479,7 +486,7 @@ static NSString *RLVPercentDecodedString(NSString *value)
 
 - (RLVHTTPResponse *)systemPhotoResponseForIdentifier:(NSString *)assetId resource:(NSString *)resource headers:(NSDictionary *)headers
 {
-    if (!self.systemPhotoSource) return [self errorResponseWithStatus:404 message:@"Asset not found."];
+    if (![self includesDevicePhotosForHeaders:headers]) return [self errorResponseWithStatus:404 message:@"Asset not found."];
     RLVSystemPhotoResources *resources = [self.systemPhotoSource resourcesForPhotoIdentifier:assetId error:NULL];
     if (!resources) return [self errorResponseWithStatus:404 message:@"Asset not found."];
     if ([resource isEqualToString:@"caption"]) {

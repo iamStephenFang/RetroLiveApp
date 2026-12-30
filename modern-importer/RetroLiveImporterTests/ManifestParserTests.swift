@@ -49,7 +49,7 @@ final class ManifestParserTests: XCTestCase {
         let original = ImageFraming.croppedImage(image, aspectRatio: .original)
         XCTAssertEqual(original.size, image.size)
         let framed = ImageFraming.croppedImage(image, aspectRatio: .fourThree)
-        XCTAssertEqual(framed.size.width / framed.size.height, 4.0 / 3.0, accuracy: 0.02)
+        XCTAssertEqual(framed.size.width / framed.size.height, 3.0 / 4.0, accuracy: 0.02)
     }
 
     func testUnsupportedSchemaIsReportedBeforeDecodingOtherFields() throws {

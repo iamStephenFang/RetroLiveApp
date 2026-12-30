@@ -59,7 +59,7 @@ The server is read-only. It exposes health, pairing, device information, paginat
 
 - RLVTransferRouter owns protocol routing, authentication, pagination, and range decisions and is host-testable without a socket.
 - RLVTransferService owns the listening socket, Bonjour publication, request parsing, and streaming.
-- RLVAssetStore remains the only authority for discovering committed assets; RLVSystemPhotoLibrary is a separate derived source that contributes only device library photos while the experimental opt-in is active.
+- RLVAssetStore remains the only authority for discovering committed assets; RLVSystemPhotoLibrary is a separate derived source that contributes only device library photos while the experimental opt-in is active and the request declares original-framing support.
 - RLVTransferViewController owns the start/stop and paired-device status UI.
 
 ## Delivery standard

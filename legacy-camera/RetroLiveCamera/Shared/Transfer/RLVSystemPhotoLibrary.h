@@ -21,6 +21,9 @@ BOOL RLVSystemPhotoTransferEnabled(void);
 /// Returns whether photo library access is currently authorized.
 + (BOOL)isAccessGranted;
 
+/// Permanently cancels this session and removes its derived files.
+- (void)invalidate;
+
 /// Removes a previously materialized derived photo cache directory.
 + (void)removeCacheAtURL:(NSURL *)cacheURL;
 

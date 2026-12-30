@@ -144,7 +144,8 @@ static NSString *RLVSHA256OfFile(NSURL *fileURL)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
-static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, NSURL *destinationURL, NSError **error)
+static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, NSURL *destinationURL,
+                                         BOOL (^cancelled)(void), NSError **error)
 {
     NSFileManager *manager = [NSFileManager defaultManager];
     [manager removeItemAtURL:destinationURL error:NULL];
@@ -169,6 +170,10 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
     BOOL success = YES;
     long long offset = 0;
     while (YES) {
+        if (cancelled()) {
+            success = NO;
+            break;
+        }
         NSError *readError = nil;
         NSUInteger length = [representation getBytes:buffer fromOffset:offset length:chunkSize error:&readError];
         if (length == 0) {
@@ -202,6 +207,7 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
 #pragma mark - Library
 
 @interface RLVSystemPhotoLibrary ()
+@property (atomic, assign) BOOL invalidated;
 @property (nonatomic, strong) NSURL *cacheURL;
 @property (nonatomic, copy) NSString *modelIdentifier;
 @end
@@ -218,6 +224,8 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
 {
     self = [super init];
     if (self) {
+        if (![[NSFileManager defaultManager] createDirectoryAtURL:cacheURL
+            withIntermediateDirectories:YES attributes:nil error:NULL]) return nil;
         _cacheURL = cacheURL;
         _modelIdentifier = [modelIdentifier length] > 0 ? [modelIdentifier copy] : @"unknown";
         _workQueue = dispatch_queue_create("com.retrolive.system-photo", DISPATCH_QUEUE_SERIAL);
@@ -264,6 +272,13 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
     }];
 }
 
+- (void)invalidate
+{
+    self.invalidated = YES;
+    // Export may still be waiting for AssetsLibrary. Never block the UI on its callback.
+    [RLVSystemPhotoLibrary removeCacheAtURL:self.cacheURL];
+}
+
 + (void)removeCacheAtURL:(NSURL *)cacheURL
 {
     if (!cacheURL) return;
@@ -273,9 +288,10 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
 - (NSArray *)photoSummariesWithError:(NSError **)error
 {
     @synchronized (self) {
+        if (self.invalidated) return [NSArray array];
         if (_summaries) return _summaries;
         NSArray *records = [self enumerateRecordsWithError:error];
-        if (!records) return [NSArray array];
+        if (!records || self.invalidated) return [NSArray array];
         NSMutableArray *summaries = [NSMutableArray arrayWithCapacity:[records count]];
         NSMutableDictionary *byId = [NSMutableDictionary dictionaryWithCapacity:[records count]];
         for (NSDictionary *record in records) {
@@ -298,10 +314,12 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
         if (error) *error = RLVSystemPhotoError(3, @"The device photo identifier is not a UUID.");
         return nil;
     }
+    if (self.invalidated) return nil;
     [self photoSummariesWithError:NULL];
     NSDictionary *record = nil;
     @synchronized (self) {
         RLVSystemPhotoResources *cached = [_resourcesByAssetId objectForKey:assetId];
+        if (self.invalidated) return nil;
         if (cached) return cached;
         record = [_recordsByAssetId objectForKey:assetId];
     }
@@ -312,9 +330,14 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
     __block RLVSystemPhotoResources *resources = nil;
     __block NSError *workError = nil;
     dispatch_sync(_workQueue, ^{
+        if (self.invalidated) return;
         resources = [self materializeResourcesForRecord:record error:&workError];
+        if (self.invalidated) {
+            resources = nil;
+            [RLVSystemPhotoLibrary removeCacheAtURL:self.cacheURL];
+        }
     });
-    if (resources) {
+    if (resources && !self.invalidated) {
         @synchronized (self) {
             [_resourcesByAssetId setObject:resources forKey:assetId];
         }
@@ -345,9 +368,13 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
     __block BOOL finished = NO;
     dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
     [library enumerateGroupsWithTypes:ALAssetsGroupSavedPhotos usingBlock:^(ALAssetsGroup *group, BOOL *stop) {
-        if (group) {
+        if (group && !self.invalidated) {
             [group setAssetsFilter:[ALAssetsFilter allPhotos]];
             [group enumerateAssetsUsingBlock:^(ALAsset *asset, NSUInteger index, BOOL *innerStop) {
+                if (self.invalidated) {
+                    if (innerStop) *innerStop = YES;
+                    return;
+                }
                 if (!asset) return;
                 NSDictionary *record = [self recordForAsset:asset];
                 if (record) [records addObject:record];
@@ -373,6 +400,7 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
         if (error) *error = failureError;
         return nil;
     }
+    if (self.invalidated) return nil;
     [records sortUsingComparator:^NSComparisonResult(NSDictionary *left, NSDictionary *right) {
         NSComparisonResult dateOrder = [[right objectForKey:@"createdAt"] compare:[left objectForKey:@"createdAt"]];
         if (dateOrder != NSOrderedSame) return dateOrder;
@@ -452,7 +480,9 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
     }
     [manager removeItemAtURL:directoryURL error:NULL];
     NSError *localError = nil;
-    if (![manager createDirectoryAtURL:directoryURL withIntermediateDirectories:YES attributes:nil error:&localError]) {
+    // Only the session initializer may create the parent. A late worker cannot
+    // recreate the cache once stop has unlinked the session directory.
+    if (![manager createDirectoryAtURL:directoryURL withIntermediateDirectories:NO attributes:nil error:&localError]) {
         if (error) *error = localError;
         return nil;
     }
@@ -460,7 +490,7 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
         [manager removeItemAtURL:directoryURL error:NULL];
     };
     ALAsset *asset = [self assetForURL:[record objectForKey:@"assetURL"] error:&localError];
-    if (!asset) {
+    if (self.invalidated || !asset) {
         cleanup();
         if (error) *error = localError;
         return nil;
@@ -472,7 +502,7 @@ static BOOL RLVWriteRepresentationToFile(ALAssetRepresentation *representation, 
         return nil;
     }
     NSURL *originalURL = [directoryURL URLByAppendingPathComponent:@"original.tmp"];
-    if (!RLVWriteRepresentationToFile(representation, originalURL, &localError)) {
+    if (!RLVWriteRepresentationToFile(representation, originalURL, ^BOOL{ return self.invalidated; }, &localError)) {
         cleanup();
         if (error) *error = localError;
         return nil;

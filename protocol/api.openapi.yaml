@@ -46,6 +46,8 @@ paths:
           description: Too many failed pairing attempts; retry after the temporary lockout
   /device:
     get:
+      parameters:
+        - $ref: '#/components/parameters/DevicePhotos'
       responses:
         '200':
           description: Camera device information
@@ -58,6 +60,7 @@ paths:
   /assets:
     get:
       parameters:
+        - $ref: '#/components/parameters/DevicePhotos'
         - name: cursor
           in: query
           schema: { type: string }
@@ -66,7 +69,7 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
         '200':
-          description: Asset page. When the experimental device photo source is active, committed RetroLive assets are followed by visible device photo library assets marked with origin deviceLibrary.
+          description: Asset page. When the experimental source is active and the client declares original framing support, committed RetroLive assets are followed by visible device photo library assets marked with origin deviceLibrary.
           content:
             application/json:
               schema:
@@ -77,6 +80,7 @@ paths:
     get:
       parameters:
         - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/DevicePhotos'
       responses:
         '200':
           description: Manifest V1 JSON with fixed media filenames and optional motion and thumbnail metadata
@@ -92,6 +96,7 @@ paths:
     get:
       parameters:
         - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/DevicePhotos'
       responses:
         '200':
           description: Current caption, or null when empty or when assetId identifies a device photo library asset. Responses must not be cached.
@@ -109,6 +114,7 @@ paths:
     get:
       parameters:
         - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/DevicePhotos'
         - $ref: '#/components/parameters/Range'
       responses:
         '200': { $ref: '#/components/responses/Media' }
@@ -120,6 +126,7 @@ paths:
     get:
       parameters:
         - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/DevicePhotos'
         - $ref: '#/components/parameters/Range'
       responses:
         '200': { $ref: '#/components/responses/Media' }
@@ -131,6 +138,7 @@ paths:
     get:
       parameters:
         - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/DevicePhotos'
         - $ref: '#/components/parameters/Range'
       responses:
         '200': { $ref: '#/components/responses/Media' }
@@ -144,6 +152,12 @@ components:
       type: http
       scheme: bearer
   parameters:
+    DevicePhotos:
+      name: X-RetroLive-Device-Photos
+      in: header
+      required: false
+      description: Declares original framing support. Missing or unsupported values exclude device photos from counts and pages and return 404 for direct device photo requests. Requires camera opt-in and bearer authorization.
+      schema: { type: string, enum: [original] }
     AssetId:
       name: assetId
       in: path
@@ -243,7 +257,7 @@ components:
             delete: { type: boolean }
             devicePhotoLibrary:
               type: boolean
-              description: True while this sharing session includes photos from the device photo library under the experimental opt-in.
+              description: True when sharing is opted in and this request declares original framing support.
     AssetSummary:
       type: object
       required: [assetId, createdAt, manifestURL]

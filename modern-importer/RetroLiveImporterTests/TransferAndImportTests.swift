@@ -255,6 +255,7 @@ final class TransferAndImportTests: XCTestCase {
                     "expiresInSeconds": 900
                 ])
             }
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-RetroLive-Device-Photos"), "original")
             if path.hasSuffix("/device") {
                 return Self.response(request, status: 200, json: [
                     "protocolVersion": 1,

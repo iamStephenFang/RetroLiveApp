@@ -64,9 +64,12 @@ The feature is intentionally narrower than a general file browser:
 ## Protocol extension (additive to V1)
 
 All existing V1 fields, endpoints, and authentication rules remain unchanged.
-The extension uses only optional fields and one new enum value so old clients
-that do not understand it can still parse responses; they will simply show
-device photos as ordinary photo-only assets.
+The Importer sends `X-RetroLive-Device-Photos: original` on every authorized
+GET to declare support for uncropped photos. Require this value and the camera
+opt-in for device library access. Without either, device counts and every list
+page include only committed camera assets and direct device resources return
+404. This keeps old Importers and camera receivers compatible. The header is
+a format declaration and grants no authorization.
 
 ### Manifest
 
@@ -74,7 +77,8 @@ device photos as ordinary photo-only assets.
   the photo has no RetroLive capture framing and must be presented and imported
   at its full source extent without a centered crop. Existing camera captures
   continue to use `4:3`, `1:1`, or `16:9`. The modern Importer skips all framing
-  crops for `original` instead of computing a crop ratio.
+  crops for `original` instead of computing a crop ratio. The camera detail view
+  also preserves the full aperture when reading this framing from local storage.
 - A device photo Manifest keeps every required V1 field:
   - `assetId` is a deterministic RFC 4122 version 5 style UUID derived from the
     source asset URL and a fixed RetroLive namespace. It stays stable across
@@ -108,7 +112,7 @@ device photos as ordinary photo-only assets.
   committed asset nor a visible device photo returns `400` as before.
 - `GET /api/v1/device` reports `assetCount` as the merged visible count and
   reports `capabilities.devicePhotoLibrary` as `true` while the experimental
-  source is active and `false` otherwise. The other capability values are
+  source is active and the header matches, and `false` otherwise. The other capability values are
   unchanged.
 - `GET /api/v1/assets/{assetId}/manifest|photo|thumbnail` resolve committed
   assets first and then the active device photo source. Device photos support
@@ -140,7 +144,7 @@ device photos as ordinary photo-only assets.
   the system source is consulted only when a UUID does not resolve in the store.
 - `RLVTransferService` creates a source for each sharing session when
   `RLVSystemPhotoTransferEnabled()` is true, using
-  `RetroLive/Temporary/SystemPhotos` beneath the shared asset store root, and
+  `RetroLive/Temporary/SystemPhotos/{sessionId}` beneath the shared asset store root, and
   releases it and removes that cache directory on stop. Because the directory
   lives under `Temporary`, normal startup recovery also discards it if the app
   was killed while sharing.
@@ -174,7 +178,7 @@ a device photo identifier. Work is serialized per source.
 
 1. Resolve the `ALAsset` by its recorded URL, read the default representation,
    and stream bytes in fixed-size chunks into
-   `Temporary/SystemPhotos/{assetId}`.
+   `Temporary/SystemPhotos/{sessionId}/{assetId}`.
 2. If the original is already JPEG, keep those bytes as `photo.jpg`. Otherwise
    decode the full image with orientation applied through ImageIO and write a
    JPEG to `photo.jpg`; set the Manifest orientation to 1 for this conversion
@@ -187,6 +191,9 @@ a device photo identifier. Work is serialized per source.
    dictionary, validate it with `RLVManifest`, and write `manifest.json`
    atomically. Subsequent requests in the same session reuse the cached files.
 
+Stopping rejects pending requests and shuts down active client connections.
+Each session owns a unique export directory. Cancel queued exports and clean
+up again after the current export exits, including during rapid restarts.
 The cache is derived data only: it is removed on stop, on the next start, and
 by startup temporary-file recovery. It is never listed by `RLVAssetStore` and
 is not part of the camera library.
@@ -285,7 +292,10 @@ modern Importer:
 7. Re-importing a device photo already imported is blocked by import history;
    deleting the photo from the old device makes its tile disappear after a new
    pairing session and returns 404 for direct resource requests.
-8. Turning the experimental switch off, or stopping sharing, clears the cache
+8. Check stop during export, backgrounding and immediate restart. An old
+   request cannot deliver bytes or leave files in the next session. An older
+   Importer and a camera receiver must see only camera captures.
+   Turning the experimental switch off, or stopping sharing, clears the cache
    and invalidates device photo access; reopening sharing with it off returns
    only committed assets.
 9. Attempting manifests, photos, thumbnails, ranges, captions, and motion for

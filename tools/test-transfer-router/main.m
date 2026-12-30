@@ -306,7 +306,25 @@ int main(void)
             pairingCode:@"123456" systemPhotoSource:source];
         token = [RLVJSONObject([libraryRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:[NSDictionary dictionary] body:pairing]) objectForKey:@"token"];
         RLVAssert([token length] >= 32, @"library router pairing");
-        NSDictionary *libraryHeaders = [NSDictionary dictionaryWithObject:[@"Bearer " stringByAppendingString:token] forKey:@"authorization"];
+        NSDictionary *legacyHeaders = @{@"authorization": [@"Bearer " stringByAppendingString:token]};
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/device" headers:legacyHeaders body:nil];
+        RLVAssert([RLVJSONObject(response)[@"assetCount"] integerValue] == 2 &&
+            ![RLVJSONObject(response)[@"capabilities"][@"devicePhotoLibrary"] boolValue], @"legacy count excludes library");
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/assets" headers:legacyHeaders body:nil];
+        RLVAssert([RLVJSONObject(response)[@"items"] count] == 2, @"legacy list excludes library");
+        for (NSString *resource in @[@"manifest", @"photo", @"thumbnail", @"caption", @"motion"]) {
+            NSString *path = [NSString stringWithFormat:@"/api/v1/assets/%@/%@", libraryId, resource];
+            response = [libraryRouter responseForMethod:@"GET" path:path headers:legacyHeaders body:nil];
+            RLVAssert(response.statusCode == 404, @"legacy requests cannot address library resources");
+        }
+        NSMutableDictionary *libraryHeaders = [legacyHeaders mutableCopy];
+        [libraryHeaders setObject:@"unsupported" forKey:@"x-retrolive-device-photos"];
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/assets" headers:libraryHeaders body:nil];
+        RLVAssert([RLVJSONObject(response)[@"items"] count] == 2, @"unknown framing is not an opt-in");
+        [libraryHeaders setObject:@"original" forKey:@"x-retrolive-device-photos"];
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/assets"
+            headers:@{@"x-retrolive-device-photos": @"original"} body:nil];
+        RLVAssert(response.statusCode == 401, @"framing support does not authorize the request");
 
         response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/device" headers:libraryHeaders body:nil];
         RLVAssert([[[RLVJSONObject(response) objectForKey:@"capabilities"] objectForKey:@"devicePhotoLibrary"] boolValue] == YES &&
