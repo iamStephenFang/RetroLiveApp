@@ -5,6 +5,7 @@
 "common.done" = "تم";
 "error.operation_failed" = "فشلت العملية";
 "app.title" = "RetroLive Importer";
+"device.saved_routes" = "العناوين المحفوظة";
 "device.nearby" = "الكاميرات القريبة";
 "device.none.title" = "اتصل بكاميرا RetroLive";
 "device.none.description" = "تأكد من اتصال جهازي iPhone بشبكة Wi-Fi نفسها.";
@@ -59,6 +60,8 @@
 "batch.select_all" = "تحديد الكل";
 "batch.selected_count" = "تم تحديد %d";
 "batch.import" = "استيراد المحدد";
+"queue.imported_count" = "تم استيراد %d من %d";
+"queue.attention" = "بحاجة إلى مراجعة: %d";
 "queue.title" = "قائمة انتظار الاستيراد";
 "queue.pause" = "إيقاف مؤقت";
 "queue.resume" = "استئناف";

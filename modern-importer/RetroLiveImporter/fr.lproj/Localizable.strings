@@ -5,6 +5,7 @@
 "common.done" = "Terminé";
 "error.operation_failed" = "Échec de l’opération";
 "app.title" = "RetroLive Importer";
+"device.saved_routes" = "Adresses enregistrées";
 "device.nearby" = "Caméras à proximité";
 "device.none.title" = "Connectez votre caméra RetroLive";
 "device.none.description" = "Assurez-vous que les deux iPhone sont connectés au même réseau Wi-Fi.";
@@ -59,6 +60,8 @@
 "batch.select_all" = "Tout sélectionner";
 "batch.selected_count" = "%d sélectionnés";
 "batch.import" = "Importer la sélection";
+"queue.imported_count" = "Importés : %d sur %d";
+"queue.attention" = "À vérifier : %d";
 "queue.title" = "File d’importation";
 "queue.pause" = "Mettre en pause";
 "queue.resume" = "Reprendre";

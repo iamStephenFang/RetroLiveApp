@@ -22,8 +22,8 @@ camera name. The importer gains a "Scan pairing code" action that reads that QR
 and feeds the existing pairing exchange.
 
 Typing the six-digit code after Bonjour discovery works exactly as today.
-Scanning is an alternative input on the code-entry screen: after selecting a
-nearby camera the user can type the six digits or scan the QR. The payload
+Scanning is available before discovery from the empty Devices screen and
+as an alternative to typing on the code-entry screen. The payload
 carries its own address and port, so the scan step does not depend on
 discovering the scanned endpoint over Bonjour.
 
@@ -153,9 +153,10 @@ the device row.
 
 ### Entry point
 
-`ContentView`'s devices screen stays discovery and selection only: the empty
-state shows the connection guide and installation link, and the populated list
-shows nearby cameras. Neither state has its own scan action. Tapping a device
+When the devices list is empty, show "Scan pairing code" alongside the
+connection guide and installation link. Cancelling or failing a scan here
+returns to discovery without selecting a device. A populated list shows
+nearby cameras and saved addresses. Tapping a device
 opens the code-entry screen, which shows a secondary "Scan pairing code" action
 beside the six-digit field, so the user can scan instead of typing after
 selecting a discovered camera or reopening pairing for a remembered device. The

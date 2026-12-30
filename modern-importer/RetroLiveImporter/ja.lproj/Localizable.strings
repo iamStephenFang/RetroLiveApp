@@ -5,6 +5,7 @@
 "common.done" = "完了";
 "error.operation_failed" = "操作に失敗しました";
 "app.title" = "RetroLive Importer";
+"device.saved_routes" = "保存済みのアドレス";
 "device.nearby" = "近くのカメラ";
 "device.none.title" = "RetroLiveカメラに接続";
 "device.none.description" = "両方のiPhoneが同じWi-Fiに接続されていることを確認してください。";
@@ -59,6 +60,8 @@
 "batch.select_all" = "すべて選択";
 "batch.selected_count" = "%d 項目選択中";
 "batch.import" = "選択項目を読み込む";
+"queue.imported_count" = "読み込み済み %d/%d件";
+"queue.attention" = "要確認 %d件";
 "queue.title" = "読み込みキュー";
 "queue.pause" = "一時停止";
 "queue.resume" = "再開";

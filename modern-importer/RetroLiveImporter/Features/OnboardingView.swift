@@ -207,7 +207,7 @@ struct ImporterOnboardingView: View {
     }
 }
 
-private struct RetroLiveOnboardingDiagram: View {
+struct RetroLiveOnboardingDiagram: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 18) {

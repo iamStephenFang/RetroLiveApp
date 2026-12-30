@@ -121,8 +121,11 @@ struct ContentView: View {
     @State private var showsPairingScanner = false
     @State private var browserItem: InAppBrowserItem?
 
+    @State private var showsQueue = false
+    @State private var assetDays: [AssetDay] = []
+
     private let assetGridColumns = [
-        GridItem(.adaptive(minimum: 104), spacing: 8)
+        GridItem(.adaptive(minimum: 104), spacing: 3)
     ]
 
     private enum ImporterTab: Hashable {
@@ -136,7 +139,7 @@ struct ContentView: View {
         .alert(
             L10n.text("error.operation_failed"),
             isPresented: Binding(
-                get: { model.errorMessage != nil },
+                get: { !showsQueue && model.errorMessage != nil },
                 set: { if !$0 { model.errorMessage = nil } }
             )
         ) {
@@ -312,6 +315,12 @@ struct ContentView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.deviceInfo != nil {
                     Menu {
+                        if let device = model.deviceInfo {
+                            Section {
+                                Text(device.modelIdentifier)
+                                Text("iOS \(device.systemVersion)")
+                            }
+                        }
                         Button(L10n.text("common.disconnect")) {
                             model.disconnect()
                         }
@@ -347,8 +356,9 @@ struct ContentView: View {
     }
 
     private var deviceList: some View {
-        Group {
-            if model.cameras.isEmpty {
+        let cameras = model.cameras
+        return Group {
+            if cameras.isEmpty {
                 GeometryReader { geometry in
                     ScrollView {
                         deviceEmptyState
@@ -357,18 +367,9 @@ struct ContentView: View {
                 }
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.text("device.nearby"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(RetroPalette.secondaryInk)
-                            .accessibilityAddTraits(.isHeader)
-
-                        ForEach(model.cameras) { camera in
-                            if camera.id != model.cameras.first?.id {
-                                Divider()
-                            }
-                            deviceRow(camera)
-                        }
+                    VStack(alignment: .leading, spacing: 28) {
+                        cameraSection(cameras.filter { $0.rememberedServiceName != nil }, title: "device.nearby")
+                        cameraSection(cameras.filter { $0.rememberedServiceName == nil }, title: "device.saved_routes")
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -383,25 +384,50 @@ struct ContentView: View {
         }
     }
 
-    private var deviceEmptyState: some View {
-        ContentUnavailableView {
-            Label(L10n.text("device.none.title"), systemImage: "dot.radiowaves.left.and.right")
-        } description: {
-            Text(L10n.text("device.none.quick_start"))
-        } actions: {
-            VStack(spacing: 10) {
-                Button {
-                    showsDeviceConnectionGuide = true
-                } label: {
-                    Text(L10n.text("connection.title"))
+    @ViewBuilder
+    private func cameraSection(_ cameras: [DiscoveredCamera], title: String) -> some View {
+        if !cameras.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.text(title))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(RetroPalette.secondaryInk)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(cameras) { camera in
+                    if camera.id != cameras.first?.id {
+                        Divider().padding(.leading, 58)
+                    }
+                    deviceRow(camera)
                 }
-                .buttonStyle(ImporterPrimaryButtonStyle())
-                .frame(maxWidth: 260)
-
-                cameraInstallationLink
             }
         }
-        .frame(maxWidth: 380)
+    }
+
+    private var deviceEmptyState: some View {
+        VStack(spacing: 24) {
+            RetroLiveOnboardingDiagram()
+            VStack(spacing: 10) {
+                Text(L10n.text("device.none.title"))
+                    .font(.title2.bold())
+                Text(L10n.text("device.none.quick_start"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            VStack(spacing: 2) {
+                Button {
+                    showsPairingScanner = true
+                } label: {
+                    Label(L10n.text("pairing.scan.action"), systemImage: "qrcode.viewfinder")
+                }
+                .buttonStyle(ImporterPrimaryButtonStyle())
+                Button(L10n.text("connection.title")) { showsDeviceConnectionGuide = true }
+                    .frame(minHeight: 44)
+                cameraInstallationLink
+            }
+            .frame(maxWidth: 300)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(maxWidth: 420)
     }
 
     private var deviceConnectionGuide: some View {
@@ -473,22 +499,23 @@ struct ContentView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(rememberedName ?? camera.name)
-                        .font(.headline)
-                        .foregroundStyle(RetroPalette.ink)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(rememberedName ?? camera.name)
+                            .font(.headline)
+                            .lineLimit(1)
+                        if remembered {
+                            Image(systemName: "checkmark")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(L10n.text("device.remembered"))
+                        }
+                    }
 
-                    Text(verbatim: camera.hostDescription)
+                    Text(verbatim: camera.endpointDescription)
                         .font(.caption)
                         .foregroundStyle(RetroPalette.secondaryInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
-
-                    if remembered {
-                        Label(L10n.text("device.remembered"), systemImage: "checkmark")
-                            .font(.caption)
-                            .foregroundStyle(RetroPalette.secondaryInk)
-                    }
                 }
 
                 Spacer(minLength: 8)
@@ -550,7 +577,7 @@ struct ContentView: View {
                     TextField(
                         "",
                         text: $model.pairingCode,
-                        prompt: Text("••••••").foregroundStyle(RetroPalette.secondaryInk.opacity(0.35))
+                        prompt: Text(L10n.text("pairing.code.placeholder")).font(.body).tracking(0)
                     )
                     .font(.largeTitle.weight(.semibold))
                     .tracking(12)
@@ -645,10 +672,6 @@ struct ContentView: View {
                     deviceSummary(device)
                 }
 
-                if !model.visibleQueueItems.isEmpty {
-                    queueSummary
-                }
-
                 if model.assets.isEmpty && !model.isLoadingAssets {
                     Text(L10n.text("asset.none"))
                         .font(.subheadline)
@@ -657,18 +680,64 @@ struct ContentView: View {
                         .padding(.vertical, 48)
                 }
 
-                LazyVGrid(columns: assetGridColumns, spacing: 14) {
-                    ForEach(model.assets) { asset in
-                        assetGridItem(asset)
+                ForEach(assetDays) { day in
+                    Section {
+                        LazyVGrid(columns: assetGridColumns, spacing: 3) {
+                            ForEach(day.assets) { asset in
+                                assetGridItem(asset)
+                            }
+                        }
+                    } header: {
+                        Text(day.title)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .accessibilityAddTraits(.isHeader)
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 3)
             .padding(.top, 12)
             .padding(.bottom, 34)
         }
         .background(RetroPalette.canvas.ignoresSafeArea())
         .refreshable { await model.refreshAssets() }
+        .onChange(of: model.assets, initial: true) {
+            assetDays = AssetDay.sections(for: model.assets)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !model.visibleQueueItems.isEmpty {
+                queueBar(model.visibleQueueItems)
+            }
+        }
+        .sheet(isPresented: $showsQueue) {
+            NavigationStack {
+                queueSummary
+                    .alert(
+                        L10n.text("error.operation_failed"),
+                        isPresented: Binding(
+                            get: { model.errorMessage != nil },
+                            set: { if !$0 { model.errorMessage = nil } }
+                        )
+                    ) {
+                        Button(L10n.text("common.ok"), role: .cancel) {}
+                    } message: {
+                        Text(model.errorMessage ?? "")
+                    }
+                    .navigationTitle(L10n.text("queue.title"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(L10n.text("common.done")) { showsQueue = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .onChange(of: model.visibleQueueItems.isEmpty) {
+            if model.visibleQueueItems.isEmpty { showsQueue = false }
+        }
         .overlay {
             if model.isLoadingAssets && model.assets.isEmpty {
                 ProgressView(L10n.text("asset.loading"))
@@ -676,19 +745,103 @@ struct ContentView: View {
         }
     }
 
-    private var queueSummary: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(L10n.text("queue.title"))
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if model.visibleQueueItems.contains(where: { !$0.status.isTerminal }) {
-                    if model.isQueuePaused {
-                        Button(L10n.text("queue.resume")) { model.resumeQueue() }
-                    } else {
-                        Button(L10n.text("queue.pause")) { model.pauseQueue() }
+    private struct AssetDay: Identifiable {
+        let title: String
+        let id: String
+        var assets: [CameraAssetSummary]
+
+        static func sections(for assets: [CameraAssetSummary]) -> [AssetDay] {
+            let calendar = Calendar.current
+            var days: [AssetDay] = []
+            let parser = ISO8601DateFormatter()
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions.insert(.withFractionalSeconds)
+            var previousDay: Date?
+            for asset in assets {
+                let date = parser.date(from: asset.createdAt) ?? fractional.date(from: asset.createdAt)
+                let day = date.map { calendar.startOfDay(for: $0) }
+                if day == nil || day != previousDay {
+                    let title = day?.formatted(date: .abbreviated, time: .omitted) ?? asset.createdAt
+                    days.append(AssetDay(title: title, id: asset.id, assets: [asset]))
+                    previousDay = day
+                } else {
+                    days[days.count - 1].assets.append(asset)
+                }
+            }
+            return days
+        }
+    }
+
+    private func queueBar(_ items: [ImportQueueItem]) -> some View {
+        let pending = items.filter { !$0.status.isTerminal }
+        let issues = items.filter { $0.status == .failed || $0.status == .needsConfirmation }
+        let current = pending.first(where: { $0.status != .queued }) ?? pending.first
+        let imported = items.filter { $0.status == .imported }.count
+        let preview = current ?? issues.first ?? items.last
+        return HStack(spacing: 12) {
+            Button {
+                showsQueue = true
+            } label: {
+                HStack(spacing: 12) {
+                    if let preview {
+                        RetroPalette.surface
+                            .frame(width: 42, height: 42)
+                            .overlay { assetThumbnail(preview.summary) }
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .accessibilityHidden(true)
                     }
+                    VStack(alignment: .leading, spacing: 3) {
+                        if !issues.isEmpty {
+                            Label(L10n.format("queue.attention", issues.count), systemImage: "exclamationmark.triangle")
+                                .font(.subheadline.weight(.semibold))
+                        } else {
+                            Text(L10n.text("queue.title")).font(.subheadline.weight(.semibold))
+                        }
+                        HStack(spacing: 10) {
+                            if let current {
+                                Text(model.isQueuePaused ? L10n.text("asset.state.paused") : queueStatusTitle(current))
+                                Text("\(items.count - pending.count + 1)/\(items.count)")
+                                    .monospacedDigit()
+                                    .layoutPriority(1)
+                            } else {
+                                Text(L10n.format("queue.imported_count", imported, items.count))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .lineLimit(1)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up").font(.caption.bold())
+                }
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if !pending.isEmpty {
+                Button {
+                    if model.isQueuePaused { model.resumeQueue() } else { model.pauseQueue() }
+                } label: {
+                    Label(L10n.text(model.isQueuePaused ? "queue.resume" : "queue.pause"),
+                          systemImage: model.isQueuePaused ? "play.fill" : "pause.fill")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.regularMaterial)
+    }
+
+    private var queueSummary: some View {
+        List {
+            if model.visibleQueueItems.contains(where: { !$0.status.isTerminal }) {
+                if model.isQueuePaused {
+                    Button(L10n.text("queue.resume")) { model.resumeQueue() }
+                } else {
+                    Button(L10n.text("queue.pause")) { model.pauseQueue() }
                 }
             }
             ForEach(model.visibleQueueItems) { item in
@@ -722,46 +875,28 @@ struct ContentView: View {
                     }
                 }
             }
+            .buttonStyle(.borderless)
             if model.visibleQueueItems.contains(where: { $0.status == .imported || $0.status == .cancelled }) {
                 Button(L10n.text("queue.clear_finished")) { model.clearFinishedQueueItems() }
                     .font(.caption.bold())
             }
         }
-        .padding(16)
-        .background(
-            RetroPalette.surface,
-            in: RoundedRectangle(cornerRadius: 16)
-        )
     }
 
     private func deviceSummary(_ device: CameraDeviceInfo) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(device.deviceName)
-                .font(.title.weight(.semibold))
+                .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
-
-            Label(L10n.text("device.connected"), systemImage: "checkmark.circle")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(RetroPalette.success)
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    Text(device.modelIdentifier)
-                    Text("iOS \(device.systemVersion)")
-                    Text(L10n.format("device.asset_count", device.assetCount))
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(device.modelIdentifier)
-                    Text("iOS \(device.systemVersion)")
-                    Text(L10n.format("device.asset_count", device.assetCount))
-                }
+            HStack(spacing: 12) {
+                Text(L10n.text("device.connected"))
+                    .foregroundStyle(RetroPalette.success)
+                Text(L10n.format("device.asset_count", device.assetCount))
+                    .foregroundStyle(.secondary)
             }
             .font(.subheadline)
-            .foregroundStyle(RetroPalette.secondaryInk)
-
-            Divider()
-                .padding(.top, 4)
         }
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -778,57 +913,45 @@ struct ContentView: View {
                 openPreview(asset, state: state)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                RetroPalette.surface
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay { assetThumbnail(asset) }
-                    .overlay(alignment: .top) {
-                        HStack(alignment: .top) {
-                            if asset.hasMotion == true {
-                                Image(systemName: "livephoto")
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(5)
-                                    .background(.black.opacity(0.55), in: Circle())
-                            }
-                            Spacer(minLength: 0)
-                            if model.selectionMode {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(
-                                        Color.white.opacity(canSelect ? 1 : 0.48),
-                                        Color.black.opacity(isSelected ? 1 : 0.55)
-                                    )
-                            }
+            RetroPalette.surface
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { assetThumbnail(asset) }
+                .overlay(alignment: .top) {
+                    HStack(alignment: .top) {
+                        if asset.hasMotion == true {
+                            Image(systemName: "livephoto")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.white)
+                                .padding(5)
+                                .background(.black.opacity(0.55), in: Circle())
                         }
-                        .padding(6)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(RetroPalette.ink, lineWidth: 2)
+                        Spacer(minLength: 0)
+                        if model.selectionMode {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(
+                                    Color.white.opacity(canSelect ? 1 : 0.48),
+                                    Color.black.opacity(isSelected ? 1 : 0.55)
+                                )
                         }
                     }
-
-                Text(formattedGridDate(asset.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(RetroPalette.secondaryInk)
-
-                if state != .available {
-                    Text(state.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(RetroPalette.ink)
-
-                    if case .downloading(let progress) = state {
-                        ProgressView(value: progress)
+                    .padding(6)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(RetroPalette.ink, lineWidth: 2)
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .opacity(isEnabled ? 1 : 0.62)
-            .contentShape(Rectangle())
+                .overlay(alignment: .bottomLeading) {
+                    if state != .available {
+                        assetStatus(state).padding(5)
+                    }
+                }
+                .opacity(isEnabled ? 1 : 0.62)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -903,9 +1026,22 @@ struct ContentView: View {
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
-    private func formattedGridDate(_ value: String) -> String {
-        guard let date = RetroLiveISO8601.date(from: value) else { return value }
-        return date.formatted(date: .numeric, time: .omitted)
+    @ViewBuilder
+    private func assetStatus(_ state: ImporterAssetState) -> some View {
+        Group {
+            switch state {
+            case .imported: Image(systemName: "checkmark")
+            case .needsConfirmation: Image(systemName: "exclamationmark.triangle.fill")
+            case .failed: Image(systemName: "arrow.clockwise")
+            case .downloading(let progress):
+                ProgressView(value: progress).frame(maxWidth: 72).tint(.white)
+            default: Text(state.title).lineLimit(2).minimumScaleFactor(0.75)
+            }
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(5)
+        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 7))
     }
 
     private func queueStatusTitle(_ item: ImportQueueItem) -> String {

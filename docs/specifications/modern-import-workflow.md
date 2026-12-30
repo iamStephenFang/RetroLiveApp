@@ -67,6 +67,14 @@ icon-and-title labels so they remain available in the vertical bar on the
 iPhone Duo outer display. The number of selected assets stays visible even
 when toolbar buttons show only icons.
 
+Preview navigation stacks a localized day above the time. Identify an import
+date used in place of a missing capture date. For imported photos the info
+button or an upward swipe on fitted media opens details below the photo.
+Paging updates both together. The selected info button or a downward swipe
+on fitted media closes details. Zoomed pans move only the image. Keep captions,
+file metadata, location when available, import time and retry accessible.
+Use spacing, alignment and line breaks for metadata without dot separators.
+
 Outside selection mode, tapping a remote asset opens a preview and never starts
 an import. A photo preview loads the full-resolution still. A motion preview may
 show the existing thumbnail while one verified download and assembly pass creates
@@ -80,6 +88,13 @@ RetroLive's import history; deleting a Photos asset makes it disappear from this
 view without altering the history journal.
 
 ## Discover, pair, download, and verify
+
+### Device list
+
+Show the connection diagram when discovery is empty. Follow the
+[QR pairing entry points](qr-code-pairing.md#entry-point).
+Keep camera name and host:port on two lines, with the remembered mark beside
+the name. Distinguish saved routes from nearby services.
 
 ### Technical design
 
@@ -219,7 +234,7 @@ matrix below.
   JPEG, including hemisphere references, for both photo-only and paired imports.
   JPEGs without valid GPS coordinates remain eligible for import.
 - Fetch the current caption from the paired camera just before submission and
-  save it with the import record for the Importer information sheet. A camera
+  save it with the import record for the Importer information panel. A camera
   without the caption route can still import. On iOS 27 or later, also set the
   caption in the Photos creation request for both asset types. This is a
   snapshot taken at import time.
@@ -265,7 +280,11 @@ notImported -> assembling -> ready -> submitting -> imported
   on standard iPhone widths, allow four on wider iPhones, and use additional
   columns when larger devices have enough space. In selection mode the whole
   tile toggles selection and shows a clear checkmark; outside selection mode the
-  same tile retains the existing import or retry action.
+  same tile opens the preview. Group by capture day, with state on the image.
+- Keep the connected camera name, connection status and asset count visible
+  above the grid and model and OS accessible from the device menu. A compact
+  bottom queue summary must surface failures and uncertain results and open
+  the full queue with pause, resume, cancellation, retry and cleanup controls.
 - Keep the main-grid selection control in the trailing navigation area. A preview
   repeats the selection control in its trailing toolbar and keeps import as a
   separate bottom action.

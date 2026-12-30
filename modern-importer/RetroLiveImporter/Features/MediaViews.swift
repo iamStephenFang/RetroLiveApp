@@ -276,7 +276,7 @@ struct StorageAssetPreviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RetroPalette.canvas.ignoresSafeArea())
-        .navigationTitle(title)
+        .toolbar { ToolbarItem(placement: .principal) { PreviewDateTitle(date: item.date) } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -345,11 +345,6 @@ struct StorageAssetPreviewView: View {
             .disabled(isImporting)
             .accessibilityLabel(L10n.text("preview.import"))
         }
-    }
-
-    private var title: String {
-        guard let date = item.date else { return String(item.assetId.prefix(8)) }
-        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private func load() async {
@@ -423,14 +418,50 @@ private enum AssetPreviewPage: Hashable, Identifiable {
         }
     }
 
-    var title: String {
+    var captureDate: Date? {
         switch self {
-        case .remote(let asset):
-            guard let date = RetroLiveISO8601.date(from: asset.createdAt) else { return asset.createdAt }
-            return date.formatted(date: .abbreviated, time: .shortened)
-        case .imported(let item, _):
-            return (item.creationDate ?? item.importedAt).formatted(date: .abbreviated, time: .shortened)
+        case .remote(let asset): RetroLiveISO8601.date(from: asset.createdAt)
+        case .imported(let item, let cameraAsset):
+            item.creationDate ?? cameraAsset.flatMap { RetroLiveISO8601.date(from: $0.createdAt) }
         }
+    }
+
+    var importedItem: ImportedLibraryItem? {
+        if case .imported(let item, _) = self { return item }
+        return nil
+    }
+}
+
+private struct PreviewDateTitle: View {
+    let date: Date?
+    var importedAt: Date?
+
+    var body: some View {
+        if let date = date ?? importedAt {
+            VStack(spacing: 1) {
+                Text(self.date == nil ? L10n.text("library.preview.info.imported") : dayTitle(date))
+                    .font(.subheadline.weight(.semibold))
+                Text(date.formatted(date: self.date == nil ? .numeric : .omitted, time: .shortened))
+                    .font(.caption)
+                    .monospacedDigit()
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private static let relativeDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = .autoupdatingCurrent
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+
+    private func dayTitle(_ date: Date) -> String {
+        Self.relativeDay.string(from: date)
     }
 }
 
@@ -454,11 +485,10 @@ private struct AssetPreviewBrowser: View {
     @State private var actionError: String?
     @State private var sharePayload: AssetSharePayload?
     @State private var sharedResourcesPendingCleanup: [ImportedShareResource] = []
-    @State private var infoItem: ImportedLibraryItem?
+    @State private var showsInfo = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPreparingShare = false
     @State private var isDeleting = false
-    @State private var details: ImportedAssetDetails?
-    @State private var detailsError: String?
 
     init(
         pages: [AssetPreviewPage],
@@ -485,28 +515,29 @@ private struct AssetPreviewBrowser: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(pages) { page in
-                        previewPage(page)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .clipped()
-                            .id(page.id)
-                    }
+            let item = showsInfo ? currentPage?.importedItem : nil
+            let panelHeight = min(geometry.size.height * 0.52, 380)
+            VStack(spacing: 0) {
+                gallery(width: geometry.size.width, height: geometry.size.height - (item == nil ? 0 : panelHeight))
+                if let item {
+                    ImportedAssetInfoPanel(
+                        item: item, captureDate: currentPage?.captureDate, model: libraryModel
+                    )
+                    .id(item.id)
+                    .frame(height: panelHeight)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: scrollPosition, anchor: .center)
-            .scrollIndicators(.hidden)
-            .scrollDisabled(isZoomed || isPreparingShare || isDeleting)
             .clipped()
         }
         .background(RetroPalette.canvas.ignoresSafeArea())
-        .navigationTitle(currentPage?.title ?? "")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                PreviewDateTitle(date: currentPage?.captureDate, importedAt: currentPage?.importedItem?.importedAt)
+            }
             if case .remote(let asset) = currentPage, let cameraModel {
                 ToolbarItem(placement: .topBarTrailing) {
                     selectButton(asset, model: cameraModel)
@@ -528,19 +559,6 @@ private struct AssetPreviewBrowser: View {
         .sheet(item: $sharePayload, onDismiss: removeSharedResources) { payload in
             AssetActivityViewController(payload: payload)
         }
-        .sheet(item: $infoItem) { item in
-            ImportedAssetInfoSheet(
-                item: item,
-                details: details,
-                detailsError: detailsError,
-                onRetry: {
-                    detailsError = nil
-                    Task { await fetchDetails(item) }
-                },
-                onDone: { infoItem = nil }
-            )
-            .task(id: item.id) { await fetchDetails(item) }
-        }
         .alert(
             L10n.text("error.operation_failed"),
             isPresented: Binding(
@@ -554,9 +572,43 @@ private struct AssetPreviewBrowser: View {
         }
         .onChange(of: currentPage) {
             isZoomed = false
+            if currentPage?.importedItem == nil { showsInfo = false }
         }
         .task(id: currentPage) {
             if let currentPage { await loadPreview(currentPage) }
+        }
+    }
+
+    private func gallery(width: CGFloat, height: CGFloat) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(pages) { page in
+                    previewPage(page)
+                        .frame(width: width, height: height)
+                        .clipped()
+                        .id(page.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: scrollPosition, anchor: .center)
+        .scrollIndicators(.hidden)
+        .scrollDisabled(isZoomed || isPreparingShare || isDeleting)
+        .frame(width: width, height: height)
+        .clipped()
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            let delta = drag.translation
+            guard !isZoomed, currentPage?.importedItem != nil,
+                  abs(delta.height) > max(48, abs(delta.width) * 1.5) else { return }
+            setInfoVisible(delta.height < 0)
+        })
+    }
+
+    private func setInfoVisible(_ visible: Bool) {
+        guard !isDeleting, !isPreparingShare else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            showsInfo = visible
         }
     }
 
@@ -722,13 +774,12 @@ private struct AssetPreviewBrowser: View {
         .accessibilityLabel(L10n.text("library.preview.share"))
 
         Button {
-            details = nil
-            detailsError = nil
-            infoItem = item
+            setInfoVisible(!showsInfo)
         } label: {
-            Label(L10n.text("library.preview.info"), systemImage: "info.circle")
+            Label(L10n.text("library.preview.info"), systemImage: showsInfo ? "info.circle.fill" : "info.circle")
         }
-        .disabled(isDeleting)
+        .disabled(isDeleting || isPreparingShare)
+        .accessibilityAddTraits(showsInfo ? .isSelected : [])
         .accessibilityLabel(L10n.text("library.preview.info"))
 
         Button(role: .destructive) {
@@ -779,90 +830,95 @@ private struct AssetPreviewBrowser: View {
         }
     }
 
-    private func fetchDetails(_ item: ImportedLibraryItem) async {
-        do {
-            let itemDetails = try await libraryModel.details(for: item)
-            guard !Task.isCancelled, infoItem == item else { return }
-            details = itemDetails
-        } catch {
-            guard !Task.isCancelled, infoItem == item else { return }
-            detailsError = error.localizedDescription
-        }
-    }
 }
 
-private struct ImportedAssetInfoSheet: View {
+private struct ImportedAssetInfoPanel: View {
     let item: ImportedLibraryItem
-    let details: ImportedAssetDetails?
-    let detailsError: String?
-    let onRetry: () -> Void
-    let onDone: () -> Void
+    let captureDate: Date?
+    let model: ImportedLibraryViewModel
+    @State private var details: ImportedAssetDetails?
+    @State private var detailsError: String?
+    @State private var attempt = 0
 
     var body: some View {
-        NavigationStack {
-            List {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 if let caption = item.caption, !caption.isEmpty {
-                    Section(L10n.text("library.preview.info.caption")) {
-                        Text(caption).textSelection(.enabled)
-                    }
+                    Text(caption)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 20))
                 }
-                Section {
-                    LabeledContent(
-                        L10n.text("library.preview.info.type"),
-                        value: L10n.text(
-                            item.kind == .livePhoto ? "asset.kind.live_photo" : "asset.kind.photo"
-                        )
-                    )
-                    LabeledContent(
-                        L10n.text("library.preview.info.captured"),
-                        value: (item.creationDate ?? item.importedAt)
-                            .formatted(date: .abbreviated, time: .shortened)
-                    )
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let captureDate {
+                            Text(captureDate.formatted(date: .complete, time: .shortened))
+                                .accessibilityLabel(L10n.text("library.preview.info.captured") + ", " +
+                                    captureDate.formatted(date: .complete, time: .shortened))
+                        }
+                        if let details {
+                            Text(details.filename)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if captureDate != nil || details != nil { Divider() }
+                    fileDetails
+                    Divider()
                     LabeledContent(
                         L10n.text("library.preview.info.imported"),
                         value: item.importedAt.formatted(date: .abbreviated, time: .shortened)
                     )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
-
-                Section(L10n.text("library.preview.info.file")) {
-                    fileDetails
-                }
+                .padding(16)
+                .background(RetroPalette.surface, in: RoundedRectangle(cornerRadius: 22))
             }
-            .navigationTitle(L10n.text("library.preview.info"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onDone) {
-                        Label(L10n.text("common.done"), systemImage: "checkmark")
-                    }
-                }
+            .font(.subheadline)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .padding(16)
+        }
+        .task(id: attempt) {
+            do {
+                let value = try await model.details(for: item)
+                guard !Task.isCancelled else { return }
+                details = value
+            } catch {
+                guard !Task.isCancelled else { return }
+                detailsError = error.localizedDescription
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     @ViewBuilder
     private var fileDetails: some View {
+        HStack {
+            Text(L10n.text(item.kind == .livePhoto ? "asset.kind.live_photo" : "asset.kind.photo"))
+                .fontWeight(.medium)
+            Spacer()
+            if let details {
+                Text(details.format)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+            }
+        }
         if let details {
-            LabeledContent(
-                L10n.text("library.preview.info.filename"),
-                value: details.filename
-            )
-            LabeledContent(
-                L10n.text("library.preview.info.format"),
-                value: details.format
-            )
-            LabeledContent(
-                L10n.text("library.preview.info.dimensions"),
-                value: "\(details.pixelWidth) × \(details.pixelHeight)"
-            )
-            LabeledContent(
-                L10n.text("library.preview.info.size"),
-                value: ByteCountFormatter.string(
-                    fromByteCount: details.byteCount,
-                    countStyle: .file
-                )
-            )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    dimensions(details)
+                    fileSize(details)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    dimensions(details)
+                    fileSize(details)
+                }
+            }
+            .foregroundStyle(.secondary)
             if let latitude = details.latitude,
                let longitude = details.longitude {
                 LabeledContent(
@@ -875,7 +931,10 @@ private struct ImportedAssetInfoSheet: View {
                 Label(detailsError, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button(L10n.text("common.retry"), action: onRetry)
+                Button(L10n.text("common.retry")) {
+                    self.detailsError = nil
+                    attempt += 1
+                }
             }
         } else {
             HStack(spacing: 10) {
@@ -884,6 +943,17 @@ private struct ImportedAssetInfoSheet: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func dimensions(_ details: ImportedAssetDetails) -> some View {
+        Text("\(details.pixelWidth) × \(details.pixelHeight)")
+            .accessibilityLabel(L10n.text("library.preview.info.dimensions"))
+            .accessibilityValue("\(details.pixelWidth) × \(details.pixelHeight)")
+    }
+
+    private func fileSize(_ details: ImportedAssetDetails) -> some View {
+        Text(ByteCountFormatter.string(fromByteCount: details.byteCount, countStyle: .file))
+            .fixedSize(horizontal: true, vertical: false)
     }
 
     private func coordinateDescription(latitude: Double, longitude: Double) -> String {

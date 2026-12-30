@@ -5,6 +5,7 @@
 "common.done" = "完成";
 "error.operation_failed" = "操作失敗";
 "app.title" = "RetroLive Importer";
+"device.saved_routes" = "已儲存的位址";
 "device.nearby" = "附近的相機";
 "device.none.title" = "連接你的 RetroLive 相機";
 "device.none.description" = "請確保兩部 iPhone 連接至同一個 Wi-Fi 網絡。";
@@ -59,6 +60,8 @@
 "batch.select_all" = "全選";
 "batch.selected_count" = "已選擇 %d 項";
 "batch.import" = "匯入所選項目";
+"queue.imported_count" = "已匯入 %d/%d 項";
+"queue.attention" = "%d 項需要處理";
 "queue.title" = "匯入佇列";
 "queue.pause" = "暫停";
 "queue.resume" = "繼續";
