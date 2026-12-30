@@ -48,9 +48,11 @@ typedef NS_ENUM(NSInteger, RLVTransferContentLayout) {
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000
     if ([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) {
         self.edgesForExtendedLayout = UIRectEdgeNone;
     }
+#endif
     self.title = NSLocalizedString(@"transfer.title", nil);
     self.view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
     self.statusLabel = [self labelWithFontSize:18.0];

@@ -5,6 +5,7 @@
 #include <CommonCrypto/CommonDigest.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <netinet/in.h>
 #include <sys/select.h>
@@ -81,10 +82,14 @@ static BOOL RLVTransferIsIntegerNumber(id value, long long minimum)
 static BOOL RLVTransferParseUnsignedLongLong(NSString *value, unsigned long long *result)
 {
     if (![value isKindOfClass:[NSString class]] || [value length] == 0) return NO;
-    NSScanner *scanner = [NSScanner scannerWithString:value];
-    [scanner setCharactersToBeSkipped:nil];
     unsigned long long parsed = 0;
-    if (![scanner scanUnsignedLongLong:&parsed] || ![scanner isAtEnd]) return NO;
+    for (NSUInteger index = 0; index < [value length]; index++) {
+        unichar character = [value characterAtIndex:index];
+        if (character < '0' || character > '9') return NO;
+        unsigned int digit = character - '0';
+        if (parsed > (ULLONG_MAX - digit) / 10) return NO;
+        parsed = parsed * 10 + digit;
+    }
     if (result) *result = parsed;
     return YES;
 }

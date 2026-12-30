@@ -22,9 +22,11 @@
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000
     if ([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) {
         self.edgesForExtendedLayout = UIRectEdgeNone;
     }
+#endif
     UIColor *backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
     self.tableView.backgroundColor = backgroundColor;
     // UITableViewStyleGrouped installs a textured background view on iOS 6,

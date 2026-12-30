@@ -56,9 +56,11 @@ static BOOL RLVReceiveIsSixDigitCode(NSString *value)
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000
     if ([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) {
         self.edgesForExtendedLayout = UIRectEdgeNone;
     }
+#endif
     UIColor *backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
     self.view.backgroundColor = backgroundColor;
 
@@ -419,7 +421,7 @@ static BOOL RLVReceiveIsSixDigitCode(NSString *value)
     cell.textLabel.text = [self dateStringForDate:summary.createdAt];
     cell.detailTextLabel.text = [self detailTextForSummary:summary];
     cell.selectionStyle = ([self.localAssetIds containsObject:summary.assetId] ||
-        self.importingAssetId != nil) ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
+        self.importingAssetId != nil) ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleBlue;
     return cell;
 }
 
