@@ -85,7 +85,9 @@ action in the preview.
 The imported library requests read access only in response to the user opening
 the library and choosing to grant access. It fetches only local identifiers from
 RetroLive's import history; deleting a Photos asset makes it disappear from this
-view without altering the history journal.
+view without altering the history journal. A limited selection or a missing
+fetch result must not clear duplicate protection. An explicit deletion in the
+Importer clears the record only after Photos confirms deletion.
 
 ## Discover, pair, download, and verify
 

@@ -140,9 +140,8 @@ final class ImportedLibraryViewModel: ObservableObject {
             result.enumerateObjects { asset, _, _ in
                 fetchedAssets[asset.localIdentifier] = asset
             }
-            for record in records where fetchedAssets[record.localIdentifier] == nil {
-                try await history.removeRecord(for: record.assetId)
-            }
+            // Visibility can change with limited access. Only an explicit
+            // successful deletion in this app clears duplicate protection.
             assetsByIdentifier = fetchedAssets
             items = records.compactMap { record in
                 guard let asset = fetchedAssets[record.localIdentifier] else { return nil }
