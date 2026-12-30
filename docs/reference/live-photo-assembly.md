@@ -34,6 +34,11 @@ Input and output directories are separate. Assembly may copy, crop, remux, or
 encode generated resources, but it never edits or moves a file under the
 verified download cache.
 
+Each newly committed assembly records its input Manifest alongside the paired
+media. Online reuse requires a matching source, including both media hashes
+and the selected still time. An older assembly without this record can still
+be imported on its own from local storage when no download remains.
+
 ## Paired-media contract
 
 - The generated JPEG and MOV contain the same content identifier, derived from

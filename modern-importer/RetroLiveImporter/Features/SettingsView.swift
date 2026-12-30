@@ -76,6 +76,7 @@ private struct ImporterStorageSettingsView: View {
     @State private var confirmsCacheCleanup = false
 
     var body: some View {
+        let protectedIds = model.activeQueueAssetIds
         List {
             Section {
                 SettingsPageHeader(
@@ -115,12 +116,12 @@ private struct ImporterStorageSettingsView: View {
                             StorageAssetPreviewView(
                                 model: model,
                                 item: item,
-                                thumbnail: model.storageThumbnailImages[item.assetId]
+                                thumbnail: model.storageThumbnailImages[item.thumbnailKey]
                             )
                         } label: {
                             photoStorageRow(item)
                         }
-                        .deleteDisabled(item.isInActiveQueue)
+                        .deleteDisabled(protectedIds.contains(item.assetId) || model.isCleaningCache)
                     }
                     .onDelete { offsets in
                         let current = model.photoStorageItems
@@ -179,7 +180,7 @@ private extension ImporterStorageSettingsView {
                 .foregroundStyle(RetroPalette.ink)
         }
         .padding(.vertical, 2)
-        .task(id: item.id) {
+        .task(id: item.thumbnailKey) {
             await model.loadStorageThumbnail(for: item)
         }
         .accessibilityElement(children: .combine)
@@ -190,7 +191,7 @@ private extension ImporterStorageSettingsView {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemFill))
-            if let image = model.storageThumbnailImages[item.assetId] {
+            if let image = model.storageThumbnailImages[item.thumbnailKey] {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

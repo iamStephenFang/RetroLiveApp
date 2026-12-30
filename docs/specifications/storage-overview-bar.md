@@ -98,7 +98,7 @@ Layout rules:
   in the combined cache figure.
 - Tapping a row pushes `StorageAssetPreviewView`, which loads the cached photo
   full-screen with the same pinch/double-tap zoom as the library preview; when
-  a committed assembly exists, it requests and plays the paired
+  the committed assembly matches the cached source revision, it requests and plays the paired
   `paired-photo.jpg` / `paired-video.mov` as a Live Photo.
 - The preview's bottom action imports that photo straight from the cached
   files (`ImporterViewModel.importCachedPhoto(_:)`), without downloading it

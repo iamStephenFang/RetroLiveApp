@@ -1,6 +1,6 @@
 import Foundation
 
-struct ManifestV1: Decodable, Sendable {
+struct ManifestV1: Codable, Equatable, Sendable {
     let schemaVersion: Int
     let assetId: String
     let createdAt: Date
@@ -11,19 +11,19 @@ struct ManifestV1: Decodable, Sendable {
     let motion: MotionResource?
     let thumbnail: MediaResource?
 
-    struct MediaResource: Decodable, Sendable {
+    struct MediaResource: Codable, Equatable, Sendable {
         let byteLength: Int64
         let sha256: String
     }
 
-    struct ImageResource: Decodable, Sendable {
+    struct ImageResource: Codable, Equatable, Sendable {
         let width: Int
         let height: Int
         let byteLength: Int64
         let sha256: String
     }
 
-    struct MotionResource: Decodable, Sendable {
+    struct MotionResource: Codable, Equatable, Sendable {
         let width: Int
         let height: Int
         let durationSeconds: Double

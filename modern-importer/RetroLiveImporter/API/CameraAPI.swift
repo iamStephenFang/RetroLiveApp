@@ -310,7 +310,8 @@ actor CameraAPIClient {
 
     func manifestData(assetId: String) async throws -> Data {
         guard UUID(uuidString: assetId) != nil else { throw CameraAPIError.notFound }
-        let request = try authorizedRequest(path: "assets/\(assetId)/manifest")
+        var request = try authorizedRequest(path: "assets/\(assetId)/manifest")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
         return data
@@ -358,6 +359,7 @@ actor CameraAPIClient {
             throw CameraAPIError.notFound
         }
         var request = try authorizedRequest(path: "assets/\(assetId)/\(resource)")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         if let rangeStart, rangeStart > 0 {
             request.setValue("bytes=\(rangeStart)-", forHTTPHeaderField: "Range")
         }

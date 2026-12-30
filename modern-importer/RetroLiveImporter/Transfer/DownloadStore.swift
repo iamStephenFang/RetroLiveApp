@@ -12,10 +12,12 @@ struct CachedAsset: Sendable {
 struct CachedAssetStorageEntry: Equatable, Sendable {
     let assetId: String
     let bytes: Int64
-    let createdAt: Date?
-    let hasMotion: Bool
+    let manifest: ManifestV1?
     let photoURL: URL
-    let aspectRatio: ManifestV1.AspectRatio?
+
+    var createdAt: Date? { manifest?.createdAt }
+    var hasMotion: Bool { manifest?.motion != nil }
+    var aspectRatio: ManifestV1.AspectRatio? { manifest?.aspectRatio }
 }
 
 enum DownloadStoreError: Error, LocalizedError, Equatable {
@@ -47,6 +49,12 @@ enum DownloadStoreError: Error, LocalizedError, Equatable {
     }
 }
 
+/// The exact camera response used for both capacity planning and transfer.
+struct DownloadSource: Sendable {
+    let manifest: ManifestV1
+    fileprivate let data: Data
+}
+
 actor DownloadStore {
     typealias ProgressHandler = @Sendable (Double) -> Void
 
@@ -72,13 +80,13 @@ actor DownloadStore {
         self.fileManager = fileManager
     }
 
-    func cachedAsset(assetId: String) throws -> CachedAsset? {
+    func cachedAsset(assetId: String, revalidate: Bool = false) throws -> CachedAsset? {
         guard UUID(uuidString: assetId) != nil else {
             throw DownloadStoreError.invalidAssetIdentifier
         }
         let directory = assetsURL.appendingPathComponent(assetId, isDirectory: true)
         guard fileManager.fileExists(atPath: directory.path) else { return nil }
-        if let cached = validatedAssets[assetId], cached.directoryURL == directory {
+        if !revalidate, let cached = validatedAssets[assetId], cached.directoryURL == directory {
             return cached
         }
         do {
@@ -93,27 +101,34 @@ actor DownloadStore {
     }
 
     func download(
-        summary: CameraAssetSummary,
+        source: DownloadSource,
         api: CameraAPIClient,
         progress: @escaping ProgressHandler = { _ in }
     ) async throws -> CachedAsset {
-        if let cached = try cachedAsset(assetId: summary.assetId) {
+        let manifest = source.manifest
+        guard activeAssetIds.insert(manifest.assetId).inserted else {
+            throw DownloadStoreError.invalidAssetIdentifier
+        }
+        defer { activeAssetIds.remove(manifest.assetId) }
+        try ensureDirectories()
+        let cached = try cachedAsset(assetId: manifest.assetId, revalidate: true)
+        if let cached, cached.manifest == manifest {
             progress(1)
             return cached
         }
-        guard activeAssetIds.insert(summary.assetId).inserted else {
-            throw DownloadStoreError.invalidAssetIdentifier
-        }
-        defer { activeAssetIds.remove(summary.assetId) }
-        try ensureDirectories()
-        let manifestData = try await api.manifestData(assetId: summary.assetId)
-        let manifest = try parser.parse(manifestData)
-        guard manifest.assetId == summary.assetId else {
-            throw DownloadStoreError.assetIdentifierMismatch
-        }
 
-        let staging = temporaryURL.appendingPathComponent(summary.assetId, isDirectory: true)
-        try prepareStaging(staging, manifestData: manifestData)
+        let staging = temporaryURL.appendingPathComponent(manifest.assetId, isDirectory: true)
+        try prepareStaging(staging, manifestData: source.data)
+        // Frame selection changes only metadata. Stage links to unchanged, verified
+        // resources so the previous snapshot stays available until commit.
+        if let cached {
+            if cached.manifest.photo == manifest.photo {
+                stageExistingResource(cached.photoURL, in: staging)
+            }
+            if let motionURL = cached.motionURL, cached.manifest.motion?.sha256 == manifest.motion?.sha256 {
+                stageExistingResource(motionURL, in: staging)
+            }
+        }
         progress(0.05)
 
         let totalBytes = Double(manifest.photo.byteLength) + Double(manifest.motion?.byteLength ?? 0)
@@ -145,9 +160,10 @@ actor DownloadStore {
         // The resource downloads have already verified length and hash.
         let finalURL = assetsURL.appendingPathComponent(manifest.assetId, isDirectory: true)
         if fileManager.fileExists(atPath: finalURL.path) {
-            try fileManager.removeItem(at: finalURL)
+            _ = try fileManager.replaceItemAt(finalURL, withItemAt: staging)
+        } else {
+            try fileManager.moveItem(at: staging, to: finalURL)
         }
-        try fileManager.moveItem(at: staging, to: finalURL)
         let committed = CachedAsset(
             manifest: manifest,
             directoryURL: finalURL,
@@ -193,10 +209,8 @@ actor DownloadStore {
                 CachedAssetStorageEntry(
                     assetId: assetId,
                     bytes: bytes,
-                    createdAt: manifest?.createdAt,
-                    hasMotion: manifest?.motion != nil,
-                    photoURL: directory.appendingPathComponent("photo.jpg"),
-                    aspectRatio: manifest?.aspectRatio
+                    manifest: manifest,
+                    photoURL: directory.appendingPathComponent("photo.jpg")
                 )
             )
         }
@@ -221,14 +235,6 @@ actor DownloadStore {
         try capacityOverview().available
     }
 
-    func cachedResourceBytes(assetId: String) throws -> Int64? {
-        guard UUID(uuidString: assetId) != nil else { return nil }
-        let directory = assetsURL.appendingPathComponent(assetId, isDirectory: true)
-        guard fileManager.fileExists(atPath: directory.path) else { return nil }
-        _ = try cachedAsset(assetId: assetId)
-        return try directorySize(directory)
-    }
-
     func removeAllCachedAssets(excluding protectedAssetIds: Set<String>) throws {
         let protected = protectedAssetIds.union(activeAssetIds)
         for directory in try childDirectories(at: assetsURL) {
@@ -251,6 +257,22 @@ actor DownloadStore {
         }
     }
 
+    func currentManifest(assetId: String, api: CameraAPIClient) async throws -> DownloadSource {
+        let data = try await api.manifestData(assetId: assetId)
+        let manifest = try parser.parse(data)
+        guard manifest.assetId == assetId else {
+            throw DownloadStoreError.assetIdentifierMismatch
+        }
+        return DownloadSource(manifest: manifest, data: data)
+    }
+
+    private func stageExistingResource(_ source: URL, in staging: URL) {
+        let destination = staging.appendingPathComponent(source.lastPathComponent)
+        guard !fileManager.fileExists(atPath: destination.path) else { return }
+        // If linking is unavailable, downloadResource will fetch the file normally.
+        try? fileManager.linkItem(at: source, to: destination)
+    }
+
     private func downloadResource(
         assetId: String,
         endpoint: String,
@@ -262,25 +284,22 @@ actor DownloadStore {
     ) async throws {
         let partialURL = destination.appendingPathExtension("partial")
         if fileManager.fileExists(atPath: destination.path) {
-            guard try fileSize(destination) == expectedLength,
-                  try sha256(destination) == expectedHash else {
-                try fileManager.removeItem(at: destination)
-                return try await downloadResource(
-                    assetId: assetId,
-                    endpoint: endpoint,
-                    destination: destination,
-                    expectedLength: expectedLength,
-                    expectedHash: expectedHash,
-                    api: api,
-                    progress: progress
-                )
+            if try fileSize(destination) == expectedLength, try sha256(destination) == expectedHash {
+                progress(expectedLength)
+                return
             }
-            progress(expectedLength)
-            return
+            try fileManager.removeItem(at: destination)
         }
 
         var offset = (try? fileSize(partialURL)) ?? 0
-        if offset > expectedLength {
+        // A cancellation after the final write must not leave a permanent
+        // bytes=<length>- request, which the camera rejects with 416.
+        if offset == expectedLength, offset > 0, try sha256(partialURL) == expectedHash {
+            try fileManager.moveItem(at: partialURL, to: destination)
+            progress(expectedLength)
+            return
+        }
+        if offset >= expectedLength, offset > 0 {
             try fileManager.removeItem(at: partialURL)
             offset = 0
         }
@@ -308,7 +327,9 @@ actor DownloadStore {
             }
         } else if http.statusCode == 200 {
             offset = 0
-            try? fileManager.removeItem(at: partialURL)
+            if fileManager.fileExists(atPath: partialURL.path) {
+                try fileManager.removeItem(at: partialURL)
+            }
         }
         let responseLength = http.expectedContentLength
         let expectedResponseLength = expectedLength - offset

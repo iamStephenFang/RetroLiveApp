@@ -149,6 +149,9 @@ final class ImporterViewModel: ObservableObject {
     private let queueStore: ImportQueueStore
     private let rememberedDeviceStore: any RememberedDeviceStoring
     private let urlSession: URLSession
+    @Published private var localImportIds: Set<String> = []
+    @Published private(set) var isCleaningCache = false
+    @Published private(set) var thumbnailRevision = 0
     private var loadingThumbnailIds: Set<String> = []
     private var failedThumbnailIds: Set<String> = []
     private var assetAspectRatios: [String: ManifestV1.AspectRatio] = [:]
@@ -211,7 +214,7 @@ final class ImporterViewModel: ObservableObject {
     }
 
     var activeQueueAssetIds: Set<String> {
-        Set(queueItems.filter { !$0.status.isTerminal }.map { $0.summary.assetId })
+        Set(queueItems.lazy.filter { !$0.status.isTerminal }.map { $0.summary.assetId }).union(localImportIds)
     }
 
     func startDiscovery() {
@@ -235,6 +238,8 @@ final class ImporterViewModel: ObservableObject {
         assets = []
         assetStates = [:]
         thumbnailImages = [:]
+        loadingThumbnailIds.removeAll()
+        failedThumbnailIds.removeAll()
         assetAspectRatios = [:]
         selectionMode = false
         selectedAssetIds = []
@@ -427,27 +432,23 @@ final class ImporterViewModel: ObservableObject {
         guard thumbnailImages[summary.assetId] == nil,
               !loadingThumbnailIds.contains(summary.assetId),
               !failedThumbnailIds.contains(summary.assetId), let api else { return }
+        let revision = thumbnailRevision
         loadingThumbnailIds.insert(summary.assetId)
-        defer { loadingThumbnailIds.remove(summary.assetId) }
+        defer {
+            if self.api === api, revision == thumbnailRevision { loadingThumbnailIds.remove(summary.assetId) }
+        }
         for attempt in 0..<2 {
             do {
-                let image: UIImage?
-                if let cached = try? await downloadStore.cachedAsset(assetId: summary.assetId) {
-                    let photoURL = cached.photoURL
-                    image = try await Task.detached(priority: .utility) {
-                        let data = try Data(contentsOf: photoURL, options: .mappedIfSafe)
-                        return Self.downsampledThumbnail(from: data)
-                    }.value
-                } else {
-                    let data = try await api.previewData(for: summary)
-                    image = await Task.detached(priority: .utility) {
-                        Self.downsampledThumbnail(from: data)
-                    }.value
-                }
+                let data = try await api.previewData(for: summary)
+                let image = await Task.detached(priority: .utility) {
+                    Self.downsampledThumbnail(from: data)
+                }.value
+                guard self.api === api, revision == thumbnailRevision, !Task.isCancelled else { return }
                 guard let image else { throw CameraAPIError.invalidPayload("thumbnail") }
                 thumbnailImages[summary.assetId] = image
                 return
             } catch {
+                guard self.api === api, revision == thumbnailRevision, !Task.isCancelled else { return }
                 if attempt == 0 {
                     try? await Task.sleep(for: .milliseconds(300))
                     continue
@@ -464,42 +465,37 @@ final class ImporterViewModel: ObservableObject {
             return cachedAsset.manifest.aspectRatio
         }
         guard let api else { throw CameraAPIError.unauthorized }
-        let manifest = try ManifestParser().parse(
-            try await api.manifestData(assetId: summary.assetId)
-        )
+        let manifest = try await downloadStore.currentManifest(assetId: summary.assetId, api: api).manifest
+        guard self.api === api else { throw CancellationError() }
         assetAspectRatios[summary.assetId] = manifest.aspectRatio
         return manifest.aspectRatio
     }
 
     func previewImage(for summary: CameraAssetSummary) async throws -> UIImage {
         let aspectRatio = try await aspectRatio(for: summary)
-        let image: UIImage?
+        guard let api else { throw CameraAPIError.unauthorized }
+        let data: Data
         if let cached = try await downloadStore.cachedAsset(assetId: summary.assetId),
-           let cachedImage = await Task.detached(priority: .userInitiated, operation: {
-               UIImage(contentsOfFile: cached.photoURL.path)
-           }).value {
-            image = cachedImage
+           try await downloadStore.currentManifest(assetId: summary.assetId, api: api)
+               .manifest.photo == cached.manifest.photo {
+            let url = cached.photoURL
+            data = try await Task.detached(priority: .userInitiated) {
+                try Data(contentsOf: url, options: .mappedIfSafe)
+            }.value
         } else {
-            guard let api else { throw CameraAPIError.unauthorized }
-            let data = try await api.photoData(for: summary)
-            guard let remoteImage = await Task.detached(priority: .userInitiated, operation: {
-                UIImage(data: data)
-            }).value else {
-                throw CameraAPIError.invalidPayload("photo")
-            }
-            image = remoteImage
+            data = try await api.photoData(for: summary)
         }
-        guard let image else { throw CameraAPIError.invalidPayload("photo") }
-        return await Task.detached(priority: .userInitiated, operation: {
-            ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
-        }).value
+        return try await Task.detached(priority: .userInitiated) {
+            guard let image = UIImage(data: data) else { throw CameraAPIError.invalidPayload("photo") }
+            return ImageFraming.croppedImage(image, aspectRatio: aspectRatio)
+        }.value
     }
 
     func livePhotoPreview(for summary: CameraAssetSummary) async throws -> RemoteLivePhotoPreview {
         guard summary.hasMotion == true else { throw LivePhotoAssemblyError.missingVideoTrack }
         guard let api else { throw CameraAPIError.unauthorized }
-        try await requireSufficientStorage(for: [summary], api: api)
-        let cached = try await downloadStore.download(summary: summary, api: api)
+        let source = try await prepareDownload(for: summary, api: api)
+        let cached = try await downloadStore.download(source: source, api: api)
         try Task.checkCancellation()
         assetAspectRatios[summary.assetId] = cached.manifest.aspectRatio
         let assembled = try await preparedAssembly(for: cached)
@@ -572,8 +568,11 @@ final class ImporterViewModel: ObservableObject {
             let loaded = try await api.allAssets()
             guard generation == connectionGeneration, self.api === api else { return }
             assets = loaded
-            let loadedIds = Set(loaded.map(\.assetId))
-            thumbnailImages = thumbnailImages.filter { loadedIds.contains($0.key) }
+            // The list has no edit version. An explicit reload must also refresh
+            // visible cells whose IDs did not change.
+            thumbnailImages.removeAll()
+            loadingThumbnailIds.removeAll()
+            thumbnailRevision &+= 1
             failedThumbnailIds.removeAll()
             for summary in loaded {
                 if try await history.record(for: summary.assetId) != nil {
@@ -669,7 +668,13 @@ final class ImporterViewModel: ObservableObject {
                     selectionMode = false
                     return
                 }
-                let preflight = try await storagePreflight(for: runnable, api: api)
+                var manifests: [ManifestV1] = []
+                for summary in runnable {
+                    try Task.checkCancellation()
+                    let source = try await downloadStore.currentManifest(assetId: summary.assetId, api: api)
+                    manifests.append(source.manifest)
+                }
+                let preflight = try await storagePreflight(for: manifests)
                 lastPreflight = preflight
                 await refreshStorageOverview()
                 guard preflight.isSufficient else {
@@ -681,6 +686,9 @@ final class ImporterViewModel: ObservableObject {
                     return
                 }
                 let now = Date()
+                let protectedIds = activeQueueAssetIds
+                runnable.removeAll { protectedIds.contains($0.assetId) }
+                guard !runnable.isEmpty, self.api === api, deviceInfo?.deviceId == deviceId else { return }
                 let newItems = runnable.map {
                     ImportQueueItem(deviceId: deviceId, summary: $0, enqueuedAt: now, updatedAt: now)
                 }
@@ -704,32 +712,23 @@ final class ImporterViewModel: ObservableObject {
         }
     }
 
-    private func storagePreflight(
-        for summaries: [CameraAssetSummary],
-        api: CameraAPIClient
-    ) async throws -> ImportStoragePreflight {
+    private func storagePreflight(for manifests: [ManifestV1]) async throws -> ImportStoragePreflight {
         var additionalDownloadBytes: Int64 = 0
         var additionalAssemblyBytes: Int64 = 0
         var peakAttemptBytes: Int64 = 0
-        let parser = ManifestParser()
-        for summary in summaries {
-            let manifest: ManifestV1
-            if let cached = try await downloadStore.cachedAsset(assetId: summary.assetId) {
-                manifest = cached.manifest
-            } else {
-                manifest = try parser.parse(try await api.manifestData(assetId: summary.assetId))
-                additionalDownloadBytes = ImportStoragePreflight.clampedAdd(
-                    additionalDownloadBytes,
-                    manifest.photo.byteLength,
-                    manifest.motion?.byteLength ?? 0
-                )
-            }
+        for manifest in manifests {
+            let cached = try await downloadStore.cachedAsset(assetId: manifest.assetId)
+            additionalDownloadBytes = ImportStoragePreflight.clampedAdd(
+                additionalDownloadBytes,
+                cached?.manifest.photo == manifest.photo ? 0 : manifest.photo.byteLength,
+                cached?.manifest.motion?.sha256 == manifest.motion?.sha256 ? 0 : (manifest.motion?.byteLength ?? 0)
+            )
             let sourceBytes = ImportStoragePreflight.clampedAdd(
                 manifest.photo.byteLength,
                 manifest.motion?.byteLength ?? 0
             )
             if manifest.motion != nil {
-                if !(await assembler.hasCommittedAssembly(assetId: summary.assetId)) {
+                if !(await assembler.hasCommittedAssembly(for: manifest)) {
                     additionalAssemblyBytes = ImportStoragePreflight.clampedAdd(
                         additionalAssemblyBytes,
                         sourceBytes
@@ -818,6 +817,7 @@ final class ImporterViewModel: ObservableObject {
 
     func retryQueueItem(_ id: UUID) {
         guard let index = queueItems.firstIndex(where: { $0.id == id }),
+              !localImportIds.contains(queueItems[index].summary.assetId),
               queueItems[index].status == .failed || queueItems[index].status == .cancelled,
               !pendingQueuePersistenceItemIds.contains(id) else { return }
         let previous = queueItems[index]
@@ -945,40 +945,25 @@ final class ImporterViewModel: ObservableObject {
                 try await setQueueStatus(id, .needsConfirmation)
                 return
             }
-            try await requireSufficientStorage(for: [summary], api: api)
+            let source = try await prepareDownload(for: summary, api: api)
             try await setQueueStatus(id, .downloading, progress: 0)
-            let cached = try await downloadStore.download(summary: summary, api: api) { [weak self] progress in
+            let validated = try await downloadStore.download(source: source, api: api) { [weak self] progress in
                 Task { @MainActor in self?.setQueueProgress(id, progress: progress) }
             }
             try Task.checkCancellation()
             try await setQueueStatus(id, .verifying, progress: 1)
-            guard let validated = try await downloadStore.cachedAsset(assetId: summary.assetId) else {
-                throw DownloadStoreError.missingResource(summary.assetId)
-            }
-            let kind: ImportedAssetKind
-            let photoURL: URL
-            let pairedVideoURL: URL?
             if validated.motionURL != nil {
                 try await setQueueStatus(id, .assembling, progress: 1)
-                let assembled = try await preparedAssembly(for: validated)
-                guard let videoURL = assembled.pairedVideoURL else {
-                    throw LivePhotoAssemblyError.missingVideoTrack
-                }
-                kind = .livePhoto
-                photoURL = assembled.photoURL
-                pairedVideoURL = videoURL
             } else {
-                kind = .photo
-                photoURL = cached.photoURL
-                pairedVideoURL = nil
                 try await setQueueStatus(id, .cached, progress: 1)
             }
+            let resources = try await importResources(for: validated)
             try Task.checkCancellation()
             try await setQueueStatus(id, .authorizing, progress: 1)
             try await photoImporter.authorizeForAdditions()
             let caption = try await api.caption(assetId: summary.assetId)
             try Task.checkCancellation()
-            guard try await history.beginSubmission(assetId: summary.assetId, kind: kind) else {
+            guard try await history.beginSubmission(assetId: summary.assetId, kind: resources.kind) else {
                 try await setQueueStatus(
                     id,
                     try await history.record(for: summary.assetId) == nil ? .needsConfirmation : .imported,
@@ -988,23 +973,8 @@ final class ImporterViewModel: ObservableObject {
             }
             submissionStarted = true
             try await setQueueStatus(id, .importing, progress: 1)
-            let captureDate = validated.manifest.createdAt
-            let localIdentifier: String
             do {
-                if let pairedVideoURL {
-                    localIdentifier = try await photoImporter.importLivePhoto(
-                        photoURL: photoURL,
-                        pairedVideoURL: pairedVideoURL,
-                        captureDate: captureDate,
-                        caption: caption
-                    )
-                } else {
-                    localIdentifier = try await photoImporter.importPhoto(
-                        photoURL: photoURL,
-                        captureDate: captureDate,
-                        caption: caption
-                    )
-                }
+                try await submitToPhotos(resources, assetId: summary.assetId, caption: caption)
             } catch let error as PhotoLibraryImportError {
                 switch error {
                 case .permissionDenied, .photoKitFailed:
@@ -1015,19 +985,6 @@ final class ImporterViewModel: ObservableObject {
                     try await setQueueStatus(id, .needsConfirmation)
                     return
                 }
-            }
-            do {
-                try await history.save(ImportRecord(
-                    assetId: summary.assetId,
-                    localIdentifier: localIdentifier,
-                    kind: kind,
-                    importedAt: Date(),
-                    caption: caption,
-                    aspectRatio: validated.manifest.aspectRatio
-                ))
-            } catch {
-                try await setQueueStatus(id, .needsConfirmation)
-                return
             }
             submissionStarted = false
             assetStates[summary.assetId] = .imported
@@ -1049,15 +1006,67 @@ final class ImporterViewModel: ObservableObject {
         }
     }
 
-    private func requireSufficientStorage(
-        for summaries: [CameraAssetSummary],
-        api: CameraAPIClient
-    ) async throws {
-        let preflight = try await storagePreflight(for: summaries, api: api)
+    private struct ImportResources {
+        let photoURL: URL
+        let pairedVideoURL: URL?
+        let captureDate: Date
+        let aspectRatio: ManifestV1.AspectRatio?
+
+        var kind: ImportedAssetKind { pairedVideoURL == nil ? .photo : .livePhoto }
+    }
+
+    private func importResources(for cached: CachedAsset) async throws -> ImportResources {
+        if cached.motionURL == nil {
+            return ImportResources(
+                photoURL: cached.photoURL, pairedVideoURL: nil,
+                captureDate: cached.manifest.createdAt, aspectRatio: cached.manifest.aspectRatio
+            )
+        }
+        let assembled = try await preparedAssembly(for: cached)
+        guard let videoURL = assembled.pairedVideoURL else { throw LivePhotoAssemblyError.missingVideoTrack }
+        return ImportResources(
+            photoURL: assembled.photoURL, pairedVideoURL: videoURL,
+            captureDate: cached.manifest.createdAt, aspectRatio: cached.manifest.aspectRatio
+        )
+    }
+
+    /// Both callers reserve the journal before entering this method. A failed
+    /// journal write after PhotoKit success must leave the submission unconfirmed.
+    private func submitToPhotos(_ resources: ImportResources, assetId: String, caption: String?) async throws {
+        let localIdentifier: String
+        if let videoURL = resources.pairedVideoURL {
+            localIdentifier = try await photoImporter.importLivePhoto(
+                photoURL: resources.photoURL,
+                pairedVideoURL: videoURL,
+                captureDate: resources.captureDate,
+                caption: caption
+            )
+        } else {
+            localIdentifier = try await photoImporter.importPhoto(
+                photoURL: resources.photoURL,
+                captureDate: resources.captureDate,
+                caption: caption
+            )
+        }
+        try await history.save(ImportRecord(
+            assetId: assetId,
+            localIdentifier: localIdentifier,
+            kind: resources.kind,
+            importedAt: Date(),
+            caption: caption,
+            aspectRatio: resources.aspectRatio
+        ))
+    }
+
+    private func prepareDownload(for summary: CameraAssetSummary, api: CameraAPIClient) async throws -> DownloadSource {
+        let source = try await downloadStore.currentManifest(assetId: summary.assetId, api: api)
+        let preflight = try await storagePreflight(for: [source.manifest])
         lastPreflight = preflight
         guard preflight.isSufficient else {
             throw ImportQueueProcessingError.insufficientStorage(preflight)
         }
+        try Task.checkCancellation()
+        return source
     }
 
     private func requireSufficientAssemblyStorage(for cached: CachedAsset) async throws {
@@ -1065,12 +1074,9 @@ final class ImporterViewModel: ObservableObject {
             cached.manifest.photo.byteLength,
             cached.manifest.motion?.byteLength ?? 0
         )
-        let committedBytes = await assembler.hasCommittedAssembly(assetId: cached.manifest.assetId)
-            ? 0
-            : sourceBytes
         let preflight = ImportStoragePreflight(
             requiredAdditionalBytes: ImportStoragePreflight.clampedAdd(
-                committedBytes,
+                sourceBytes,
                 ImportStoragePreflight.clampedMultiply(sourceBytes, by: 2)
             ),
             availableBytes: try await downloadStore.availableCapacity()
@@ -1082,10 +1088,7 @@ final class ImporterViewModel: ObservableObject {
     }
 
     private func preparedAssembly(for cached: CachedAsset) async throws -> AssembledAsset {
-        if let committed = await assembler.committedAssembly(
-            assetId: cached.manifest.assetId,
-            deviceModelIdentifier: cached.manifest.deviceModelIdentifier
-        ) {
+        if let committed = await assembler.committedAssembly(assetId: cached.manifest.assetId, source: cached.manifest) {
             return committed
         }
         try await requireSufficientAssemblyStorage(for: cached)
@@ -1171,10 +1174,10 @@ final class ImporterViewModel: ObservableObject {
                 queueItems.map { ($0.summary.assetId, $0.summary.createdAt) },
                 uniquingKeysWith: { first, _ in first }
             )
-            let activeIds = activeQueueAssetIds
             var itemsById: [String: ImportPhotoStorageItem] = [:]
             for entry in cachedEntries {
                 let assembled = assembledUsage[entry.assetId]
+                let matchesSource = entry.manifest != nil && assembled?.source == entry.manifest
                 itemsById[entry.assetId] = ImportPhotoStorageItem(
                     assetId: entry.assetId,
                     date: entry.createdAt
@@ -1183,25 +1186,25 @@ final class ImporterViewModel: ObservableObject {
                         entry.bytes,
                         assembled?.bytes ?? 0
                     ),
-                    hasMotion: entry.hasMotion || assembled != nil,
+                    hasMotion: entry.hasMotion,
                     photoURL: entry.photoURL,
-                    pairedPhotoURL: assembled?.photoURL,
-                    pairedVideoURL: assembled?.pairedVideoURL,
+                    pairedPhotoURL: matchesSource ? assembled?.photoURL : nil,
+                    pairedVideoURL: matchesSource ? assembled?.pairedVideoURL : nil,
                     aspectRatio: entry.aspectRatio,
-                    isInActiveQueue: activeIds.contains(entry.assetId)
+                    photoRevision: entry.manifest?.photo.sha256
                 )
             }
             for (assetId, entry) in assembledUsage where itemsById[assetId] == nil {
                 itemsById[assetId] = ImportPhotoStorageItem(
                     assetId: assetId,
-                    date: queueDates[assetId].flatMap(RetroLiveISO8601.date(from:)),
+                    date: entry.source?.createdAt ?? queueDates[assetId].flatMap(RetroLiveISO8601.date(from:)),
                     totalBytes: entry.bytes,
                     hasMotion: true,
                     photoURL: entry.photoURL,
                     pairedPhotoURL: entry.photoURL,
                     pairedVideoURL: entry.pairedVideoURL,
-                    aspectRatio: nil,
-                    isInActiveQueue: activeIds.contains(assetId)
+                    aspectRatio: entry.source?.aspectRatio,
+                    photoRevision: entry.source?.photo.sha256
                 )
             }
             photoStorageItems = itemsById.values.sorted { lhs, rhs in
@@ -1210,8 +1213,8 @@ final class ImporterViewModel: ObservableObject {
             }
             importedStorageAssetIds = importedIds
             unconfirmedStorageAssetIds = unconfirmedIds
-            let presentIds = Set(itemsById.keys)
-            storageThumbnailImages = storageThumbnailImages.filter { presentIds.contains($0.key) }
+            let revisions = Set(itemsById.values.map(\.thumbnailKey))
+            storageThumbnailImages = storageThumbnailImages.filter { revisions.contains($0.key) }
             storageOverview = ImportStorageOverview(
                 appBytes: appBytes,
                 managedBytes: ImportStoragePreflight.clampedAdd(
@@ -1256,7 +1259,7 @@ final class ImporterViewModel: ObservableObject {
     }
 
     func loadStorageThumbnail(for item: ImportPhotoStorageItem) async {
-        guard storageThumbnailImages[item.assetId] == nil,
+        guard storageThumbnailImages[item.thumbnailKey] == nil,
               let photoURL = item.photoURL else { return }
         let image = await Task.detached(priority: .utility) {
             guard let data = try? Data(contentsOf: photoURL, options: .mappedIfSafe) else {
@@ -1264,62 +1267,50 @@ final class ImporterViewModel: ObservableObject {
             }
             return Self.downsampledThumbnail(from: data)
         }.value
-        if let image { storageThumbnailImages[item.assetId] = image }
+        if !Task.isCancelled, let image { storageThumbnailImages[item.thumbnailKey] = image }
     }
 
     /// Imports one photo straight from its cached files, without downloading it from the camera again.
     func importCachedPhoto(_ item: ImportPhotoStorageItem) async throws {
         let assetId = item.assetId
-        guard !activeQueueAssetIds.contains(assetId) else { return }
+        guard !isCleaningCache, !activeQueueAssetIds.contains(assetId) else { return }
+        localImportIds.insert(assetId)
+        defer { localImportIds.remove(assetId) }
+        do {
+            try await submitCachedPhoto(item)
+        } catch {
+            await refreshStorageOverview()
+            throw error
+        }
+        await refreshStorageOverview()
+    }
+
+    private func submitCachedPhoto(_ item: ImportPhotoStorageItem) async throws {
+        let assetId = item.assetId
         if try await history.record(for: assetId) != nil {
             assetStates[assetId] = .imported
-            await refreshStorageOverview()
             return
         }
         guard try await history.hasUnconfirmedSubmission(for: assetId) == false else {
             assetStates[assetId] = .needsConfirmation
-            await refreshStorageOverview()
             throw CachedPhotoImportError.unconfirmedSubmission
         }
 
-        let cached = try? await downloadStore.cachedAsset(assetId: assetId)
-        let committed: AssembledAsset?
-        if let cached {
-            committed = await assembler.committedAssembly(
-                assetId: assetId,
-                deviceModelIdentifier: cached.manifest.deviceModelIdentifier
-            )
-        } else {
-            committed = await assembler.committedAssembly(assetId: assetId)
+        let cached = try await downloadStore.cachedAsset(assetId: assetId, revalidate: true)
+        // An assembly-only entry is a supported offline fallback. A failed
+        // verification of a newer download must not silently import an old edit.
+        guard cached != nil || item.photoURL == item.pairedPhotoURL else {
+            throw CachedPhotoImportError.missingFiles
         }
-
-        let kind: ImportedAssetKind
-        let photoURL: URL
-        let pairedVideoURL: URL?
-        let captureDate: Date
-        let aspectRatio: ManifestV1.AspectRatio?
+        let resources: ImportResources
         if let cached {
-            captureDate = cached.manifest.createdAt
-            aspectRatio = cached.manifest.aspectRatio
-            if cached.motionURL != nil {
-                let assembled = try await preparedAssembly(for: cached)
-                guard let videoURL = assembled.pairedVideoURL else {
-                    throw LivePhotoAssemblyError.missingVideoTrack
-                }
-                kind = .livePhoto
-                photoURL = assembled.photoURL
-                pairedVideoURL = videoURL
-            } else {
-                kind = .photo
-                photoURL = cached.photoURL
-                pairedVideoURL = nil
-            }
-        } else if let committed, let videoURL = committed.pairedVideoURL {
-            captureDate = item.date ?? Date()
-            aspectRatio = nil
-            kind = .livePhoto
-            photoURL = committed.photoURL
-            pairedVideoURL = videoURL
+            resources = try await importResources(for: cached)
+        } else if let committed = await assembler.committedAssembly(assetId: assetId),
+                  let videoURL = committed.pairedVideoURL {
+            resources = ImportResources(
+                photoURL: committed.photoURL, pairedVideoURL: videoURL,
+                captureDate: item.date ?? Date(), aspectRatio: item.aspectRatio
+            )
         } else {
             throw CachedPhotoImportError.missingFiles
         }
@@ -1332,47 +1323,18 @@ final class ImporterViewModel: ObservableObject {
             caption = nil
         }
 
-        guard try await history.beginSubmission(assetId: assetId, kind: kind) else {
+        guard try await history.beginSubmission(assetId: assetId, kind: resources.kind) else {
             if try await history.record(for: assetId) != nil {
                 assetStates[assetId] = .imported
             } else {
                 assetStates[assetId] = .needsConfirmation
             }
-            await refreshStorageOverview()
             return
         }
 
         assetStates[assetId] = .importing
         do {
-            let localIdentifier: String
-            if let pairedVideoURL {
-                localIdentifier = try await photoImporter.importLivePhoto(
-                    photoURL: photoURL,
-                    pairedVideoURL: pairedVideoURL,
-                    captureDate: captureDate,
-                    caption: caption
-                )
-            } else {
-                localIdentifier = try await photoImporter.importPhoto(
-                    photoURL: photoURL,
-                    captureDate: captureDate,
-                    caption: caption
-                )
-            }
-            do {
-                try await history.save(ImportRecord(
-                    assetId: assetId,
-                    localIdentifier: localIdentifier,
-                    kind: kind,
-                    importedAt: Date(),
-                    caption: caption,
-                    aspectRatio: aspectRatio
-                ))
-            } catch {
-                assetStates[assetId] = .needsConfirmation
-                await refreshStorageOverview()
-                throw error
-            }
+            try await submitToPhotos(resources, assetId: assetId, caption: caption)
             assetStates[assetId] = .imported
         } catch let error as PhotoLibraryImportError {
             switch error {
@@ -1382,14 +1344,11 @@ final class ImporterViewModel: ObservableObject {
             case .missingPlaceholder:
                 assetStates[assetId] = .needsConfirmation
             }
-            await refreshStorageOverview()
             throw error
         } catch {
             assetStates[assetId] = .needsConfirmation
-            await refreshStorageOverview()
             throw error
         }
-        await refreshStorageOverview()
     }
 
     func deletePhotoStorageItem(_ item: ImportPhotoStorageItem) async {
@@ -1439,6 +1398,9 @@ final class ImporterViewModel: ObservableObject {
     }
 
     private func performCleanup(_ operation: () async throws -> Void) async {
+        guard !isCleaningCache else { return }
+        isCleaningCache = true
+        defer { isCleaningCache = false }
         do {
             try await operation()
             await refreshStorageOverview()

@@ -158,9 +158,10 @@ struct ImportPhotoStorageItem: Identifiable, Equatable, Sendable {
     let pairedPhotoURL: URL?
     let pairedVideoURL: URL?
     let aspectRatio: ManifestV1.AspectRatio?
-    let isInActiveQueue: Bool
+    let photoRevision: String?
 
     var id: String { assetId }
+    var thumbnailKey: String { photoRevision ?? assetId }
 }
 
 struct ImportStoragePreflight: Equatable, Sendable {

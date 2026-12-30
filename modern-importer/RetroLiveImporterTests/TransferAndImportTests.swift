@@ -490,15 +490,11 @@ final class TransferAndImportTests: XCTestCase {
             rootURL: temporary.appendingPathComponent("Downloads"),
             session: session
         )
-        let cached = try await store.download(
-            summary: CameraAssetSummary(
-                assetId: assetId,
-                createdAt: "2026-08-08T10:00:00.000Z",
-                thumbnailURL: nil,
-                manifestURL: "/api/v1/assets/\(assetId)/manifest"
-            ),
-            api: client
-        )
+        func download() async throws -> CachedAsset {
+            let source = try await store.currentManifest(assetId: assetId, api: client)
+            return try await store.download(source: source, api: client)
+        }
+        let cached = try await download()
         XCTAssertEqual(try Data(contentsOf: cached.photoURL), photo)
         XCTAssertNil(cached.motionURL)
         let storageEntries = try await store.verifiedAssetStorageEntries()
@@ -533,6 +529,51 @@ final class TransferAndImportTests: XCTestCase {
         let records = try await history.allRecords()
         XCTAssertEqual(records, [replacement])
 
+        // A filter edit preserves the identifier and can even preserve the file length.
+        let filtered = Data(photo.reversed())
+        let editedManifest = try photoOnlyManifest(assetId: assetId, photo: filtered)
+        MockURLProtocol.handler = { request in
+            if request.url!.path.hasSuffix("/manifest") {
+                return Self.response(request, status: 200, data: editedManifest)
+            }
+            return Self.response(request, status: 200, data: filtered)
+        }
+        let refreshed = try await download()
+        XCTAssertEqual(try Data(contentsOf: refreshed.photoURL), filtered)
+        MockURLProtocol.handler = { request in
+            if request.url!.path.hasSuffix("/manifest") {
+                return Self.response(request, status: 200, data: editedManifest)
+            }
+            XCTFail("Unchanged media should not be downloaded again")
+            throw URLError(.badURL)
+        }
+        _ = try await download()
+
+        // Metadata-only updates must commit a new snapshot without fetching media.
+        var metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: editedManifest) as? [String: Any])
+        metadata["deviceModelIdentifier"] = "TestCamera"
+        let metadataOnly = try JSONSerialization.data(withJSONObject: metadata)
+        MockURLProtocol.handler = { request in
+            guard request.url?.path.hasSuffix("/manifest") == true else {
+                XCTFail("Metadata-only changes should reuse the verified still")
+                throw URLError(.badURL)
+            }
+            return Self.response(request, status: 200, data: metadataOnly)
+        }
+        let relinked = try await download()
+        XCTAssertEqual(relinked.manifest.deviceModelIdentifier, "TestCamera")
+        XCTAssertEqual(try Data(contentsOf: relinked.photoURL), filtered)
+
+        // Interrupted after receiving the last byte but before renaming the partial.
+        try await store.removeCachedAsset(assetId: assetId)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try metadataOnly.write(to: staging.appendingPathComponent("manifest.json"))
+        try filtered.write(to: staging.appendingPathComponent("photo.jpg.partial"))
+        let resumed = try await download()
+        XCTAssertEqual(try Data(contentsOf: resumed.photoURL), filtered)
+        try Data(filtered.reversed()).write(to: resumed.photoURL)
+        let corrupt = try await store.cachedAsset(assetId: assetId, revalidate: true)
+        XCTAssertNil(corrupt, "An in-memory entry cannot mask later file corruption")
         try await store.removeCachedAsset(assetId: assetId)
         let remainingEntries = try await store.verifiedAssetStorageEntries()
         XCTAssertTrue(remainingEntries.isEmpty)
@@ -601,23 +642,26 @@ final class TransferAndImportTests: XCTestCase {
         )
         try await writeTestMovie(to: motionURL, size: CGSize(width: 640, height: 360))
         let assetId = UUID().uuidString.uppercased()
-        let manifest = try ManifestParser().parse(try JSONSerialization.data(withJSONObject: [
-            "schemaVersion": 1,
-            "assetId": assetId,
-            "createdAt": "2026-08-10T00:00:00.000Z",
-            "orientation": 1,
-            "aspectRatio": "4:3",
-            "photo": [
-                "width": 640,
-                "height": 480, "byteLength": 1, "sha256": String(repeating: "0", count: 64)
-            ],
-            "motion": [
-                "durationSeconds": 1.0, "stillImageTimeSeconds": 0.5,
-                "width": 640, "height": 360,
-                "byteLength": 1, "sha256": String(repeating: "0", count: 64)
-            ],
-            "deviceModelIdentifier": "test"
-        ]))
+        func sourceManifest(stillTime: Double) throws -> ManifestV1 {
+            try ManifestParser().parse(try JSONSerialization.data(withJSONObject: [
+                "schemaVersion": 1,
+                "assetId": assetId,
+                "createdAt": "2026-08-10T00:00:00.000Z",
+                "orientation": 1,
+                "aspectRatio": "4:3",
+                "photo": [
+                    "width": 640,
+                    "height": 480, "byteLength": 1, "sha256": String(repeating: "0", count: 64)
+                ],
+                "motion": [
+                    "durationSeconds": 1.0, "stillImageTimeSeconds": stillTime,
+                    "width": 640, "height": 360,
+                    "byteLength": 1, "sha256": String(repeating: "0", count: 64)
+                ],
+                "deviceModelIdentifier": "test"
+            ]))
+        }
+        let manifest = try sourceManifest(stillTime: 0.5)
         let assembler = LivePhotoAssembler(
             rootURL: temporary.appendingPathComponent("assembly", isDirectory: true)
         )
@@ -628,6 +672,9 @@ final class TransferAndImportTests: XCTestCase {
             motionURL: motionURL
         )
         let assembled = try await assembler.assemble(cached)
+        let newFrame = try sourceManifest(stillTime: 0.25)
+        let stale = await assembler.committedAssembly(assetId: assetId, source: newFrame)
+        XCTAssertNil(stale)
         try FileManager.default.removeItem(at: photoURL)
         try FileManager.default.removeItem(at: motionURL)
         let reused = try await assembler.assemble(cached)

@@ -76,7 +76,9 @@ file metadata, location when available, import time and retry accessible.
 Use spacing, alignment and line breaks for metadata without dot separators.
 
 Outside selection mode, tapping a remote asset opens a preview and never starts
-an import. A photo preview loads the full-resolution still. A motion preview may
+an import. A connected photo preview shows the current camera edit, reusing the
+local full-resolution still only when it matches the camera's photo resource.
+A motion preview may
 show the existing thumbnail while one verified download and assembly pass creates
 the valid resource pair for `PHLivePhotoView`, retaining the system press-to-play
 interaction. Import reuses those committed resources and remains an explicit
@@ -131,10 +133,19 @@ temporary session based on an address or service name alone.
 - Keep the saved credential when offline or when an address now belongs to a different device. Offer retry or manual pairing. A rejected credential returns the importer to pairing.
 - DownloadStore owns Application Support/RetroLive/Downloads.
 - Downloads first fetch and parse Manifest V1, then stream photo and optional motion resources into Temporary/{assetId}.
+- A complete partial file that passes length and digest verification is
+  committed without another request. A corrupt complete partial restarts at zero.
 - Existing partial files use Range bytes=N-. A 206 response appends; a 200 response safely restarts that resource.
 - File length and incremental SHA-256 must match the Manifest before the staging directory is atomically moved to Assets/{assetId}.
 - A committed cache entry is reusable only after a fresh validation. Corrupted cache entries are rejected rather than exposed.
-- Original and assembly directories remain separate.
+- Online downloads compare the current camera Manifest against the cached
+  version before reuse. A filter edit replaces changed resources only after
+  verification. A frame-only edit reuses the media and updates the selected time.
+  Explicit imports from Settings use the local snapshot and work offline.
+- Original and assembly directories remain separate. Reuse paired output with
+  a cached source only when its recorded source Manifest matches that source.
+- Cache cleanup and individual deletion protect files in use by a Settings
+  import through completion of the Photos submission.
 
 ### Repository delivery standard
 

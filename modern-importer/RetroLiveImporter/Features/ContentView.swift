@@ -962,7 +962,7 @@ struct ContentView: View {
                 ? L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item")
                 : L10n.text("preview.open")
         )
-        .task(id: asset.assetId) {
+        .task(id: "\(model.thumbnailRevision):\(asset.assetId)") {
             await model.loadThumbnail(for: asset)
         }
     }

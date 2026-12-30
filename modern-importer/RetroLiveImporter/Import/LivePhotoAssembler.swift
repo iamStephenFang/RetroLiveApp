@@ -13,6 +13,7 @@ struct AssembledAsset: Sendable {
 
 /// Storage occupied by one committed assembly directory, with the photo used for previews.
 struct CommittedAssemblyStorageEntry: Equatable, Sendable {
+    let source: ManifestV1?
     let bytes: Int64
     let photoURL: URL
     let pairedVideoURL: URL
@@ -173,10 +174,7 @@ actor LivePhotoAssembler {
 
     func assemble(_ cached: CachedAsset) async throws -> AssembledAsset {
         let assetId = cached.manifest.assetId
-        if let committed = committedAssembly(
-            assetId: assetId,
-            deviceModelIdentifier: cached.manifest.deviceModelIdentifier
-        ) {
+        if let committed = committedAssembly(assetId: assetId, source: cached.manifest) {
             return committed
         }
         guard activeAssetIds.insert(assetId).inserted else {
@@ -250,6 +248,8 @@ actor LivePhotoAssembler {
             pairedVideo = destination
         }
 
+        let sourceData = try PropertyListEncoder().encode(cached.manifest)
+        try sourceData.write(to: staging.appendingPathComponent("source.plist"), options: .atomic)
         let finalURL = assetsRoot.appendingPathComponent(assetId, isDirectory: true)
         if fileManager.fileExists(atPath: finalURL.path) {
             _ = try fileManager.replaceItemAt(
@@ -274,7 +274,7 @@ actor LivePhotoAssembler {
 
     func committedAssembly(
         assetId: String,
-        deviceModelIdentifier: String? = nil
+        source: ManifestV1? = nil
     ) -> AssembledAsset? {
         guard UUID(uuidString: assetId) != nil else { return nil }
         let directory = rootURL
@@ -284,7 +284,8 @@ actor LivePhotoAssembler {
         let videoURL = directory.appendingPathComponent("paired-video.mov")
         guard fileManager.fileExists(atPath: photoURL.path),
               fileManager.fileExists(atPath: videoURL.path) else { return nil }
-        if let deviceModelIdentifier,
+        if let source, recordedSource(in: directory) != source { return nil }
+        if let deviceModelIdentifier = source?.deviceModelIdentifier,
            Self.cameraModelName(for: deviceModelIdentifier) != nil,
            !hasCompleteCameraMetadata(at: photoURL) {
             return nil
@@ -295,6 +296,12 @@ actor LivePhotoAssembler {
             photoURL: photoURL,
             pairedVideoURL: videoURL
         )
+    }
+
+    private func recordedSource(in directory: URL) -> ManifestV1? {
+        let url = directory.appendingPathComponent("source.plist")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? PropertyListDecoder().decode(ManifestV1.self, from: data)
     }
 
     private func hasCompleteCameraMetadata(at photoURL: URL) -> Bool {
@@ -310,8 +317,8 @@ actor LivePhotoAssembler {
         }
     }
 
-    func hasCommittedAssembly(assetId: String) -> Bool {
-        committedAssembly(assetId: assetId) != nil
+    func hasCommittedAssembly(for manifest: ManifestV1) -> Bool {
+        committedAssembly(assetId: manifest.assetId, source: manifest) != nil
     }
 
     func storageUsage() throws -> (committed: Int64, temporary: Int64) {
@@ -329,6 +336,7 @@ actor LivePhotoAssembler {
             let assetId = directory.lastPathComponent
             guard UUID(uuidString: assetId) != nil else { continue }
             usage[assetId] = CommittedAssemblyStorageEntry(
+                source: recordedSource(in: directory),
                 bytes: try directorySize(directory),
                 photoURL: directory.appendingPathComponent("paired-photo.jpg"),
                 pairedVideoURL: directory.appendingPathComponent("paired-video.mov")

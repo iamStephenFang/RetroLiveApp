@@ -342,7 +342,7 @@ struct StorageAssetPreviewView: View {
                 }
             }
             .buttonStyle(ImporterPrimaryButtonStyle())
-            .disabled(isImporting)
+            .disabled(isImporting || model.isCleaningCache)
             .accessibilityLabel(L10n.text("preview.import"))
         }
     }
