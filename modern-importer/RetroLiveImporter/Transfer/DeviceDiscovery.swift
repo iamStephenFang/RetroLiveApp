@@ -1,4 +1,58 @@
 @preconcurrency import Foundation
+import Darwin
+
+extension DiscoveredCamera {
+    /// NetService supplies socket addresses alongside the DNS hostname. QR v1 uses IPv4.
+    static func ipv4Address(from data: Data) -> String? {
+        guard data.count >= MemoryLayout<sockaddr_in>.size else { return nil }
+        let socket = data.withUnsafeBytes { $0.loadUnaligned(as: sockaddr_in.self) }
+        guard socket.sin_family == AF_INET else { return nil }
+        return withUnsafeBytes(of: socket.sin_addr) { bytes in
+            bytes.map(String.init).joined(separator: ".")
+        }
+    }
+
+    func matches(host: String, port: Int) -> Bool {
+        guard port == self.port else { return false }
+        let address = host.hasSuffix(".") ? String(host.dropLast()) : host
+        return hostDescription.caseInsensitiveCompare(address) == .orderedSame || resolvedIPv4.contains(address)
+    }
+
+    private init?(saved record: RememberedDeviceRecord) {
+        guard let host = record.host, !host.isEmpty, let port = record.port,
+              (1...65535).contains(port) else { return nil }
+        self.init(
+            id: "remembered|\(record.deviceId)",
+            name: record.deviceName.isEmpty ? host : record.deviceName,
+            host: host,
+            port: port
+        )
+    }
+
+    /// Prefer a live route, retaining the saved route only while discovery cannot supply one.
+    static func nearby(discovered: [Self], remembered: [RememberedDeviceRecord]) -> [Self] {
+        var rows = discovered
+        var identities: [Int: Set<String>] = [:]
+        for record in remembered {
+            let saved = Self(saved: record)
+            let route = saved.flatMap { endpoint in
+                rows.firstIndex { $0.matches(host: endpoint.host, port: endpoint.port) }
+            }
+            let service = record.bonjourName ?? record.serviceName
+            if let index = route ?? discovered.firstIndex(where: { $0.bonjourName == service }) {
+                identities[index, default: []].insert(record.deviceId)
+            } else if let saved {
+                identities[rows.count] = [record.deviceId]
+                rows.append(saved)
+            }
+        }
+        // A reused address can have multiple owners. Only /health can disambiguate them.
+        for (index, ids) in identities where ids.count == 1 {
+            rows[index].rememberedDeviceId = ids.first
+        }
+        return rows
+    }
+}
 
 @MainActor
 final class DeviceDiscovery: NSObject, ObservableObject {
@@ -41,12 +95,14 @@ final class DeviceDiscovery: NSObject, ObservableObject {
     }
 
     private func resolved(_ service: NetService) {
-        guard let host = service.hostName, service.port > 0 else { return }
+        guard let host = service.hostName, (1...65535).contains(service.port) else { return }
         let camera = DiscoveredCamera(
             id: "\(service.name)|\(host)|\(service.port)",
             name: service.name,
             host: host,
-            port: service.port
+            port: service.port,
+            resolvedIPv4: Set((service.addresses ?? []).compactMap(DiscoveredCamera.ipv4Address)),
+            bonjourName: service.name
         )
         cameras.removeAll { $0.name == service.name }
         cameras.append(camera)

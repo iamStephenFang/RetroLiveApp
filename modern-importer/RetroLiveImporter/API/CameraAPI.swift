@@ -6,17 +6,9 @@ struct DiscoveredCamera: Identifiable, Hashable, Sendable {
     let name: String
     let host: String
     let port: Int
-    let rememberedServiceName: String?
-
-    init(id: String, name: String, host: String, port: Int, rememberedServiceName: String? = nil) {
-        self.id = id
-        self.name = name
-        self.host = host
-        self.port = port
-        self.rememberedServiceName = rememberedServiceName
-    }
-
-    var rememberedKey: String { rememberedServiceName ?? name }
+    var resolvedIPv4: Set<String> = []
+    var rememberedDeviceId: String?
+    var bonjourName: String?
 
     var hostDescription: String {
         host.hasSuffix(".") ? String(host.dropLast()) : host

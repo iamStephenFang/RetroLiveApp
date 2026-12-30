@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import XCTest
 @testable import RetroLiveImporter
@@ -325,8 +326,8 @@ final class QRCodePairingTests: XCTestCase {
         }
         XCTAssertEqual(pairingEntries[2].authorization, "Bearer \(token)")
 
-        let record = try XCTUnwrap(environment.store.storage["scanned|192.168.100.254|8080"])
-        XCTAssertEqual(record.serviceName, "scanned|192.168.100.254|8080")
+        let record = try XCTUnwrap(environment.store.storage["device|" + deviceId])
+        XCTAssertEqual(record.serviceName, "device|" + deviceId)
         XCTAssertEqual(record.deviceId, deviceId)
         XCTAssertEqual(record.deviceName, "Camera")
         XCTAssertEqual(record.host, "192.168.100.254")
@@ -356,6 +357,11 @@ final class QRCodePairingTests: XCTestCase {
             log: reconnectLog,
             handler: { request in
                 let path = request.url!.path
+                if path == "/api/v1/health" {
+                    var health = Self.healthJSON()
+                    health["deviceId"] = deviceId
+                    return Self.response(request, status: 200, json: health)
+                }
                 if path == "/api/v1/device" {
                     return Self.response(request, status: 200, json: Self.deviceJSON(deviceId: deviceId))
                 }
@@ -384,10 +390,10 @@ final class QRCodePairingTests: XCTestCase {
                 reconnected.model.assets.count == 1
         }
         XCTAssertTrue(restored, "Remembered endpoint did not reconnect")
-        let reconnectPaths = reconnectLog.entries().map(\.path)
-        XCTAssertFalse(reconnectPaths.contains("/api/v1/session"))
-        XCTAssertTrue(reconnectPaths.allSatisfy { $0.hasPrefix("/api/v1/") })
-        XCTAssertEqual(reconnectLog.entries().first?.authorization, "Bearer \(token)")
+        let requests = reconnectLog.entries()
+        XCTAssertEqual(requests.map(\.path), ["/api/v1/health", "/api/v1/device", "/api/v1/assets"])
+        XCTAssertNil(requests.first?.authorization)
+        XCTAssertTrue(requests.dropFirst().allSatisfy { $0.authorization == "Bearer \(token)" })
     }
 
     func testScannedEndpointUnreachableAndNonRetroLiveErrors() async throws {
@@ -439,6 +445,7 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertEqual(environment.model.pairingCode, "123456")
         XCTAssertFalse(environment.model.isPairingRetryDisabled)
         XCTAssertEqual(environment.model.pairingFailureCount, 1)
+        XCTAssertTrue(environment.model.cameras.isEmpty)
         XCTAssertEqual(log.entries().map(\.path), ["/api/v1/health", "/api/v1/session"])
     }
 
@@ -505,6 +512,79 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertEqual(roundTrip, record)
     }
 
+    func testBonjourResolutionReplacesScannedAddressAndFallsBackWhenOffline() throws {
+        var socket = sockaddr_in()
+        socket.sin_family = sa_family_t(AF_INET)
+        socket.sin_addr.s_addr = inet_addr("192.168.1.12")
+        let address = withUnsafeBytes(of: socket) { Data($0) }
+        let ip = try XCTUnwrap(DiscoveredCamera.ipv4Address(from: address))
+        XCTAssertEqual(ip, "192.168.1.12")
+        XCTAssertNil(DiscoveredCamera.ipv4Address(from: Data()))
+        socket.sin_family = sa_family_t(AF_INET6)
+        XCTAssertNil(DiscoveredCamera.ipv4Address(from: withUnsafeBytes(of: socket) { Data($0) }))
+
+        let saved = makeStoredRecord(deviceId: deviceId)
+        let live = DiscoveredCamera(
+            id: "service", name: "RetroLive-AAAA", host: "Phone.local.", port: 8080,
+            resolvedIPv4: ["192.168.1.2", ip]
+        )
+        let offline = DiscoveredCamera.nearby(discovered: [], remembered: [saved])
+        XCTAssertEqual(offline.map(\.host), [ip])
+        let rows = DiscoveredCamera.nearby(discovered: [live], remembered: [saved])
+        XCTAssertEqual(rows.map(\.hostDescription), ["Phone.local"])
+        XCTAssertEqual(rows.first?.rememberedDeviceId, deviceId)
+        XCTAssertTrue(live.matches(host: "phone.LOCAL", port: 8080))
+        XCTAssertFalse(live.matches(host: ip, port: 8081))
+        XCTAssertEqual(DiscoveredCamera.nearby(discovered: [live], remembered: []), [live])
+    }
+
+    func testSameHostAndNameWithDifferentPortsHaveDistinctLabels() {
+        let cameras = [8080, 8181].map { port in
+            DiscoveredCamera(id: String(port), name: "Camera", host: "phone.local.", port: port)
+        }
+        let rows = DiscoveredCamera.nearby(discovered: cameras, remembered: [])
+        XCTAssertEqual(rows.map(\.endpointDescription), ["phone.local:8080", "phone.local:8181"])
+    }
+
+    func testSameDisplayNameAndReusedAddressesDoNotMergeIdentities() throws {
+        let first = makeStoredRecord(deviceId: deviceId)
+        let second = RememberedDeviceRecord(
+            serviceName: "device|second", deviceId: UUID().uuidString, deviceName: first.deviceName,
+            lastConnectedAt: Date(), host: first.host, port: first.port
+        )
+        let live = DiscoveredCamera(id: "other", name: "Other", host: "other.local.", port: 8080)
+        let rows = DiscoveredCamera.nearby(discovered: [live], remembered: [first, second])
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.allSatisfy { $0.rememberedDeviceId == nil })
+        let separate = DiscoveredCamera(id: "new", name: first.deviceName, host: "new.local.", port: 8080)
+        let another = RememberedDeviceRecord(
+            serviceName: "different", deviceId: second.deviceId, deviceName: first.deviceName,
+            lastConnectedAt: Date(), host: "other.local", port: 8080
+        )
+        let distinct = DiscoveredCamera.nearby(discovered: [], remembered: [first, another])
+        XCTAssertEqual(Set(distinct.compactMap(\.rememberedDeviceId)), [first.deviceId, second.deviceId])
+        XCTAssertEqual(DiscoveredCamera.nearby(discovered: [separate], remembered: [another]).count, 2)
+    }
+
+    func testLegacyDuplicateAccountsAppearAndForgetTogetherByDeviceId() throws {
+        let store = InMemoryRememberedDeviceStore()
+        let saved = makeStoredRecord(deviceId: deviceId)
+        let expired = RememberedDeviceRecord(
+            serviceName: "scanned|old", deviceId: deviceId, deviceName: "Previous",
+            lastConnectedAt: saved.lastConnectedAt.addingTimeInterval(1), host: "old.local", port: 8080
+        )
+        try store.save(saved)
+        try store.save(expired)
+        let model = try makeEnvironment(store: store, log: QRRequestLog()) { _ in
+            throw URLError(.badURL)
+        }.model
+        XCTAssertEqual(model.rememberedDevices, [saved])
+        XCTAssertEqual(model.cameras.count, 1)
+        XCTAssertTrue(model.forgetRememberedDevice(deviceId))
+        XCTAssertTrue(store.storage.isEmpty)
+        XCTAssertTrue(model.cameras.isEmpty)
+    }
+
     func testQRAndTypedPairingShareOneCredentialAcrossAddressChanges() async throws {
         let payload = try XCTUnwrap(QRPayloadParser.parse(payloadString))
         let deviceId = self.deviceId
@@ -550,12 +630,15 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertEqual(initial.deviceToken, secret)
         model.disconnectForBackground()
 
-        let moved = DiscoveredCamera(id: "bonjour", name: "RetroLive-AAAA", host: "192.168.1.12", port: 8080)
+        let moved = DiscoveredCamera(
+            id: "bonjour", name: "RetroLive-AAAA", host: "192.168.1.12", port: 8080, bonjourName: "RetroLive-AAAA"
+        )
         model.select(moved)
         let restored = await waitUntil { model.connectionState == .connected }
         XCTAssertTrue(restored)
         XCTAssertEqual(environment.store.storage.count, 1)
         XCTAssertEqual(environment.store.storage.values.first?.host, moved.host)
+        XCTAssertEqual(model.cameras.map(\.host), [moved.host])
         XCTAssertEqual(log.entries().filter { $0.path.hasSuffix("/session") }.count, 2)
 
         model.disconnectForBackground()
@@ -567,6 +650,13 @@ final class QRCodePairingTests: XCTestCase {
         let requests = try log.entries().filter { $0.path.hasSuffix("/session") }.map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap($0.body)) as? [String: Any])
         }
+        XCTAssertEqual(model.cameras.map(\.host), [moved.host])
+        let relocated = DiscoveredCamera(
+            id: "new-address", name: moved.name, host: "phone.local.", port: 8181, bonjourName: moved.name
+        )
+        let nearby = DiscoveredCamera.nearby(discovered: [relocated], remembered: model.rememberedDevices)
+        XCTAssertEqual(nearby.map(\.host), [relocated.host])
+        XCTAssertEqual(nearby.first?.rememberedDeviceId, deviceId)
         XCTAssertEqual(requests.count, 3)
         XCTAssertEqual(requests.last?["pairingCode"] as? String, "482913")
         XCTAssertTrue(requests.allSatisfy { $0["clientId"] as? String == initial.clientId })
@@ -599,6 +689,123 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertEqual(request["pairingCode"] as? String, "482913")
         XCTAssertEqual(request["rememberDevice"] as? Bool, false)
         XCTAssertTrue(environment.store.storage.isEmpty)
+    }
+
+    func testRememberingReplacementAtScannedAddressPreservesOriginalAndAllowsTemporaryPairing() async throws {
+        let store = InMemoryRememberedDeviceStore()
+        let original = makeStoredRecord(deviceId: deviceId)
+        try store.save(original)
+        let replacement = UUID().uuidString
+        let token = self.token
+        let environment = try makeEnvironment(store: store, log: QRRequestLog()) { request in
+            switch request.url!.lastPathComponent {
+            case "health":
+                var health = Self.healthJSON()
+                health["deviceId"] = replacement
+                return Self.response(request, status: 200, json: health)
+            case "session":
+                return Self.response(request, status: 200, json: ["token": token, "expiresInSeconds": 900])
+            case "device":
+                return Self.response(request, status: 200, json: Self.deviceJSON(deviceId: replacement))
+            case "assets":
+                return Self.response(request, status: 200, json: ["items": [], "nextCursor": NSNull()])
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let model = environment.model
+        let payload = try XCTUnwrap(QRPayloadParser.parse("retrolive://connect/192.168.1.12/8080/482913?v=1"))
+        let failure = await model.acceptScannedEndpoint(payload)
+        XCTAssertNil(failure)
+        let connected = await waitUntil { model.connectionState == .connected }
+        XCTAssertTrue(connected)
+        XCTAssertEqual(store.storage[original.serviceName], original)
+        XCTAssertEqual(model.rememberedDevices.count, 2)
+        XCTAssertEqual(model.cameras.count, 1)
+        XCTAssertNil(model.cameras.first?.rememberedDeviceId)
+
+        model.disconnectForBackground()
+        model.rememberDevice = false
+        let retry = await model.acceptScannedEndpoint(payload)
+        XCTAssertNil(retry)
+        let temporary = await waitUntil { model.connectionState == .connected }
+        XCTAssertTrue(temporary)
+        XCTAssertEqual(model.rememberedDevices, [original])
+        XCTAssertTrue(model.forgetRememberedDevice(original.deviceId))
+        XCTAssertTrue(model.cameras.isEmpty)
+    }
+
+    func testTemporarySessionRequiresMatchingHealthIdentityBeforeAuthorization() async throws {
+        let store = InMemoryRememberedDeviceStore()
+        let saved = RememberedDeviceRecord(
+            serviceName: "legacy", deviceId: deviceId, deviceName: "Camera",
+            session: PairingSession(token: token, expiresAt: Date().addingTimeInterval(900)),
+            lastConnectedAt: Date(), host: "192.168.1.12", port: 8080
+        )
+        try store.save(saved)
+        for reportedId in [nil, UUID().uuidString] {
+            let log = QRRequestLog()
+            let environment = try makeEnvironment(store: store, log: log) { request in
+                guard request.url?.lastPathComponent == "health" else {
+                    XCTFail("An unidentified or unfamiliar endpoint must not receive a saved session")
+                    throw URLError(.badURL)
+                }
+                var health = Self.healthJSON()
+                health["deviceId"] = reportedId
+                return Self.response(request, status: 200, json: health)
+            }
+            let model = environment.model
+            model.select(try XCTUnwrap(model.cameras.first))
+            let needsCode = await waitUntil { model.connectionState == .pairing }
+            XCTAssertTrue(needsCode)
+            XCTAssertEqual(log.entries().map(\.path), ["/api/v1/health"])
+            XCTAssertTrue(log.entries().allSatisfy { $0.authorization == nil })
+            XCTAssertEqual(store.storage[saved.serviceName], saved)
+        }
+    }
+
+    func testSwappedAddressesRestoreTheCameraIdentifiedByHealth() async throws {
+        let store = InMemoryRememberedDeviceStore()
+        let first = makeStoredRecord(deviceId: deviceId)
+        let second = RememberedDeviceRecord(
+            serviceName: "second", deviceId: UUID().uuidString, deviceName: first.deviceName,
+            clientId: UUID().uuidString, deviceToken: String(repeating: "b", count: 64),
+            session: nil, lastConnectedAt: Date(), host: "192.168.1.13", port: first.port
+        )
+        try store.save(first)
+        try store.save(second)
+        let log = QRRequestLog()
+        let token = self.token
+        let environment = try makeEnvironment(store: store, log: log) { request in
+            switch request.url?.lastPathComponent {
+            case "health":
+                var health = Self.healthJSON()
+                health["deviceId"] = second.deviceId
+                health["challenge"] = String(repeating: "A", count: 64)
+                return Self.response(request, status: 200, json: health)
+            case "session":
+                let data = try XCTUnwrap(log.entries().last?.body)
+                let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                XCTAssertEqual(body["clientId"] as? String, second.clientId)
+                XCTAssertNil(body["pairingCode"])
+                return Self.response(request, status: 200, json: ["token": token, "expiresInSeconds": 900])
+            case "device":
+                return Self.response(request, status: 200, json: Self.deviceJSON(deviceId: second.deviceId))
+            case "assets":
+                return Self.response(request, status: 200, json: ["items": [], "nextCursor": NSNull()])
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let model = environment.model
+        let route = try XCTUnwrap(model.cameras.first { $0.rememberedDeviceId == first.deviceId })
+        model.select(route)
+        let connected = await waitUntil { model.connectionState == .connected }
+        XCTAssertTrue(connected)
+        XCTAssertEqual(model.deviceInfo?.deviceId, second.deviceId)
+        XCTAssertEqual(store.storage[first.serviceName], first)
+        XCTAssertEqual(store.storage[second.serviceName]?.host, first.host)
+        XCTAssertEqual(store.storage.count, 2)
     }
 
     func testRetryAfterOfflineAndReusedAddressKeepsOriginalCredential() async throws {

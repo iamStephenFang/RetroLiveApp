@@ -180,23 +180,16 @@ the nine `InfoPlist.strings`, and the visible strings below in the nine
    (or localized "RetroLive camera" when absent) and the six digits. Address and
    port are not shown. The card uses a regular-material surface in the scanner's
    dark appearance over the dimmed preview, enters with a spring scale-and-fade
-   transition, and recognition triggers success haptic feedback. Confirm = call the same code path the
-   typed flow uses, with a `DiscoveredCamera`-equivalent endpoint
-   (`host` = ipv4, `port` = port) and code; the scanner sheet dismisses.
-3. Confirm performs the unauthenticated `GET /api/v1/health` first, then
-   `POST /api/v1/session` via the existing `CameraAPIClient`. Pairing uses
-   the same Keychain `RememberedDeviceStore` as the typed flow; when the
-   camera issues a device credential, a later visit reconnects through the
-   remembered-session exchange in the LAN transfer specification, otherwise
-   the saved temporary session is reused. Asset listing, download,
-   verification, assembly, and import are unchanged. `NSAllowsLocalNetworking`
-   is already set in the importer's ATS dictionary, so no plist transport
-   exception is added.
-4. A scanned endpoint is shown in the nearby list with the same row type as a
-   discovered one and remembered like any paired device. A later visit
-   reconnects from the remembered host/port without discovery. Confirming a scan
-   while on a code-entry screen replaces the pending selection with the scanned
-   endpoint and continues through the same pairing path.
+   transition, and recognition triggers success haptic feedback.
+3. On confirmation, check the scanned address and port with `GET /api/v1/health`.
+   A successful check selects the scanned camera and dismisses the scanner.
+   Submit the six digits through the [same pairing flow as manual entry](lan-transfer.md),
+   even when the camera was previously remembered.
+4. The scanned address belongs to this pairing attempt.
+   Only successful pairing with **Remember This Device** enabled saves the
+   endpoint for future visits. A failed or temporary scan leaves no extra row.
+   The [nearby camera rules](modern-import-workflow.md#nearby-and-remembered-cameras)
+   govern discovery, saved addresses and forgetting.
 5. Repeated frames of the same payload are ignored once the confirmation card
    is up. Recognition callbacks are delivered on the main queue.
 

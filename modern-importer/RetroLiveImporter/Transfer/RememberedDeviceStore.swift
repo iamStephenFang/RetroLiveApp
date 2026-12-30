@@ -2,20 +2,21 @@ import Foundation
 import Security
 
 struct RememberedDeviceRecord: Codable, Equatable, Identifiable, Sendable {
+    /// Keychain account. Legacy entries use a service name or a scanned endpoint.
     let serviceName: String
     let deviceId: String
-    let deviceName: String
+    var deviceName: String
     var clientId: String? = nil
     var deviceToken: String? = nil
     /// Temporary bearer session, retained for cameras that do not issue device credentials.
     var session: PairingSession?
-    let lastConnectedAt: Date
-    /// Last known IPv4 endpoint, stored for scanned or remembered cameras so a later visit can
-    /// reconnect without waiting for Bonjour discovery. Nil for records saved before QR pairing.
+    var lastConnectedAt: Date
+    /// Last connected hostname or IPv4 address. Older records may lack an endpoint.
     var host: String? = nil
     var port: Int? = nil
+    var bonjourName: String? = nil
 
-    var id: String { serviceName }
+    var id: String { deviceId }
 
     var hasDeviceCredential: Bool {
         clientId != nil && (deviceToken?.count ?? 0) >= 32
@@ -25,6 +26,13 @@ struct RememberedDeviceRecord: Codable, Equatable, Identifiable, Sendable {
     var canReconnectWithoutPairingCode: Bool {
         hasDeviceCredential || (session?.isValid ?? false)
     }
+
+    static func preferred(_ records: [Self]) -> [Self] {
+        Dictionary(grouping: records, by: \.deviceId).values.compactMap { group in
+            let latest = group.sorted { $0.lastConnectedAt > $1.lastConnectedAt }
+            return latest.first(where: \.canReconnectWithoutPairingCode) ?? latest.first
+        }.sorted { $0.lastConnectedAt > $1.lastConnectedAt }
+    }
 }
 
 protocol RememberedDeviceStoring: AnyObject {
@@ -33,6 +41,15 @@ protocol RememberedDeviceStoring: AnyObject {
     func save(_ record: RememberedDeviceRecord) throws
     func remove(serviceName: String) throws
     func removeAll() throws
+}
+
+extension RememberedDeviceStoring {
+    /// Older versions used different Keychain accounts for QR and Bonjour.
+    func removeRecords(for deviceId: String, keeping key: String? = nil) throws {
+        for record in try records() where record.deviceId == deviceId && record.serviceName != key {
+            try remove(serviceName: record.serviceName)
+        }
+    }
 }
 
 enum RememberedDeviceStoreError: Error, LocalizedError {

@@ -89,12 +89,37 @@ view without altering the history journal.
 
 ## Discover, pair, download, and verify
 
-### Device list
+### Nearby and remembered cameras
 
 Show the connection diagram when discovery is empty. Follow the
 [QR pairing entry points](qr-code-pairing.md#entry-point).
 Keep camera name and host:port on two lines, with the remembered mark beside
 the name. Distinguish saved routes from nearby services.
+Show one row per known camera. Prefer a live Bonjour service over its saved
+address. Its hostname and resolved IPv4 addresses on the advertised port are
+alternate routes to the same service. Ignore hostname case and a final DNS dot.
+Keep the saved route available when discovery stops or the service disappears.
+Names alone cannot distinguish cameras. A saved Bonjour service can hint at a
+new address after a move, but a display name never establishes identity.
+
+Use the device ID returned by the camera for saved identity. Settings counts
+each ID once. Prefer the most recent usable pairing among older duplicate
+records, falling back to the latest entry when re-pairing is required. Forgetting
+a device removes all its saved entries. A live service remains selectable.
+Show the remembered checkmark only for an unambiguous, usable pairing.
+
+Verify discovery before and after a scan, a changed address after reconnection,
+a relaunch without discovery, and forgetting. Two same-named cameras at
+distinct endpoints must remain selectable. When two saved IDs share an address,
+show one unmarked route and resolve the ID on selection. If the camera reports
+an unfamiliar ID, require pairing and retain the previous camera's record.
+Pairing with remembering disabled clears only the confirmed device's entries.
+
+Before automatic reconnect, request health without authorization. If the
+reported ID belongs to another remembered camera, use that camera's pairing
+and update only its route after successful verification. When health omits
+the ID, require a new code and keep the saved records. Never send a saved
+temporary session based on an address or service name alone.
 
 ### Technical design
 

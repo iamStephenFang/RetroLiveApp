@@ -279,7 +279,7 @@ private struct ImporterDeviceSettingsView: View {
             presenting: deviceToForget
         ) { device in
             Button(L10n.text("device.forget"), role: .destructive) {
-                model.forgetRememberedDevice(device.serviceName)
+                model.forgetRememberedDevice(device.deviceId)
             }
             Button(L10n.text("common.cancel"), role: .cancel) {}
         } message: { device in

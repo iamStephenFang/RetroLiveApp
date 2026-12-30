@@ -40,7 +40,7 @@ The server is read-only. It exposes health, pairing, device information, paginat
 - Five failed pairing attempts trigger a 30-second lockout.
 - Stopping or restarting sharing replaces the router and invalidates the previous temporary bearer token, while device-level credentials remain valid.
 - Moving the camera app to the background stops sharing, invalidates the current temporary token, and presents an explanation when the app becomes active again.
-- The importer saves the device credential in its local Keychain. A timeout or a changed address leaves it intact. A 401 from the selected camera returns to pairing. Older cameras use a temporary session.
+- The importer saves the device credential in its local Keychain. A timeout or a changed address leaves it intact. A 401 from the selected camera returns to pairing. Restore a temporary session only if the unauthenticated health response identifies the same device. Older cameras without a public device ID require a new pairing code on reconnect.
 - Forgetting a device on the importer deletes the local Keychain record. There is no remote revoke route: the camera keeps that client's credential hash until it pairs again with the same `clientId` or the camera app's data is erased. A forgotten device gets a new `clientId` on a later pairing, so the old hash remains orphaned on the camera.
 - Asset identifiers must be UUIDs and are resolved through RLVAssetStore; request paths are never appended directly to the filesystem.
 - There are no asset write, upload, or delete routes; session and trusted-client management are the only mutation points.

@@ -368,8 +368,8 @@ struct ContentView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
-                        cameraSection(cameras.filter { $0.rememberedServiceName != nil }, title: "device.nearby")
-                        cameraSection(cameras.filter { $0.rememberedServiceName == nil }, title: "device.saved_routes")
+                        cameraSection(cameras.filter { $0.bonjourName != nil }, title: "device.nearby")
+                        cameraSection(cameras.filter { $0.bonjourName == nil }, title: "device.saved_routes")
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
