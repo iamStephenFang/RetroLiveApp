@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 @testable import RetroLiveImporter
 
@@ -20,6 +21,35 @@ final class ManifestParserTests: XCTestCase {
         XCTAssertNil(manifest.motion)
         XCTAssertNil(manifest.thumbnail)
         XCTAssertEqual(manifest.aspectRatio, .fourThree)
+    }
+
+    func testDevicePhotoExample() throws {
+        let manifest = try parser.parse(try exampleData("device-photo-v1"))
+        XCTAssertEqual(manifest.assetId, "6C0F2D5A-9A4E-5F6B-8C2D-4E7A1B3C9D02")
+        XCTAssertEqual(manifest.aspectRatio, .original)
+        XCTAssertEqual(manifest.deviceModelIdentifier, "iPhone4,1")
+        XCTAssertNil(manifest.motion)
+        XCTAssertNotNil(manifest.thumbnail)
+    }
+
+    func testOriginalAspectRatioKeepsWholeFrame() {
+        let photo = CGRect(x: 0, y: 0, width: 3264, height: 2448)
+        let crop = FramingGeometry.photoCrop(in: photo, motionSize: nil, aspectRatio: .original)
+        XCTAssertEqual(crop, photo)
+        XCTAssertEqual(
+            FramingGeometry.targetRatio(.original, for: CGSize(width: 640, height: 960)),
+            640.0 / 960.0,
+            accuracy: 0.0001
+        )
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 500))
+        let image = renderer.image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 500))
+        }
+        let original = ImageFraming.croppedImage(image, aspectRatio: .original)
+        XCTAssertEqual(original.size, image.size)
+        let framed = ImageFraming.croppedImage(image, aspectRatio: .fourThree)
+        XCTAssertEqual(framed.size.width / framed.size.height, 4.0 / 3.0, accuracy: 0.02)
     }
 
     func testUnsupportedSchemaIsReportedBeforeDecodingOtherFields() throws {

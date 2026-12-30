@@ -4,3 +4,4 @@
 "NSMicrophoneUsageDescription" = "RetroLive usa el micrófono para añadir sonido a las fotos con movimiento.";
 "NSLocationUsageDescription" = "RetroLive usa tu ubicación para registrar dónde se toman las fotos.";
 "NSLocationWhenInUseUsageDescription" = "RetroLive usa tu ubicación para registrar dónde se toman las fotos.";
+"NSPhotoLibraryUsageDescription" = "RetroLive lee las fotos que ya están en este dispositivo solo cuando la opción experimental de transferencia de fotos está activada, para compartirlas con tu dispositivo enlazado.";

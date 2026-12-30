@@ -220,3 +220,7 @@
 "pairing.scan.unavailable" = "このiPhoneではスキャンを利用できません。";
 "pairing.scan.unreachable" = "カメラに接続できません。両方のiPhoneが同じWi-Fiに接続され、古いiPhoneにペアリングコードが表示されたままであることを確認してください。";
 "pairing.scan.not_camera" = "このコードは、接続できるRetroLiveカメラのものではありません。";
+
+"asset.device_library.section" = "この端末の写真";
+"asset.device_library.section.note" = "カメラ端末のライブラリにすでにある写真です。Live Photo なしの通常の写真として読み込まれます。";
+"asset.kind.device_photo" = "端末ライブラリの写真";

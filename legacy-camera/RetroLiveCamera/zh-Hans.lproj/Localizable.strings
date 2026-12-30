@@ -150,6 +150,11 @@
 "camera.filter.warm" = "暖阳";
 "camera.filter.cool" = "清冷";
 "camera.filter.vivid" = "鲜明";
-"settings.section.filters" = "滤镜";
 "settings.filters.experimental" = "实验性滤镜";
 "settings.filters.experimental.footer" = "滤镜在 iPhone 4S 及更早的设备上属于实验性功能，会增加预览、拍摄和保存的处理负担，可能让相机变慢。开启后可在相机和相册中使用滤镜。";
+
+"settings.section.experimental" = "实验性功能";
+"settings.experimental.photo_library" = "传输设备相册照片";
+"settings.experimental.photo_library.footer" = "开启后，此设备“相机胶卷”中已有的照片会和 RetroLive 拍摄的内容一起提供给新设备传输。需要允许 RetroLive 访问照片。更改此设置会停止当前共享。";
+"settings.experimental.photo_library.denied.title" = "需要照片访问权限";
+"settings.experimental.photo_library.denied.message" = "请在“设置”中允许 RetroLive 访问照片，以便传输此设备中的照片。";

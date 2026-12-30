@@ -16,7 +16,7 @@ It serves both photo-plus-motion assets and the supported photo-only fallback. T
 
 The Legacy and Classic applications provide a Transfer screen reachable from the local library. The user explicitly starts or stops sharing. The screen derives three states from the service: sharing off, sharing on while waiting for a device to pair, and sharing on with a paired device. When sharing is off, only the status, one short instruction, and the Start Sharing action are shown; the device row, pairing code, and QR code are hidden and no placeholder code is drawn. While sharing is active, the screen shows the Sharing status, the six-digit pairing code, and the QR code; the device row stays hidden until an importer connects, then shows the paired device name. There is no separate waiting-for-device line. The socket address remains an implementation detail because users connect through Bonjour rather than a browser. The screen also reminds the user that transfer requires RetroLive to stay in the foreground.
 
-The server is read-only. It exposes health, pairing, device information, paginated asset summaries, manifests, photos, optional motion videos, and a photo-backed thumbnail response. Only directories already committed under Assets are visible.
+The server is read-only. It exposes health, pairing, device information, paginated asset summaries, manifests, photos, optional motion videos, and a photo-backed thumbnail response. Only directories already committed under Assets are visible unless the experimental opt-in in [Device Photo Library Transfer](device-photo-transfer.md) is active; that specification owns the additional read-only device photo rules.
 
 ## Technical design
 
@@ -42,7 +42,7 @@ The server is read-only. It exposes health, pairing, device information, paginat
 - Moving the camera app to the background stops sharing, invalidates the current temporary token, and presents an explanation when the app becomes active again.
 - The importer saves the device credential in its local Keychain. A timeout or a changed address leaves it intact. A 401 from the selected camera returns to pairing. Restore a temporary session only if the unauthenticated health response identifies the same device. Older cameras without a public device ID require a new pairing code on reconnect.
 - Forgetting a device on the importer deletes the local Keychain record. There is no remote revoke route: the camera keeps that client's credential hash until it pairs again with the same `clientId` or the camera app's data is erased. A forgotten device gets a new `clientId` on a later pairing, so the old hash remains orphaned on the camera.
-- Asset identifiers must be UUIDs and are resolved through RLVAssetStore; request paths are never appended directly to the filesystem.
+- Asset identifiers must be UUIDs and are resolved through RLVAssetStore, plus the active device photo source when the experimental opt-in is enabled; request paths are never appended directly to the filesystem.
 - There are no asset write, upload, or delete routes; session and trusted-client management are the only mutation points.
 - Use a trusted local Wi-Fi network. HTTP exposes the initial pairing code, issued credential, short-lived bearer tokens and media to network observers. Reconnection sends a one-use proof instead of the persistent token. The device ID helps detect address changes but cannot authenticate the server.
 
@@ -59,7 +59,7 @@ The server is read-only. It exposes health, pairing, device information, paginat
 
 - RLVTransferRouter owns protocol routing, authentication, pagination, and range decisions and is host-testable without a socket.
 - RLVTransferService owns the listening socket, Bonjour publication, request parsing, and streaming.
-- RLVAssetStore remains the only authority for discovering committed assets.
+- RLVAssetStore remains the only authority for discovering committed assets; RLVSystemPhotoLibrary is a separate derived source that contributes only device library photos while the experimental opt-in is active.
 - RLVTransferViewController owns the start/stop and paired-device status UI.
 
 ## Delivery standard

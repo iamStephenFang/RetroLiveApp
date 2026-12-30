@@ -695,6 +695,15 @@ struct ContentView: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
+
+                if !deviceLibraryAssets.isEmpty {
+                    deviceLibrarySection
+                    LazyVGrid(columns: assetGridColumns, spacing: 3) {
+                        ForEach(deviceLibraryAssets) { asset in
+                            assetGridItem(asset)
+                        }
+                    }
+                }
             }
             .padding(.horizontal, 3)
             .padding(.top, 12)
@@ -703,7 +712,7 @@ struct ContentView: View {
         .background(RetroPalette.canvas.ignoresSafeArea())
         .refreshable { await model.refreshAssets() }
         .onChange(of: model.assets, initial: true) {
-            assetDays = AssetDay.sections(for: model.assets)
+            assetDays = AssetDay.sections(for: cameraAssets)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.visibleQueueItems.isEmpty {
@@ -743,6 +752,28 @@ struct ContentView: View {
                 ProgressView(L10n.text("asset.loading"))
             }
         }
+    }
+
+    private var cameraAssets: [CameraAssetSummary] {
+        model.assets.filter { !$0.isDeviceLibraryPhoto }
+    }
+
+    private var deviceLibraryAssets: [CameraAssetSummary] {
+        model.assets.filter(\.isDeviceLibraryPhoto)
+    }
+
+    private var deviceLibrarySection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.text("asset.device_library.section"))
+                .font(.headline)
+                .foregroundStyle(RetroPalette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(L10n.text("asset.device_library.section.note"))
+                .font(.caption)
+                .foregroundStyle(RetroPalette.secondaryInk)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
     }
 
     private struct AssetDay: Identifiable {
@@ -918,7 +949,14 @@ struct ContentView: View {
                 .overlay { assetThumbnail(asset) }
                 .overlay(alignment: .top) {
                     HStack(alignment: .top) {
-                        if asset.hasMotion == true {
+                        if asset.isDeviceLibraryPhoto {
+                            Image(systemName: "photo.on.rectangle")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.white)
+                                .padding(5)
+                                .background(.black.opacity(0.55), in: Circle())
+                                .accessibilityHidden(true)
+                        } else if asset.hasMotion == true {
                             Image(systemName: "livephoto")
                                 .font(.caption2.bold())
                                 .foregroundStyle(.white)
@@ -1015,9 +1053,14 @@ struct ContentView: View {
         _ asset: CameraAssetSummary,
         state: ImporterAssetState
     ) -> String {
-        let kind = asset.hasMotion == true
-            ? L10n.text("asset.kind.live_photo")
-            : L10n.text("asset.kind.photo")
+        let kind: String
+        if asset.isDeviceLibraryPhoto {
+            kind = L10n.text("asset.kind.device_photo")
+        } else if asset.hasMotion == true {
+            kind = L10n.text("asset.kind.live_photo")
+        } else {
+            kind = L10n.text("asset.kind.photo")
+        }
         return "\(kind), \(formattedDate(asset.createdAt)), \(state.title)"
     }
 

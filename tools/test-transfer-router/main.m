@@ -4,6 +4,7 @@
 #import "RLVAssetStore.h"
 #import "RLVHTTPResponse.h"
 #import "RLVManifest.h"
+#import "RLVSystemPhotoSource.h"
 #import "RLVTransferRouter.h"
 
 @interface RLVTestTrustedClientStore : NSObject <RLVTrustedClientStoring>
@@ -43,6 +44,25 @@ static NSDictionary *RLVJSONObject(RLVHTTPResponse *response)
 {
     return response.body ? [NSJSONSerialization JSONObjectWithData:response.body options:0 error:NULL] : nil;
 }
+
+@interface RLVTestSystemPhotoSource : NSObject <RLVSystemPhotoSource>
+@property (nonatomic, copy) NSArray *summaries;
+@property (nonatomic, copy) NSDictionary *resourcesByIdentifier;
+@end
+
+@implementation RLVTestSystemPhotoSource
+
+- (NSArray *)photoSummariesWithError:(NSError **)error
+{
+    return self.summaries ?: [NSArray array];
+}
+
+- (RLVSystemPhotoResources *)resourcesForPhotoIdentifier:(NSString *)assetId error:(NSError **)error
+{
+    return [self.resourcesByIdentifier objectForKey:assetId];
+}
+
+@end
 
 static void RLVCreateAsset(RLVAssetStore *store, NSString *assetId, NSString *createdAt, NSData *photo)
 {
@@ -123,7 +143,9 @@ int main(void)
         NSDictionary *headers = [NSDictionary dictionaryWithObject:[@"Bearer " stringByAppendingString:token] forKey:@"authorization"];
 
         response = [router responseForMethod:@"GET" path:@"/api/v1/device" headers:headers body:nil];
-        RLVAssert(response.statusCode == 200 && [[RLVJSONObject(response) objectForKey:@"assetCount"] integerValue] == 2, @"device info");
+        RLVAssert(response.statusCode == 200 && [[RLVJSONObject(response) objectForKey:@"assetCount"] integerValue] == 2 &&
+            [[[RLVJSONObject(response) objectForKey:@"capabilities"] objectForKey:@"devicePhotoLibrary"] boolValue] == NO,
+            @"device info");
         response = [router responseForMethod:@"GET" path:@"/api/v1/assets?limit=1" headers:headers body:nil];
         NSDictionary *page = RLVJSONObject(response);
         NSArray *items = [page objectForKey:@"items"];
@@ -251,6 +273,86 @@ int main(void)
         response = [restartedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:@{} body:rotatedSession];
         RLVAssert(response.statusCode == 401, @"revoked device token no longer works");
 
+        NSString *libraryId = @"DDDDDDDD-DDDD-4DDD-8DDD-DDDDDDDDDDDD";
+        NSString *libraryPhoto = @"device-library-photo-bytes";
+        NSString *libraryThumbnail = @"thumb";
+        NSURL *libraryDirectory = [documentsURL URLByAppendingPathComponent:@"SystemPhotoFixture" isDirectory:YES];
+        [[NSFileManager defaultManager] createDirectoryAtURL:libraryDirectory withIntermediateDirectories:NO attributes:nil error:NULL];
+        NSURL *libraryManifestURL = [libraryDirectory URLByAppendingPathComponent:@"manifest.json"];
+        NSURL *libraryPhotoURL = [libraryDirectory URLByAppendingPathComponent:@"photo.jpg"];
+        NSURL *libraryThumbnailURL = [libraryDirectory URLByAppendingPathComponent:@"thumbnail.jpg"];
+        NSDictionary *libraryManifest = @{
+            @"schemaVersion": @1, @"assetId": libraryId, @"createdAt": @"2026-08-09T12:00:00.000Z",
+            @"orientation": @1, @"aspectRatio": @"original", @"deviceModelIdentifier": @"TestDevice1,1",
+            @"photo": @{@"width": @2, @"height": @2, @"byteLength": @([libraryPhoto dataUsingEncoding:NSUTF8StringEncoding].length),
+                @"sha256": [RLVManifest SHA256ForData:[libraryPhoto dataUsingEncoding:NSUTF8StringEncoding]]}
+        };
+        [[NSJSONSerialization dataWithJSONObject:libraryManifest options:0 error:NULL] writeToURL:libraryManifestURL atomically:YES];
+        [[libraryPhoto dataUsingEncoding:NSUTF8StringEncoding] writeToURL:libraryPhotoURL atomically:YES];
+        [[libraryThumbnail dataUsingEncoding:NSUTF8StringEncoding] writeToURL:libraryThumbnailURL atomically:YES];
+
+        RLVTestSystemPhotoSource *source = [[RLVTestSystemPhotoSource alloc] init];
+        source.summaries = [NSArray arrayWithObjects:
+            [[RLVSystemPhotoSummary alloc] initWithAssetId:libraryId
+                createdAt:[NSDate dateWithTimeIntervalSince1970:1786276800.0]],
+            [[RLVSystemPhotoSummary alloc] initWithAssetId:newerId createdAt:[NSDate date]],
+            [[RLVSystemPhotoSummary alloc] initWithAssetId:@"not-a-uuid" createdAt:[NSDate date]],
+            nil];
+        source.resourcesByIdentifier = [NSDictionary dictionaryWithObject:
+            [[RLVSystemPhotoResources alloc] initWithManifestURL:libraryManifestURL photoURL:libraryPhotoURL thumbnailURL:libraryThumbnailURL]
+            forKey:libraryId];
+
+        RLVTransferRouter *libraryRouter = [[RLVTransferRouter alloc] initWithAssetStore:store deviceInfo:device
+            pairingCode:@"123456" systemPhotoSource:source];
+        token = [RLVJSONObject([libraryRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:[NSDictionary dictionary] body:pairing]) objectForKey:@"token"];
+        RLVAssert([token length] >= 32, @"library router pairing");
+        NSDictionary *libraryHeaders = [NSDictionary dictionaryWithObject:[@"Bearer " stringByAppendingString:token] forKey:@"authorization"];
+
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/device" headers:libraryHeaders body:nil];
+        RLVAssert([[[RLVJSONObject(response) objectForKey:@"capabilities"] objectForKey:@"devicePhotoLibrary"] boolValue] == YES &&
+            [[RLVJSONObject(response) objectForKey:@"assetCount"] integerValue] == 3, @"merged device info");
+
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/assets?limit=1" headers:libraryHeaders body:nil];
+        page = RLVJSONObject(response);
+        items = [page objectForKey:@"items"];
+        RLVAssert([items count] == 1 && [[items[0] objectForKey:@"assetId"] isEqualToString:newerId] &&
+            [items[0] objectForKey:@"origin"] == nil && [[page objectForKey:@"nextCursor"] isEqualToString:newerId], @"merged first page");
+        response = [libraryRouter responseForMethod:@"GET" path:[NSString stringWithFormat:@"/api/v1/assets?limit=1&cursor=%@", newerId] headers:libraryHeaders body:nil];
+        page = RLVJSONObject(response);
+        items = [page objectForKey:@"items"];
+        RLVAssert([items count] == 1 && [items[0][@"assetId"] isEqualToString:olderId] &&
+            [[page objectForKey:@"nextCursor"] isEqualToString:olderId], @"merged second page");
+        response = [libraryRouter responseForMethod:@"GET" path:[NSString stringWithFormat:@"/api/v1/assets?limit=1&cursor=%@", olderId] headers:libraryHeaders body:nil];
+        page = RLVJSONObject(response);
+        items = [page objectForKey:@"items"];
+        RLVAssert([items count] == 1 && [items[0][@"assetId"] isEqualToString:libraryId] &&
+            [items[0][@"origin"] isEqualToString:@"deviceLibrary"] &&
+            [[items[0] objectForKey:@"hasMotion"] boolValue] == NO &&
+            [items[0][@"thumbnailURL"] isEqualToString:[NSString stringWithFormat:@"/api/v1/assets/%@/thumbnail", libraryId]] &&
+            [page objectForKey:@"nextCursor"] == [NSNull null], @"device library appended after committed assets");
+
+        NSString *libraryBase = [NSString stringWithFormat:@"/api/v1/assets/%@", libraryId];
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/manifest"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 200 && response.fileLength == [[NSData dataWithContentsOfURL:libraryManifestURL] length] &&
+            [response.headers[@"Content-Type"] hasPrefix:@"application/json"], @"system photo manifest");
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/photo"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 200 && response.fileOffset == 0 && response.fileLength == [libraryPhoto length] &&
+            [response.headers[@"Content-Type"] isEqualToString:@"image/jpeg"], @"system photo bytes");
+        NSMutableDictionary *libraryRangeHeaders = [NSMutableDictionary dictionaryWithDictionary:libraryHeaders];
+        [libraryRangeHeaders setObject:@"bytes=3-7" forKey:@"range"];
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/photo"] headers:libraryRangeHeaders body:nil];
+        RLVAssert(response.statusCode == 206 && response.fileOffset == 3 && response.fileLength == 5, @"system photo range");
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/thumbnail"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 200 && response.fileLength == [libraryThumbnail length], @"system photo thumbnail");
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/caption"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 200 && RLVJSONObject(response)[@"caption"] == [NSNull null], @"system photo caption null");
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/motion"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 404, @"system photo has no motion");
+        response = [libraryRouter responseForMethod:@"GET" path:[libraryBase stringByAppendingString:@"/bogus"] headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 404, @"unknown system photo resource");
+        response = [libraryRouter responseForMethod:@"GET" path:@"/api/v1/assets/EEEEEEEE-EEEE-4EEE-8EEE-EEEEEEEEEEEE/photo" headers:libraryHeaders body:nil];
+        RLVAssert(response.statusCode == 404, @"unknown system photo identifier");
+
         RLVTransferRouter *limitedRouter = [[RLVTransferRouter alloc] initWithAssetStore:store deviceInfo:device pairingCode:@"123456"];
         for (NSUInteger attempt = 0; attempt < 5; attempt++) {
             [limitedRouter responseForMethod:@"POST" path:@"/api/v1/session" headers:[NSDictionary dictionary] body:badPairing];
@@ -259,7 +361,7 @@ int main(void)
         RLVAssert(response.statusCode == 429, @"pairing attempt lockout");
 
         [[NSFileManager defaultManager] removeItemAtURL:documentsURL error:NULL];
-        printf("PASS transfer router: pairing, lockout, auth, pagination, optional resources, ranges, errors\n");
+        printf("PASS transfer router: pairing, lockout, auth, pagination, optional resources, ranges, device library source, errors\n");
     }
     return 0;
 }

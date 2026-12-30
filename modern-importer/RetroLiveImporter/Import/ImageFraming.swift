@@ -7,6 +7,7 @@ enum ImageFraming {
         _ image: UIImage,
         aspectRatio: ManifestV1.AspectRatio
     ) -> UIImage {
+        if aspectRatio == .original { return image }
         if image.imageOrientation == .up, let cgImage = image.cgImage {
             let extent = CGRect(
                 x: 0,

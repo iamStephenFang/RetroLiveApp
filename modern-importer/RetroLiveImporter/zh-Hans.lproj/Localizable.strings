@@ -221,3 +221,7 @@
 "pairing.scan.unavailable" = "此 iPhone 无法使用扫码功能。";
 "pairing.scan.unreachable" = "无法连接相机。请确保两台 iPhone 连接同一 Wi-Fi，且旧 iPhone 仍显示配对码。";
 "pairing.scan.not_camera" = "此二维码不属于可连接的 RetroLive 相机。";
+
+"asset.device_library.section" = "此设备中的照片";
+"asset.device_library.section.note" = "相机设备相册中已有的照片，导入后为普通照片，不含实况。";
+"asset.kind.device_photo" = "设备相册照片";

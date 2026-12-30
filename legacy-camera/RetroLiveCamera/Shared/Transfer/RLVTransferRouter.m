@@ -5,6 +5,7 @@
 #import "RLVAssetStore.h"
 #import "RLVHTTPResponse.h"
 #import "RLVManifest.h"
+#import "RLVSystemPhotoSource.h"
 
 NSString * const RLVTransferRouterDidPairNotification = @"RLVTransferRouterDidPairNotification";
 NSString * const RLVTransferRouterPairedClientNameKey = @"RLVTransferRouterPairedClientName";
@@ -21,6 +22,7 @@ NSString * const RLVTransferRouterPairedClientNameKey = @"RLVTransferRouterPaire
 @property (nonatomic, assign) NSUInteger failedPairingAttempts;
 @property (nonatomic, strong) NSDate *pairingLockoutUntil;
 @property (nonatomic, strong) id<RLVTrustedClientStoring> trustedClientStore;
+@property (nonatomic, strong) id<RLVSystemPhotoSource> systemPhotoSource;
 @end
 
 static NSString * const RLVTrustedClientsDefaultsKey = @"RLVTrustedClients";
@@ -149,6 +151,24 @@ static NSString *RLVPercentDecodedString(NSString *value)
         _pairingCode = [pairingCode copy];
         _trustedClientStore = trustedClientStore ?: [[RLVTrustedClientDefaultsStore alloc]
             initWithUserDefaults:[NSUserDefaults standardUserDefaults]];
+        _systemPhotoSource = nil;
+    }
+    return self;
+}
+
+- (id)initWithAssetStore:(RLVAssetStore *)assetStore
+              deviceInfo:(NSDictionary *)deviceInfo
+             pairingCode:(NSString *)pairingCode
+       systemPhotoSource:(id<RLVSystemPhotoSource>)systemPhotoSource
+{
+    self = [super init];
+    if (self) {
+        _assetStore = assetStore;
+        _deviceInfo = [deviceInfo copy];
+        _pairingCode = [pairingCode copy];
+        _trustedClientStore = [[RLVTrustedClientDefaultsStore alloc]
+            initWithUserDefaults:[NSUserDefaults standardUserDefaults]];
+        _systemPhotoSource = systemPhotoSource;
     }
     return self;
 }
@@ -182,7 +202,12 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
     if ([method isEqualToString:@"GET"] && [route isEqualToString:@"/api/v1/device"]) {
         NSMutableDictionary *info = [NSMutableDictionary dictionaryWithDictionary:self.deviceInfo];
-        [info setObject:[NSNumber numberWithUnsignedInteger:[[self.assetStore loadAssets:NULL] count]] forKey:@"assetCount"];
+        [info setObject:[NSNumber numberWithUnsignedInteger:[[self visibleAssetEntries] count]] forKey:@"assetCount"];
+        NSDictionary *existingCapabilities = [self.deviceInfo objectForKey:@"capabilities"];
+        NSMutableDictionary *capabilities = [NSMutableDictionary dictionaryWithDictionary:
+            [existingCapabilities isKindOfClass:[NSDictionary class]] ? existingCapabilities : [NSDictionary dictionary]];
+        [capabilities setObject:[NSNumber numberWithBool:self.systemPhotoSource != nil] forKey:@"devicePhotoLibrary"];
+        [info setObject:[capabilities copy] forKey:@"capabilities"];
         return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:info];
     }
     if ([method isEqualToString:@"GET"] && [route isEqualToString:@"/api/v1/assets"]) {
@@ -323,6 +348,45 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
 }
 
+- (NSArray *)systemPhotoSummaries
+{
+    if (!self.systemPhotoSource) return [NSArray array];
+    NSArray *summaries = [self.systemPhotoSource photoSummariesWithError:NULL];
+    return [summaries isKindOfClass:[NSArray class]] ? summaries : [NSArray array];
+}
+
+/// Committed assets first in store order, then visible device photos newest first.
+- (NSArray *)visibleAssetEntries
+{
+    NSMutableArray *entries = [NSMutableArray array];
+    NSMutableSet *seenAssetIds = [NSMutableSet set];
+    for (RLVAsset *asset in [self.assetStore loadAssets:NULL] ?: [NSArray array]) {
+        if ([asset.assetId length] == 0) continue;
+        NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+            asset.assetId, @"assetId",
+            asset.createdAt ?: [NSDate date], @"createdAt",
+            [NSNumber numberWithBool:[asset hasMotion]], @"hasMotion",
+            [NSNumber numberWithBool:asset.thumbnailURL != nil], @"hasThumbnail", nil];
+        [entries addObject:entry];
+        [seenAssetIds addObject:asset.assetId];
+    }
+    for (RLVSystemPhotoSummary *summary in [self systemPhotoSummaries]) {
+        if (![summary isKindOfClass:[RLVSystemPhotoSummary class]]) continue;
+        NSString *assetId = summary.assetId;
+        NSDate *createdAt = summary.createdAt;
+        if ([assetId length] == 0 || ![[NSUUID alloc] initWithUUIDString:assetId] ||
+            ![createdAt isKindOfClass:[NSDate class]] || [seenAssetIds containsObject:assetId]) continue;
+        NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+            assetId, @"assetId", createdAt, @"createdAt",
+            [NSNumber numberWithBool:NO], @"hasMotion",
+            [NSNumber numberWithBool:YES], @"hasThumbnail",
+            @"deviceLibrary", @"origin", nil];
+        [entries addObject:entry];
+        [seenAssetIds addObject:assetId];
+    }
+    return entries;
+}
+
 - (RLVHTTPResponse *)assetListResponseWithQuery:(NSDictionary *)query
 {
     NSInteger limit = 50;
@@ -336,34 +400,39 @@ static NSString *RLVPercentDecodedString(NSString *value)
     }
     NSString *cursor = [query objectForKey:@"cursor"];
     if (limit < 1 || limit > 100) return [self errorResponseWithStatus:400 message:@"limit must be between 1 and 100."];
-    NSArray *assets = [self.assetStore loadAssets:NULL] ?: [NSArray array];
+    NSArray *entries = [self visibleAssetEntries];
     NSUInteger start = 0;
     if ([cursor length] > 0) {
         BOOL found = NO;
-        for (NSUInteger index = 0; index < [assets count]; index++) {
-            if ([[[assets objectAtIndex:index] assetId] isEqualToString:cursor]) {
+        for (NSUInteger index = 0; index < [entries count]; index++) {
+            if ([[[entries objectAtIndex:index] objectForKey:@"assetId"] isEqualToString:cursor]) {
                 start = index + 1;
                 found = YES;
                 break;
             }
         }
-        if (!found) return [self errorResponseWithStatus:400 message:@"cursor does not identify a committed asset."];
+        if (!found) return [self errorResponseWithStatus:400 message:@"cursor does not identify a visible asset."];
     }
-    NSUInteger end = MIN([assets count], start + (NSUInteger)limit);
+    NSUInteger end = MIN([entries count], start + (NSUInteger)limit);
     NSMutableArray *items = [NSMutableArray array];
     for (NSUInteger index = start; index < end; index++) {
-        RLVAsset *asset = [assets objectAtIndex:index];
-        NSString *base = [NSString stringWithFormat:@"/api/v1/assets/%@", asset.assetId];
-        NSMutableDictionary *item = [NSMutableDictionary dictionaryWithObjectsAndKeys:asset.assetId, @"assetId",
-            [self ISO8601StringForDate:asset.createdAt], @"createdAt",
+        NSDictionary *entry = [entries objectAtIndex:index];
+        NSString *assetId = [entry objectForKey:@"assetId"];
+        NSString *base = [NSString stringWithFormat:@"/api/v1/assets/%@", assetId];
+        NSMutableDictionary *item = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+            assetId, @"assetId",
+            [self ISO8601StringForDate:[entry objectForKey:@"createdAt"]], @"createdAt",
             [base stringByAppendingString:@"/manifest"], @"manifestURL",
-            [NSNumber numberWithBool:[asset hasMotion]], @"hasMotion", nil];
-        if (asset.thumbnailURL) {
+            [entry objectForKey:@"hasMotion"], @"hasMotion", nil];
+        if ([[entry objectForKey:@"hasThumbnail"] boolValue]) {
             [item setObject:[base stringByAppendingString:@"/thumbnail"] forKey:@"thumbnailURL"];
         }
+        NSString *origin = [entry objectForKey:@"origin"];
+        if (origin) [item setObject:origin forKey:@"origin"];
         [items addObject:item];
     }
-    id nextCursor = end < [assets count] && end > 0 ? [[assets objectAtIndex:end - 1] assetId] : [NSNull null];
+    id nextCursor = end < [entries count] && end > 0
+        ? [[entries objectAtIndex:end - 1] objectForKey:@"assetId"] : [NSNull null];
     return [RLVHTTPResponse JSONResponseWithStatusCode:200 object:[NSDictionary dictionaryWithObjectsAndKeys:items, @"items", nextCursor, @"nextCursor", nil]];
 }
 
@@ -377,15 +446,14 @@ static NSString *RLVPercentDecodedString(NSString *value)
         return [self errorResponseWithStatus:404 message:@"Asset not found."];
     }
     RLVAsset *asset = [self.assetStore loadAssetWithIdentifier:assetId error:NULL];
-    if (!asset) return [self errorResponseWithStatus:404 message:@"Asset not found."];
+    if (!asset) {
+        return [self systemPhotoResponseForIdentifier:assetId resource:resource headers:headers];
+    }
     if ([resource isEqualToString:@"caption"]) {
         NSError *error = nil;
         NSString *caption = [self.assetStore captionForAsset:asset error:&error];
         if (error) return [self errorResponseWithStatus:500 message:@"Unable to read asset caption."];
-        RLVHTTPResponse *response = [RLVHTTPResponse JSONResponseWithStatusCode:200
-            object:@{@"caption": [caption length] > 0 ? (id)caption : [NSNull null]}];
-        response.headers = @{@"Content-Type": @"application/json; charset=utf-8", @"Cache-Control": @"no-store"};
-        return response;
+        return [self captionResponseWithCaption:caption];
     }
     NSURL *fileURL = nil;
     NSString *contentType = @"application/octet-stream";
@@ -406,6 +474,48 @@ static NSString *RLVPercentDecodedString(NSString *value)
         contentType = @"image/jpeg";
         supportsRange = YES;
     }
+    return [self fileResponseForURL:fileURL contentType:contentType supportsRange:supportsRange headers:headers];
+}
+
+- (RLVHTTPResponse *)systemPhotoResponseForIdentifier:(NSString *)assetId resource:(NSString *)resource headers:(NSDictionary *)headers
+{
+    if (!self.systemPhotoSource) return [self errorResponseWithStatus:404 message:@"Asset not found."];
+    RLVSystemPhotoResources *resources = [self.systemPhotoSource resourcesForPhotoIdentifier:assetId error:NULL];
+    if (!resources) return [self errorResponseWithStatus:404 message:@"Asset not found."];
+    if ([resource isEqualToString:@"caption"]) {
+        return [self captionResponseWithCaption:nil];
+    }
+    NSURL *fileURL = nil;
+    NSString *contentType = @"application/octet-stream";
+    BOOL supportsRange = NO;
+    if ([resource isEqualToString:@"manifest"]) {
+        fileURL = resources.manifestURL;
+        contentType = @"application/json; charset=utf-8";
+    } else if ([resource isEqualToString:@"photo"]) {
+        fileURL = resources.photoURL;
+        contentType = @"image/jpeg";
+        supportsRange = YES;
+    } else if ([resource isEqualToString:@"thumbnail"]) {
+        fileURL = resources.thumbnailURL;
+        contentType = @"image/jpeg";
+        supportsRange = YES;
+    }
+    return [self fileResponseForURL:fileURL contentType:contentType supportsRange:supportsRange headers:headers];
+}
+
+- (RLVHTTPResponse *)captionResponseWithCaption:(NSString *)caption
+{
+    RLVHTTPResponse *response = [RLVHTTPResponse JSONResponseWithStatusCode:200
+        object:@{@"caption": [caption length] > 0 ? (id)caption : [NSNull null]}];
+    response.headers = @{@"Content-Type": @"application/json; charset=utf-8", @"Cache-Control": @"no-store"};
+    return response;
+}
+
+- (RLVHTTPResponse *)fileResponseForURL:(NSURL *)fileURL
+                            contentType:(NSString *)contentType
+                          supportsRange:(BOOL)supportsRange
+                                headers:(NSDictionary *)headers
+{
     if (!fileURL || ![[NSFileManager defaultManager] fileExistsAtPath:[fileURL path]]) {
         return [self errorResponseWithStatus:404 message:@"Asset resource not found."];
     }
@@ -499,5 +609,6 @@ static NSString *RLVPercentDecodedString(NSString *value)
 @synthesize failedPairingAttempts = _failedPairingAttempts;
 @synthesize pairingLockoutUntil = _pairingLockoutUntil;
 @synthesize trustedClientStore = _trustedClientStore;
+@synthesize systemPhotoSource = _systemPhotoSource;
 
 @end

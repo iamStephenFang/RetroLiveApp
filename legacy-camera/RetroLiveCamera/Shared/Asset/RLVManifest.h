@@ -19,6 +19,8 @@
 + (NSData *)JSONDataForManifest:(NSDictionary *)manifest error:(NSError **)error;
 /// Returns the lowercase hexadecimal SHA-256 digest for data.
 + (NSString *)SHA256ForData:(NSData *)data;
+/// Formats a date using the protocol's UTC millisecond ISO-8601 representation.
++ (NSString *)ISO8601StringFromDate:(NSDate *)date;
 /// Parses the protocol's UTC ISO-8601 timestamp representation, or returns nil.
 + (NSDate *)dateFromISO8601String:(NSString *)value;
 

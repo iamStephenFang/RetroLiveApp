@@ -58,12 +58,13 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | `RLVFilteredPreviewRenderer` | Coalesced preview delivery via Classic GLKView or Legacy CGImage | Camera state, view layout, or capture requests |
 | `RLVFrameMovieRecorder` | Rolling-movie sample encoding, software center-crop zoom, active-filter frame transformation, and audio/video muxing | Camera session lifecycle or permanent asset commits |
 | `RLVCameraOrientationCoordinator` | Preview, capture, Manifest, movie, and control orientation mapping | Media storage |
-| `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, committed-asset discovery, and explicit still-time metadata updates | Camera session or HTTP request parsing |
+| `RLVAssetStore` | Camera-side paths, validation, atomic commit, recovery, committed-asset discovery, and explicit still-time metadata updates | Camera session, HTTP request parsing, or device photo exports |
+| `RLVSystemPhotoSource` and `RLVSystemPhotoLibrary` | Experimental read-only listing, lazy JPEG export cache, thumbnails, and synthetic Manifest V1 for photos already in the Camera Roll | Committed asset storage, camera capture, or Importer state |
 | `RLVManifest` and parsers | Cross-device metadata contract | Media-byte trust without length/hash verification |
 | `RLVFrameSelection` | Still-frame time normalization for motion clips | UI state, AVFoundation decoding, or Manifest writes |
 | `RLVFramePickerViewController` | Modal frame selection UI, scrubber state, and background frame extraction | Committed asset writes or Manifest persistence |
-| `RLVTransferRouter` | Authorization, pagination, UUID validation, optional resources, and byte ranges | Socket lifecycle or direct unvalidated path construction |
-| `RLVTransferService` | Listening socket, Bonjour, request parsing, and streaming | Asset discovery rules |
+| `RLVTransferRouter` | Authorization, pagination, UUID validation, optional resources, byte ranges, and optional device photo source composition | Socket lifecycle or direct unvalidated path construction |
+| `RLVTransferService` | Listening socket, Bonjour, request parsing, streaming, and per-session device photo source and cache lifecycle | Asset discovery rules |
 | `CameraAPIClient` | API requests, responses, authorization, and pagination | Download-cache commits |
 | `DownloadStore` | Resumable staging, length/hash verification, and immutable cache commits | Assembly output or Photos writes |
 | `LivePhotoAssembler` | Generated paired resources in a separate assembly workspace | Mutation of verified downloads or PhotoKit submission state |
@@ -85,12 +86,19 @@ acceptance criteria.
 
 ### Network transfer
 
-Only committed assets are visible through the read-only API. The router resolves
+Committed assets are the primary read-only API content. The router resolves
 asset identifiers through `RLVAssetStore`; neither request paths nor socket code
-construct arbitrary filesystem locations.
+construct arbitrary filesystem locations. When the experimental device photo
+transfer is enabled and the user opted in, `RLVTransferService` attaches an
+`RLVSystemPhotoLibrary` for the sharing session. The router then appends its
+device library summaries after committed assets and resolves unmatched UUIDs
+through that source, which materializes derived JPEGs under
+`Temporary/SystemPhotos`; that cache is never a committed asset directory. With
+the switch off the router receives no source and behavior is unchanged.
 
-See the [LAN Transfer specification](../specifications/lan-transfer.md) and the
-normative [`api.openapi.yaml`](../../protocol/api.openapi.yaml).
+See the [LAN Transfer specification](../specifications/lan-transfer.md), the
+[Device Photo Library Transfer specification](../specifications/device-photo-transfer.md),
+and the normative [`api.openapi.yaml`](../../protocol/api.openapi.yaml).
 
 ### Modern import
 

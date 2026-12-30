@@ -4,3 +4,4 @@
 "NSMicrophoneUsageDescription" = "يستخدم RetroLive الميكروفون لتسجيل الصوت مع الصور المتحركة.";
 "NSLocationUsageDescription" = "يستخدم RetroLive موقعك لتسجيل مكان التقاط الصور.";
 "NSLocationWhenInUseUsageDescription" = "يستخدم RetroLive موقعك لتسجيل مكان التقاط الصور.";
+"NSPhotoLibraryUsageDescription" = "يقرأ RetroLive الصور الموجودة بالفعل على هذا الجهاز فقط عند تشغيل خيار نقل صور الجهاز التجريبي، لمشاركتها مع جهازك المقترن.";

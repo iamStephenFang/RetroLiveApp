@@ -114,7 +114,8 @@ final class TransferAndImportTests: XCTestCase {
             createdAt: "2026-08-13T00:01:00Z",
             thumbnailURL: nil,
             manifestURL: "/manifest-b",
-            hasMotion: false
+            hasMotion: false,
+            origin: "deviceLibrary"
         )
         let store = ImportQueueStore(fileURL: fileURL)
         try await store.save([
@@ -126,6 +127,8 @@ final class TransferAndImportTests: XCTestCase {
         XCTAssertEqual(recovered[0].status, .queued)
         XCTAssertEqual(recovered[0].progress, 0)
         XCTAssertEqual(recovered[1].status, .needsConfirmation)
+        XCTAssertEqual(recovered[1].summary.origin, "deviceLibrary")
+        XCTAssertTrue(recovered[1].summary.isDeviceLibraryPhoto)
     }
 
     func testStoragePreflightRetainsSafetyMargin() {
@@ -235,6 +238,145 @@ final class TransferAndImportTests: XCTestCase {
             "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
             "CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC"
         ])
+    }
+
+    func testDeviceLibraryOriginIsValidatedAndCapabilitiesAreOptional() async throws {
+        let session = mockSession()
+        let baseURL = URL(string: "http://camera.local:8080/api/v1")!
+        let client = CameraAPIClient(baseURL: baseURL, session: session)
+        let libraryId = "DDDDDDDD-DDDD-4DDD-8DDD-DDDDDDDDDDDD"
+        let cameraId = "EEEEEEEE-EEEE-4EEE-8EEE-EEEEEEEEEEEE"
+        let legacyId = "FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"
+        MockURLProtocol.handler = { request in
+            let path = request.url!.path
+            if path.hasSuffix("/session") {
+                return Self.response(request, status: 200, json: [
+                    "token": "abcdefghijklmnopqrstuvwxyz123456",
+                    "expiresInSeconds": 900
+                ])
+            }
+            if path.hasSuffix("/device") {
+                return Self.response(request, status: 200, json: [
+                    "protocolVersion": 1,
+                    "deviceId": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+                    "deviceName": "Camera",
+                    "modelIdentifier": "iPhone5,2",
+                    "systemVersion": "7.1.2",
+                    "appVersion": "1.0",
+                    "assetCount": 3,
+                    "capabilities": [
+                        "rangeDownload": true,
+                        "batchExport": true,
+                        "delete": true,
+                        "devicePhotoLibrary": true
+                    ]
+                ])
+            }
+            if path.hasSuffix("/assets") {
+                return Self.response(request, status: 200, json: [
+                    "items": [
+                        [
+                            "assetId": libraryId,
+                            "createdAt": "2025-07-14T09:30:05.250Z",
+                            "manifestURL": "/api/v1/assets/\(libraryId)/manifest",
+                            "thumbnailURL": "/api/v1/assets/\(libraryId)/thumbnail",
+                            "hasMotion": false,
+                            "origin": "deviceLibrary"
+                        ],
+                        [
+                            "assetId": cameraId,
+                            "createdAt": "2026-08-08T10:00:00.000Z",
+                            "manifestURL": "/api/v1/assets/\(cameraId)/manifest",
+                            "origin": "camera"
+                        ],
+                        [
+                            "assetId": legacyId,
+                            "createdAt": "2026-08-09T10:00:00.000Z",
+                            "manifestURL": "/api/v1/assets/\(legacyId)/manifest"
+                        ]
+                    ],
+                    "nextCursor": NSNull()
+                ])
+            }
+            return Self.response(request, status: 404, json: ["error": "missing"])
+        }
+
+        try await client.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "22222222-3333-4444-8555-666666666666"
+        )
+        let device = try await client.deviceInfo()
+        XCTAssertEqual(device.capabilities.devicePhotoLibrary, true)
+        let assets = try await client.allAssets()
+        XCTAssertEqual(assets.map(\.assetId), [libraryId, cameraId, legacyId])
+        XCTAssertTrue(assets[0].isDeviceLibraryPhoto)
+        XCTAssertFalse(assets[1].isDeviceLibraryPhoto)
+        XCTAssertFalse(assets[2].isDeviceLibraryPhoto)
+
+        let unknownOriginSession = mockSession()
+        let unknownClient = CameraAPIClient(baseURL: baseURL, session: unknownOriginSession)
+        MockURLProtocol.handler = { request in
+            let path = request.url!.path
+            if path.hasSuffix("/session") {
+                return Self.response(request, status: 200, json: [
+                    "token": "abcdefghijklmnopqrstuvwxyz123456",
+                    "expiresInSeconds": 900
+                ])
+            }
+            return Self.response(request, status: 200, json: [
+                "items": [[
+                    "assetId": libraryId,
+                    "createdAt": "2025-07-14T09:30:05.250Z",
+                    "manifestURL": "/api/v1/assets/\(libraryId)/manifest",
+                    "origin": "somewhereElse"
+                ]],
+                "nextCursor": NSNull()
+            ])
+        }
+        try await unknownClient.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "22222222-3333-4444-8555-666666666666"
+        )
+        do {
+            _ = try await unknownClient.allAssets()
+            XCTFail("Expected unknown origin to be rejected")
+        } catch let error as CameraAPIError {
+            XCTAssertEqual(error, .invalidPayload("assets.items"))
+        }
+
+        MockURLProtocol.handler = { request in
+            let path = request.url!.path
+            if path.hasSuffix("/session") {
+                return Self.response(request, status: 200, json: [
+                    "token": "abcdefghijklmnopqrstuvwxyz123456",
+                    "expiresInSeconds": 900
+                ])
+            }
+            return Self.response(request, status: 200, json: [
+                "protocolVersion": 1,
+                "deviceId": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+                "deviceName": "Camera",
+                "modelIdentifier": "iPhone4,1",
+                "systemVersion": "6.1.6",
+                "appVersion": "1.0",
+                "assetCount": 0,
+                "capabilities": [
+                    "rangeDownload": true,
+                    "batchExport": false,
+                    "delete": false
+                ]
+            ])
+        }
+        let legacyClient = CameraAPIClient(baseURL: baseURL, session: mockSession())
+        try await legacyClient.pair(
+            code: "123456",
+            clientName: "Tests",
+            clientId: "22222222-3333-4444-8555-666666666666"
+        )
+        let legacyDevice = try await legacyClient.deviceInfo()
+        XCTAssertNil(legacyDevice.capabilities.devicePhotoLibrary)
     }
 
     func testPairingSessionCanBeRestoredAndThumbnailIsAuthorized() async throws {

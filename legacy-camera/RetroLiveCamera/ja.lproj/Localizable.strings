@@ -150,6 +150,11 @@
 "camera.filter.warm" = "ウォーム";
 "camera.filter.cool" = "クール";
 "camera.filter.vivid" = "ビビッド";
-"settings.section.filters" = "フィルター";
 "settings.filters.experimental" = "実験的なフィルター";
 "settings.filters.experimental.footer" = "フィルターは iPhone 4S 以前のデバイスでは実験的な機能です。プレビュー、撮影、保存の処理が増え、カメラが遅くなる場合があります。オンにするとカメラと写真編集でフィルターを表示します。";
+
+"settings.section.experimental" = "実験的な機能";
+"settings.experimental.photo_library" = "端末の写真を転送";
+"settings.experimental.photo_library.footer" = "オンにすると、この端末のカメラロールにある写真を、RetroLive で撮影した写真と一緒に新しいデバイスへ転送できるようになります。写真へのアクセス許可が必要です。この設定を変更すると、進行中の共有は停止します。";
+"settings.experimental.photo_library.denied.title" = "写真へのアクセスが必要です";
+"settings.experimental.photo_library.denied.message" = "この端末の写真を転送するには、「設定」で RetroLive に写真へのアクセスを許可してください。";

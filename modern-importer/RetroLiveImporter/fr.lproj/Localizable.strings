@@ -220,3 +220,7 @@
 "pairing.scan.unavailable" = "Le scan n’est pas disponible sur cet iPhone.";
 "pairing.scan.unreachable" = "Impossible de joindre la caméra. Vérifiez que les deux iPhone sont sur le même Wi-Fi et que l’ancien iPhone affiche toujours le code de jumelage.";
 "pairing.scan.not_camera" = "Ce code ne correspond pas à une caméra RetroLive accessible.";
+
+"asset.device_library.section" = "Sur cet appareil";
+"asset.device_library.section.note" = "Photos déjà présentes dans la photothèque de l’appareil photo. Elles sont importées comme photos simples, sans Live Photo.";
+"asset.kind.device_photo" = "Photo de la photothèque de l’appareil";

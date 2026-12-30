@@ -220,3 +220,7 @@
 "pairing.scan.unavailable" = "المسح غير متاح على هذا iPhone.";
 "pairing.scan.unreachable" = "تعذّر الوصول إلى الكاميرا. تأكد من اتصال كلا الـ iPhoneين بشبكة Wi-Fi نفسها ومن أن iPhone القديم لا يزال يعرض رمز الاقتران.";
 "pairing.scan.not_camera" = "هذا الرمز لا ينتمي إلى كاميرا RetroLive يمكن الوصول إليها.";
+
+"asset.device_library.section" = "صور على هذا الجهاز";
+"asset.device_library.section.note" = "صور موجودة بالفعل في مكتبة جهاز الكاميرا. تُستورد كصور عادية بدون Live Photo.";
+"asset.kind.device_photo" = "صورة من مكتبة الجهاز";
