@@ -1624,6 +1624,7 @@ static CGFloat RLVLiveBadgeWidth(UIFont *font)
     CGFloat targetRatio = CGRectGetWidth(aperture) >= CGRectGetHeight(aperture)
         ? landscapeRatio : 1.0 / landscapeRatio;
     CGFloat apertureRatio = CGRectGetWidth(aperture) / CGRectGetHeight(aperture);
+    if ([asset.aspectRatio isEqualToString:@"original"]) targetRatio = apertureRatio;
     if (apertureRatio > targetRatio) {
         CGFloat centerX = CGRectGetMidX(aperture);
         aperture.size.width = CGRectGetHeight(aperture) * targetRatio;

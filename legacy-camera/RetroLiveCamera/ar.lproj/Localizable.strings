@@ -181,6 +181,11 @@
 "camera.filter.warm" = "دافئ";
 "camera.filter.cool" = "بارد";
 "camera.filter.vivid" = "زاهٍ";
-"settings.section.filters" = "المرشحات";
 "settings.filters.experimental" = "مرشحات تجريبية";
 "settings.filters.experimental.footer" = "المرشحات ميزة تجريبية على أجهزة iPhone 4S والأجهزة الأقدم. تضيف معالجة إضافية للمعاينة والالتقاط والحفظ وقد تُبطئ الكاميرا. شغّلها لإظهار المرشحات في الكاميرا ومحرر الصور.";
+
+"settings.section.experimental" = "ميزات تجريبية";
+"settings.experimental.photo_library" = "نقل صور الجهاز";
+"settings.experimental.photo_library.footer" = "عند التشغيل، تُعرض الصور الموجودة بالفعل في الكاميرا رول على هذا الجهاز للنقل إلى جانب صور RetroLive. يحتاج RetroLive إلى إذن الوصول إلى مكتبة الصور. تغيير هذا الإعداد يوقف المشاركة النشطة.";
+"settings.experimental.photo_library.denied.title" = "يلزم الوصول إلى الصور";
+"settings.experimental.photo_library.denied.message" = "اسمح لـ RetroLive بالوصول إلى الصور في الإعدادات حتى يمكن نقل صور هذا الجهاز.";

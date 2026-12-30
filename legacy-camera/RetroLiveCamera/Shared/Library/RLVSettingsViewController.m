@@ -3,6 +3,8 @@
 #import "RLVOnboardingViewController.h"
 #import "RLVAssetStore.h"
 #import "RLVStorageViewController.h"
+#import "RLVSystemPhotoLibrary.h"
+#import "RLVTransferService.h"
 
 NSString * const RLVLibraryPreservesThumbnailAspectRatioDefaultsKey =
     @"RLVLibraryPreservesThumbnailAspectRatio";
@@ -77,7 +79,7 @@ typedef NS_ENUM(NSInteger, RLVSettingsSection) {
     RLVSettingsSectionStorage = 0,
     RLVSettingsSectionLibrary,
     RLVSettingsSectionLivePhotos,
-    RLVSettingsSectionFilters,
+    RLVSettingsSectionExperimental,
     RLVSettingsSectionAbout,
     RLVSettingsSectionCount
 };
@@ -95,8 +97,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 @property (nonatomic, assign) unsigned long long storageUsageBytes;
 @property (nonatomic, assign) NSUInteger storageUsageGeneration;
 - (void)reloadStorageUsage;
-- (BOOL)showsFilterExperimentSection;
-- (RLVSettingsSection)settingsSectionForTableViewSection:(NSInteger)section;
+- (BOOL)showsExperimentalFiltersRow;
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title enabled:(BOOL)enabled
     action:(SEL)action reuseIdentifier:(NSString *)reuseIdentifier;
 - (NSString *)titleForAboutRow:(RLVAboutRow)row;
@@ -151,48 +152,41 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     });
 }
 
-- (BOOL)showsFilterExperimentSection
+- (BOOL)showsExperimentalFiltersRow
 {
     return RLVFiltersRequireExperimentalOptIn();
-}
-
-- (RLVSettingsSection)settingsSectionForTableViewSection:(NSInteger)section
-{
-    if (![self showsFilterExperimentSection] && section >= RLVSettingsSectionFilters) {
-        return (RLVSettingsSection)(section + 1);
-    }
-    return (RLVSettingsSection)section;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
 {
     (void)tableView;
-    return RLVSettingsSectionCount - ([self showsFilterExperimentSection] ? 0 : 1);
+    return RLVSettingsSectionCount;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     (void)tableView;
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)section;
     if (sectionType == RLVSettingsSectionLibrary && self.offersLocationAccess) return 2;
+    if (sectionType == RLVSettingsSectionExperimental) return [self showsExperimentalFiltersRow] ? 2 : 1;
     return sectionType == RLVSettingsSectionAbout ? RLVAboutRowCount : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
 {
     (void)tableView;
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)section;
     if (sectionType == RLVSettingsSectionStorage) return nil;
     if (sectionType == RLVSettingsSectionLibrary) return NSLocalizedString(@"settings.section.library", nil);
     if (sectionType == RLVSettingsSectionLivePhotos) return NSLocalizedString(@"settings.section.live", nil);
-    if (sectionType == RLVSettingsSectionFilters) return NSLocalizedString(@"settings.section.filters", nil);
+    if (sectionType == RLVSettingsSectionExperimental) return NSLocalizedString(@"settings.section.experimental", nil);
     return NSLocalizedString(@"settings.section.about", nil);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     (void)tableView;
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)section;
     if (sectionType == RLVSettingsSectionStorage) return nil;
     if (sectionType == RLVSettingsSectionLibrary) {
         return NSLocalizedString(@"settings.library.original_ratio.footer", nil);
@@ -200,8 +194,13 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     if (sectionType == RLVSettingsSectionLivePhotos) {
         return NSLocalizedString(@"settings.live.autoplay.footer", nil);
     }
-    if (sectionType == RLVSettingsSectionFilters) {
-        return NSLocalizedString(@"settings.filters.experimental.footer", nil);
+    if (sectionType == RLVSettingsSectionExperimental) {
+        NSString *footer = NSLocalizedString(@"settings.experimental.photo_library.footer", nil);
+        if ([self showsExperimentalFiltersRow]) {
+            footer = [footer stringByAppendingFormat:@"\n\n%@",
+                NSLocalizedString(@"settings.filters.experimental.footer", nil)];
+        }
+        return footer;
     }
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
     NSString *build = [[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString *)kCFBundleVersionKey] ?: @"—";
@@ -214,7 +213,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:indexPath.section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)indexPath.section;
     if (sectionType == RLVSettingsSectionStorage) {
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"StorageCell"];
         if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"StorageCell"];
@@ -240,10 +239,15 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
             enabled:RLVLibraryAutomaticallyPlaysLivePhotos() action:@selector(automaticPlaybackChanged:)
             reuseIdentifier:@"AutomaticPlaybackCell"];
     }
-    if (sectionType == RLVSettingsSectionFilters) {
-        return [self switchCellWithTitle:NSLocalizedString(@"settings.filters.experimental", nil)
-            enabled:RLVExperimentalFiltersEnabled() action:@selector(experimentalFiltersChanged:)
-            reuseIdentifier:@"ExperimentalFiltersCell"];
+    if (sectionType == RLVSettingsSectionExperimental) {
+        if (indexPath.row == 1) {
+            return [self switchCellWithTitle:NSLocalizedString(@"settings.filters.experimental", nil)
+                enabled:RLVExperimentalFiltersEnabled() action:@selector(experimentalFiltersChanged:)
+                reuseIdentifier:@"ExperimentalFiltersCell"];
+        }
+        return [self switchCellWithTitle:NSLocalizedString(@"settings.experimental.photo_library", nil)
+            enabled:RLVSystemPhotoTransferEnabled() action:@selector(experimentalPhotoTransferChanged:)
+            reuseIdentifier:@"ExperimentalPhotoTransferCell"];
     }
 
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"AboutCell"];
@@ -321,7 +325,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
     forSection:(NSInteger)section
 {
     (void)tableView;
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)section;
     if (![view isKindOfClass:[UITableViewHeaderFooterView class]]) return;
     UITableViewHeaderFooterView *footer = (UITableViewHeaderFooterView *)view;
     footer.textLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
@@ -343,6 +347,27 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
         forKey:RLVLibraryAutomaticallyPlaysLivePhotosDefaultsKey];
 }
 
+- (void)experimentalPhotoTransferChanged:(UISwitch *)sender
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:sender.isOn forKey:RLVSystemPhotoTransferEnabledDefaultsKey];
+    [defaults synchronize];
+    RLVTransferService *service = [RLVTransferService sharedService];
+    if (service.running) [service stop];
+    if (!sender.isOn) return;
+    __weak RLVSettingsViewController *weakSelf = self;
+    [RLVSystemPhotoLibrary requestAccessWithCompletion:^(BOOL granted) {
+        if (granted) return;
+        RLVSettingsViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        UIAlertView *alert = [[UIAlertView alloc] initWithTitle:
+            NSLocalizedString(@"settings.experimental.photo_library.denied.title", nil)
+            message:NSLocalizedString(@"settings.experimental.photo_library.denied.message", nil)
+            delegate:nil cancelButtonTitle:NSLocalizedString(@"common.ok", nil) otherButtonTitles:nil];
+        [alert show];
+    }];
+}
+
 - (void)experimentalFiltersChanged:(UISwitch *)sender
 {
     [[NSUserDefaults standardUserDefaults] setBool:sender.isOn
@@ -353,7 +378,7 @@ typedef NS_ENUM(NSInteger, RLVAboutRow) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    RLVSettingsSection sectionType = [self settingsSectionForTableViewSection:indexPath.section];
+    RLVSettingsSection sectionType = (RLVSettingsSection)indexPath.section;
     if (sectionType == RLVSettingsSectionStorage) {
         RLVStorageViewController *storage = [[RLVStorageViewController alloc] init];
         storage.hidesBottomBarWhenPushed = YES;

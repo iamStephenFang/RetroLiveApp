@@ -100,6 +100,7 @@ clang -fobjc-arc -framework Foundation -framework AVFoundation \
   tools/test-transfer-router/main.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVHTTPResponse.m \
   legacy-camera/RetroLiveCamera/Shared/Transfer/RLVTransferRouter.m \
+  legacy-camera/RetroLiveCamera/Shared/Transfer/RLVSystemPhotoSource.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAsset.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVAssetStore.m \
   legacy-camera/RetroLiveCamera/Shared/Asset/RLVManifest.m \
@@ -176,6 +177,7 @@ git diff --check
 | Read-only LAN service | `tools/test-transfer-router/main.m` | [LAN Transfer](../specifications/lan-transfer.md) |
 | Legacy camera receive | `tools/test-legacy-receive/main.m`; both camera source builds | [Legacy Receive](../specifications/legacy-receive.md) |
 | QR payload and encoder | `tools/test-qr-encoder/main.m`; importer parsing tests | [QR Code Pairing](../specifications/qr-code-pairing.md) |
+| Device photo library transfer (experimental) | `tools/test-transfer-router/main.m`; `tools/test-manifest-fixtures/run.py`; `modern-importer/RetroLiveImporterTests`; both camera source builds | [Device Photo Library Transfer](../specifications/device-photo-transfer.md) |
 | Discovery, verified download, assembly, and Photos import | `modern-importer/RetroLiveImporterTests` | [Modern Import Workflow](../specifications/modern-import-workflow.md) |
 
 ## Recording results

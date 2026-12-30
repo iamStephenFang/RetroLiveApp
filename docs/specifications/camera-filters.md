@@ -47,13 +47,13 @@ or replaced.
   preview that the saved media cannot match.
 - On iPhone 4S and earlier hardware (`iPhone1,` through `iPhone4,` plus the
   same-generation iPod touch and iPad prefixes), filters are an experimental
-  opt-in. They are disabled by default; Settings shows a Filters section with
-  an Experimental Filters switch and a footer explaining the extra preview,
-  capture, and save cost. Enabling the switch reveals the camera and asset
-  detail filter controls on the next appearance. Disabling it hides the
-  controls, closes the chooser, resets `RLVCameraFilter` to `original`, and
-  restores the native preview surface. All newer devices omit that section and
-  keep filters enabled by default.
+  opt-in. They are disabled by default; Settings shows an Experimental Filters
+  switch as a second row in the shared Experimental section, with a footer
+  explaining the extra preview, capture, and save cost. Enabling the switch
+  reveals the camera and asset detail filter controls on the next appearance.
+  Disabling it hides the controls, closes the chooser, resets `RLVCameraFilter`
+  to `original`, and restores the native preview surface. All newer devices
+  omit that row and keep filters enabled by default.
 
 ### Classic filter set
 

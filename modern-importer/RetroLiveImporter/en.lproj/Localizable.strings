@@ -221,3 +221,7 @@
 "pairing.scan.unavailable" = "Scanning isn’t available on this iPhone.";
 "pairing.scan.unreachable" = "Couldn’t reach the camera. Make sure both iPhones are on the same Wi-Fi and the old iPhone is still showing the pairing code.";
 "pairing.scan.not_camera" = "This code doesn’t belong to a RetroLive camera that can be reached.";
+
+"asset.device_library.section" = "On This Device";
+"asset.device_library.section.note" = "Photos already in the camera device’s library. They import as regular photos without Live Photo.";
+"asset.kind.device_photo" = "Device library photo";

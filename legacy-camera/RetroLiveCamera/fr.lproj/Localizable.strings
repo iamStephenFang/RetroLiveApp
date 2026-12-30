@@ -181,6 +181,11 @@
 "camera.filter.warm" = "Chaud";
 "camera.filter.cool" = "Froid";
 "camera.filter.vivid" = "Vif";
-"settings.section.filters" = "Filtres";
 "settings.filters.experimental" = "Filtres expérimentaux";
 "settings.filters.experimental.footer" = "Les filtres sont expérimentaux sur les appareils iPhone 4S et antérieurs. Ils ajoutent des traitements à l’aperçu, à la prise de vue et à l’enregistrement, ce qui peut ralentir l’appareil photo. Activez cette option pour afficher les filtres dans l’appareil photo et l’éditeur de photos.";
+
+"settings.section.experimental" = "Fonctionnalités expérimentales";
+"settings.experimental.photo_library" = "Transférer les photos de l’appareil";
+"settings.experimental.photo_library.footer" = "Si cette option est activée, les photos déjà présentes dans la pellicule de cet appareil sont proposées au transfert avec les photos RetroLive. RetroLive a besoin d’accéder à la photothèque. Modifier ce réglage arrête le partage en cours.";
+"settings.experimental.photo_library.denied.title" = "Accès aux photos requis";
+"settings.experimental.photo_library.denied.message" = "Autorisez l’accès de RetroLive aux Photos dans Réglages pour transférer les photos de cet appareil.";

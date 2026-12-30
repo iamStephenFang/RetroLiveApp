@@ -65,6 +65,8 @@ Feature behavior, implementation boundaries, and acceptance criteria:
 - [`qr-code-pairing.md`](specifications/qr-code-pairing.md) — QR beside the
   six-digit code and an importer scanner (`provisional`).
 - [`modern-import-workflow.md`](specifications/modern-import-workflow.md)
+- [`device-photo-transfer.md`](specifications/device-photo-transfer.md) — opt-in
+  experimental transfer of photos already in the old device's Camera Roll.
 
 ### `history/`
 

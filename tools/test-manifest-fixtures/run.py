@@ -17,8 +17,10 @@ TOOLS = Path(__file__).resolve().parent
 def cases():
     live = json.loads((EXAMPLES / "manifest-v1.json").read_text())
     photo = json.loads((EXAMPLES / "photo-only-v1.json").read_text())
+    device_photo = json.loads((EXAMPLES / "device-photo-v1.json").read_text())
     yield "live", live, True
     yield "photo only", photo, True
+    yield "device photo", device_photo, True
     yield "optional null", {**photo, "motion": None, "thumbnail": None}, True
     yield "unknown field", {**live, "futureField": {"ignored": True}}, True
     for path, value, valid in [
@@ -35,6 +37,7 @@ def cases():
         ("orientation", 1.5, False),
         ("aspectRatio", "1:1", True),
         ("aspectRatio", "16:9", True),
+        ("aspectRatio", "original", True),
         ("aspectRatio", "3:2", False),
         ("aspectRatio", 123, False),
         ("deviceModelIdentifier", "", False),

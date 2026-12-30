@@ -181,6 +181,11 @@
 "camera.filter.warm" = "暖陽";
 "camera.filter.cool" = "清冷";
 "camera.filter.vivid" = "鮮明";
-"settings.section.filters" = "濾鏡";
 "settings.filters.experimental" = "實驗性濾鏡";
 "settings.filters.experimental.footer" = "濾鏡在 iPhone 4S 及更早的裝置上屬於實驗性功能，會增加預覽、拍攝和儲存的處理負擔，可能讓相機變慢。開啟後可在相機和相簿中使用濾鏡。";
+
+"settings.section.experimental" = "實驗性功能";
+"settings.experimental.photo_library" = "傳輸裝置相簿照片";
+"settings.experimental.photo_library.footer" = "開啟後，此裝置「相機膠卷」中既有的照片會和 RetroLive 拍攝的內容一起提供給新裝置傳輸。需要允許 RetroLive 存取照片。變更此設定會停止目前的分享。";
+"settings.experimental.photo_library.denied.title" = "需要照片存取權限";
+"settings.experimental.photo_library.denied.message" = "請在「設定」中允許 RetroLive 存取照片，以便傳輸此裝置中的照片。";

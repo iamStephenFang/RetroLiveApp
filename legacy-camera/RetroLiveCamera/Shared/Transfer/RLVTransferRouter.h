@@ -2,6 +2,7 @@
 
 @class RLVAssetStore;
 @class RLVHTTPResponse;
+@protocol RLVSystemPhotoSource;
 
 /// Posted after a client successfully pairs with this router.
 extern NSString * const RLVTransferRouterDidPairNotification;
@@ -43,6 +44,13 @@ extern NSString * const RLVTransferRouterPairedClientNameKey;
               deviceInfo:(NSDictionary *)deviceInfo
              pairingCode:(NSString *)pairingCode
       trustedClientStore:(id<RLVTrustedClientStoring>)trustedClientStore;
+/// Creates a router that also exposes read-only device photos for the active
+/// experimental opt-in. Pass `nil` for `systemPhotoSource` to keep the
+/// committed-asset-only behavior.
+- (id)initWithAssetStore:(RLVAssetStore *)assetStore
+              deviceInfo:(NSDictionary *)deviceInfo
+             pairingCode:(NSString *)pairingCode
+       systemPhotoSource:(id<RLVSystemPhotoSource>)systemPhotoSource;
 /// Returns a complete response for one parsed request, including authorization and range handling.
 ///
 /// - Parameters:

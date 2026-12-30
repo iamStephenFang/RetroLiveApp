@@ -4,6 +4,7 @@
 #import "RLVHTTPResponse.h"
 #import "RLVQRCodePayload.h"
 #import "RLVTransferRouter.h"
+#import "RLVSystemPhotoLibrary.h"
 #import <UIKit/UIKit.h>
 #import <arpa/inet.h>
 #import <errno.h>
@@ -41,7 +42,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 }
 
 @interface RLVTransferService () {
-    int _listenSocket;
+    NSMutableSet *_clientSockets;
     dispatch_source_t _acceptSource;
     dispatch_queue_t _acceptQueue;
 }
@@ -52,7 +53,8 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 @property (nonatomic, copy, readwrite) NSString *pairedClientName;
 @property (nonatomic, copy, readwrite) NSString *deviceName;
 @property (nonatomic, strong) NSNetService *netService;
-@property (nonatomic, strong) RLVTransferRouter *router;
+@property (atomic, strong) RLVTransferRouter *router;
+@property (nonatomic, strong) RLVSystemPhotoLibrary *systemPhotoLibrary;
 @end
 
 @implementation RLVTransferService
@@ -69,7 +71,7 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 {
     self = [super init];
     if (self) {
-        _listenSocket = -1;
+        _clientSockets = [NSMutableSet set];
         _acceptQueue = dispatch_queue_create("com.retrolive.transfer.accept", DISPATCH_QUEUE_SERIAL);
     }
     return self;
@@ -107,15 +109,31 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
     self.localAddress = [self currentWiFiAddress] ?: @"0.0.0.0";
     NSDictionary *deviceInfo = [self deviceInfo];
     self.deviceName = [deviceInfo objectForKey:@"deviceName"];
+    RLVSystemPhotoLibrary *systemPhotoSource = nil;
+    if (RLVSystemPhotoTransferEnabled()) {
+        NSURL *cacheRoot = [[[RLVAssetStore sharedStore] temporaryURL]
+            URLByAppendingPathComponent:@"SystemPhotos" isDirectory:YES];
+        [RLVSystemPhotoLibrary removeCacheAtURL:cacheRoot];
+        NSURL *systemPhotoCacheURL = [cacheRoot URLByAppendingPathComponent:[[NSUUID UUID] UUIDString]
+            isDirectory:YES];
+        NSString *modelIdentifier = [[RLVDeviceCapabilities currentCapabilities] modelIdentifier];
+        systemPhotoSource = [[RLVSystemPhotoLibrary alloc] initWithCacheURL:systemPhotoCacheURL
+            modelIdentifier:modelIdentifier];
+    }
+    self.systemPhotoLibrary = systemPhotoSource;
     self.router = [[RLVTransferRouter alloc] initWithAssetStore:[RLVAssetStore sharedStore]
                                                     deviceInfo:deviceInfo
-                                                   pairingCode:self.pairingCode];
+                                                   pairingCode:self.pairingCode
+                                             systemPhotoSource:systemPhotoSource];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(routerDidPair:)
         name:RLVTransferRouterDidPairNotification object:self.router];
-    _listenSocket = listener;
+    RLVTransferRouter *router = self.router;
     __unsafe_unretained RLVTransferService *service = self;
     _acceptSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)listener, 0, _acceptQueue);
-    dispatch_source_set_event_handler(_acceptSource, ^{ [service acceptPendingConnections]; });
+    dispatch_source_set_event_handler(_acceptSource, ^{
+        [service acceptPendingConnectionsOnSocket:listener router:router];
+    });
+    dispatch_source_set_cancel_handler(_acceptSource, ^{ close(listener); });
     dispatch_resume(_acceptSource);
     NSString *deviceId = [deviceInfo objectForKey:@"deviceId"];
     NSString *suffix = [deviceId length] >= 4 ? [deviceId substringFromIndex:[deviceId length] - 4] : @"Camera";
@@ -136,12 +154,14 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
         dispatch_source_cancel(_acceptSource);
         _acceptSource = nil;
     }
-    if (_listenSocket >= 0) {
-        close(_listenSocket);
-        _listenSocket = -1;
-    }
     [[NSNotificationCenter defaultCenter] removeObserver:self name:RLVTransferRouterDidPairNotification object:self.router];
-    self.router = nil;
+    @synchronized (self) {
+        self.router = nil;
+        // Workers own close(). Shutdown interrupts both recv and a streaming send.
+        for (NSNumber *client in _clientSockets) shutdown([client intValue], SHUT_RDWR);
+    }
+    [self.systemPhotoLibrary invalidate];
+    self.systemPhotoLibrary = nil;
     self.pairingCode = nil;
     self.localAddress = nil;
     self.pairedClientName = nil;
@@ -173,10 +193,10 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
     });
 }
 
-- (void)acceptPendingConnections
+- (void)acceptPendingConnectionsOnSocket:(int)listener router:(RLVTransferRouter *)router
 {
-    while (_listenSocket >= 0) {
-        int client = accept(_listenSocket, NULL, NULL);
+    while (YES) {
+        int client = accept(listener, NULL, NULL);
         if (client < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) return;
             return;
@@ -189,7 +209,13 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
         timeout.tv_usec = 0;
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
-        RLVTransferRouter *router = self.router;
+        @synchronized (self) {
+            if (router != self.router) {
+                close(client);
+                return;
+            }
+            [_clientSockets addObject:[NSNumber numberWithInt:client]];
+        }
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             [self handleClientSocket:client router:router];
         });
@@ -224,9 +250,14 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
             }
             if (expectedLength != NSNotFound && [requestData length] >= expectedLength) break;
         }
-        RLVHTTPResponse *response = [self responseForRequestData:requestData router:router];
-        [self writeResponse:response toSocket:client];
-        close(client);
+        if (self.router == router) {
+            RLVHTTPResponse *response = [self responseForRequestData:requestData router:router];
+            if (self.router == router) [self writeResponse:response toSocket:client];
+        }
+        @synchronized (self) {
+            [_clientSockets removeObject:[NSNumber numberWithInt:client]];
+            close(client);
+        }
     }
 }
 
@@ -400,5 +431,6 @@ static BOOL RLVContentLengthFromHeaders(NSDictionary *headers, NSUInteger *resul
 @synthesize deviceName = _deviceName;
 @synthesize netService = _netService;
 @synthesize router = _router;
+@synthesize systemPhotoLibrary = _systemPhotoLibrary;
 
 @end

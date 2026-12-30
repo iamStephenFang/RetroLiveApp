@@ -45,6 +45,7 @@ struct CameraDeviceInfo: Codable, Equatable, Sendable {
         let rangeDownload: Bool
         let batchExport: Bool
         let delete: Bool
+        let devicePhotoLibrary: Bool?
     }
 
     let protocolVersion: Int
@@ -75,21 +76,27 @@ struct CameraAssetSummary: Codable, Identifiable, Equatable, Hashable, Sendable 
     let thumbnailURL: String?
     let manifestURL: String
     let hasMotion: Bool?
+    let origin: String?
 
     var id: String { assetId }
+
+    /// True for read-only photos served from the camera device's system photo library.
+    var isDeviceLibraryPhoto: Bool { origin == "deviceLibrary" }
 
     init(
         assetId: String,
         createdAt: String,
         thumbnailURL: String?,
         manifestURL: String,
-        hasMotion: Bool? = nil
+        hasMotion: Bool? = nil,
+        origin: String? = nil
     ) {
         self.assetId = assetId
         self.createdAt = createdAt
         self.thumbnailURL = thumbnailURL
         self.manifestURL = manifestURL
         self.hasMotion = hasMotion
+        self.origin = origin
     }
 }
 
@@ -288,7 +295,8 @@ actor CameraAPIClient {
                       RetroLiveISO8601.date(from: item.createdAt) != nil,
                       item.manifestURL == "/api/v1/assets/\(item.assetId)/manifest",
                       item.thumbnailURL == nil ||
-                        item.thumbnailURL == "/api/v1/assets/\(item.assetId)/thumbnail" else {
+                        item.thumbnailURL == "/api/v1/assets/\(item.assetId)/thumbnail",
+                      item.origin == nil || item.origin == "camera" || item.origin == "deviceLibrary" else {
                     throw CameraAPIError.invalidPayload("assets.items")
                 }
                 guard seenAssetIds.insert(item.assetId).inserted else {
@@ -380,6 +388,7 @@ actor CameraAPIClient {
         guard let token, !token.isEmpty else { throw CameraAPIError.unauthorized }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("original", forHTTPHeaderField: "X-RetroLive-Device-Photos")
         return request
     }
 

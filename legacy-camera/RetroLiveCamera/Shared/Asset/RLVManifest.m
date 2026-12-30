@@ -76,7 +76,7 @@ static BOOL RLVIsValidResource(id value, BOOL hasDimensions)
     NSDate *date = [self dateFromISO8601String:[manifest objectForKey:@"createdAt"]];
     if (![assetId isKindOfClass:[NSString class]] || ![[NSUUID alloc] initWithUUIDString:assetId] || !date ||
         !RLVIsIntegerInRange([manifest objectForKey:@"orientation"], 1, 8) ||
-        ![@[@"4:3", @"1:1", @"16:9"] containsObject:[manifest objectForKey:@"aspectRatio"] ?: [NSNull null]] ||
+        ![@[@"4:3", @"1:1", @"16:9", @"original"] containsObject:[manifest objectForKey:@"aspectRatio"] ?: [NSNull null]] ||
         ![deviceModel isKindOfClass:[NSString class]] || [deviceModel length] == 0 ||
         !RLVIsValidResource([manifest objectForKey:@"photo"], YES)) return NO;
 

@@ -221,3 +221,7 @@
 "pairing.scan.unavailable" = "此 iPhone 無法使用掃描功能。";
 "pairing.scan.unreachable" = "無法連接相機。請確認兩部 iPhone 連接同一個 Wi-Fi，且舊 iPhone 仍顯示配對碼。";
 "pairing.scan.not_camera" = "此 QR 碼不屬於可連接的 RetroLive 相機。";
+
+"asset.device_library.section" = "此裝置中的照片";
+"asset.device_library.section.note" = "相機裝置相簿中既有的照片，匯入後為一般照片，不含實況。";
+"asset.kind.device_photo" = "裝置相簿照片";

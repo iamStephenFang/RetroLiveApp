@@ -37,6 +37,8 @@
 		A00000000000000000000012 /* RLVHTTPResponse.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* RLVHTTPResponse.m */; };
 		A00000000000000000000013 /* RLVTransferRouter.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* RLVTransferRouter.m */; };
 		A00000000000000000000014 /* RLVTransferService.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* RLVTransferService.m */; };
+		A00000000000000000000045 /* RLVSystemPhotoSource.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000045 /* RLVSystemPhotoSource.m */; };
+		A00000000000000000000046 /* RLVSystemPhotoLibrary.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000046 /* RLVSystemPhotoLibrary.m */; };
 		A00000000000000000000015 /* RLVTransferViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000015 /* RLVTransferViewController.m */; };
 		A00000000000000000000032 /* RLVQRCodePayload.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000032 /* RLVQRCodePayload.m */; };
 		A00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000033 /* RLVQRCodeEncoder.m */; };
@@ -63,6 +65,7 @@
 		A10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		A1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
 		A1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
+		A1000000000000000000000F /* AssetsLibrary.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000F /* AssetsLibrary.framework */; };
 		A30000000000000000000001 /* RetroLiveLegacyIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* RetroLiveLegacyIcon.png */; };
 		A30000000000000000000002 /* RetroLiveLegacyIcon@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* RetroLiveLegacyIcon@2x.png */; };
 		A30000000000000000000003 /* RetroLiveLegacyIcon-Small.png in Resources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000003 /* RetroLiveLegacyIcon-Small.png */; };
@@ -99,6 +102,8 @@
 		B00000000000000000000012 /* RLVHTTPResponse.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* RLVHTTPResponse.m */; };
 		B00000000000000000000013 /* RLVTransferRouter.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* RLVTransferRouter.m */; };
 		B00000000000000000000014 /* RLVTransferService.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* RLVTransferService.m */; };
+		B00000000000000000000045 /* RLVSystemPhotoSource.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000045 /* RLVSystemPhotoSource.m */; };
+		B00000000000000000000046 /* RLVSystemPhotoLibrary.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000046 /* RLVSystemPhotoLibrary.m */; };
 		B00000000000000000000015 /* RLVTransferViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000015 /* RLVTransferViewController.m */; };
 		B00000000000000000000032 /* RLVQRCodePayload.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000032 /* RLVQRCodePayload.m */; };
 		B00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000033 /* RLVQRCodeEncoder.m */; };
@@ -125,6 +130,7 @@
 		B10000000000000000000009 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* CoreLocation.framework */; };
 		B1000000000000000000000A /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* MapKit.framework */; };
 		B1000000000000000000000B /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Accelerate.framework */; };
+		B1000000000000000000000F /* AssetsLibrary.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000F /* AssetsLibrary.framework */; };
 		B1000000000000000000000E /* OpenGLES.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* OpenGLES.framework */; };
 		B1000000000000000000000D /* GLKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000D /* GLKit.framework */; };
 		B1000000000000000000000C /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* CoreImage.framework */; };
@@ -182,6 +188,8 @@
 		F00000000000000000000012 /* RLVHTTPResponse.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVHTTPResponse.m; sourceTree = "<group>"; };
 		F00000000000000000000013 /* RLVTransferRouter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferRouter.m; sourceTree = "<group>"; };
 		F00000000000000000000014 /* RLVTransferService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferService.m; sourceTree = "<group>"; };
+		F00000000000000000000045 /* RLVSystemPhotoSource.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVSystemPhotoSource.m; sourceTree = "<group>"; };
+		F00000000000000000000046 /* RLVSystemPhotoLibrary.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVSystemPhotoLibrary.m; sourceTree = "<group>"; };
 		F00000000000000000000015 /* RLVTransferViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVTransferViewController.m; sourceTree = "<group>"; };
 		F00000000000000000000032 /* RLVQRCodePayload.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVQRCodePayload.m; sourceTree = "<group>"; };
 		F00000000000000000000033 /* RLVQRCodeEncoder.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVQRCodeEncoder.m; sourceTree = "<group>"; };
@@ -208,6 +216,7 @@
 		F10000000000000000000009 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000A /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000B /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
+		F1000000000000000000000F /* AssetsLibrary.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AssetsLibrary.framework; path = System/Library/Frameworks/AssetsLibrary.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000E /* OpenGLES.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGLES.framework; path = System/Library/Frameworks/OpenGLES.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000D /* GLKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GLKit.framework; path = System/Library/Frameworks/GLKit.framework; sourceTree = SDKROOT; };
 		F1000000000000000000000C /* CoreImage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreImage.framework; path = System/Library/Frameworks/CoreImage.framework; sourceTree = SDKROOT; };
@@ -253,6 +262,8 @@
 		F20000000000000000000052 /* RLVReceiveViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVReceiveViewController.h; sourceTree = "<group>"; };
 		F00000000000000000000053 /* RLVRemoteDeviceViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVRemoteDeviceViewController.m; sourceTree = "<group>"; };
 		F20000000000000000000053 /* RLVRemoteDeviceViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVRemoteDeviceViewController.h; sourceTree = "<group>"; };
+		F20000000000000000000045 /* RLVSystemPhotoSource.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVSystemPhotoSource.h; sourceTree = "<group>"; };
+		F20000000000000000000046 /* RLVSystemPhotoLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVSystemPhotoLibrary.h; sourceTree = "<group>"; };
 		F20000000000000000000015 /* RLVLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLayout.h; sourceTree = "<group>"; };
 		F20000000000000000000E02 /* RLVPerformanceTrace.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVPerformanceTrace.h; sourceTree = "<group>"; };
 		F20000000000000000000016 /* RLVLibraryTabBarController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLibraryTabBarController.h; sourceTree = "<group>"; };
@@ -324,6 +335,7 @@
 				A10000000000000000000009 /* CoreLocation.framework in Frameworks */,
 				A1000000000000000000000A /* MapKit.framework in Frameworks */,
 				A1000000000000000000000B /* Accelerate.framework in Frameworks */,
+				A1000000000000000000000F /* AssetsLibrary.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -345,6 +357,7 @@
 				B1000000000000000000000E /* OpenGLES.framework in Frameworks */,
 				B1000000000000000000000D /* GLKit.framework in Frameworks */,
 				B1000000000000000000000C /* CoreImage.framework in Frameworks */,
+				B1000000000000000000000F /* AssetsLibrary.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -391,6 +404,7 @@
 				F10000000000000000000009 /* CoreLocation.framework */,
 				F1000000000000000000000A /* MapKit.framework */,
 				F1000000000000000000000B /* Accelerate.framework */,
+				F1000000000000000000000F /* AssetsLibrary.framework */,
 				F1000000000000000000000E /* OpenGLES.framework */,
 				F1000000000000000000000D /* GLKit.framework */,
 				F1000000000000000000000C /* CoreImage.framework */,
@@ -596,6 +610,10 @@
 				F00000000000000000000052 /* RLVReceiveViewController.m */,
 				F20000000000000000000053 /* RLVRemoteDeviceViewController.h */,
 				F00000000000000000000053 /* RLVRemoteDeviceViewController.m */,
+				F20000000000000000000045 /* RLVSystemPhotoSource.h */,
+				F00000000000000000000045 /* RLVSystemPhotoSource.m */,
+				F20000000000000000000046 /* RLVSystemPhotoLibrary.h */,
+				F00000000000000000000046 /* RLVSystemPhotoLibrary.m */,
 			);
 			path = Transfer;
 			sourceTree = "<group>";
@@ -816,6 +834,8 @@
 				A00000000000000000000012 /* RLVHTTPResponse.m in Sources */,
 				A00000000000000000000013 /* RLVTransferRouter.m in Sources */,
 				A00000000000000000000014 /* RLVTransferService.m in Sources */,
+				A00000000000000000000045 /* RLVSystemPhotoSource.m in Sources */,
+				A00000000000000000000046 /* RLVSystemPhotoLibrary.m in Sources */,
 				A00000000000000000000015 /* RLVTransferViewController.m in Sources */,
 				A00000000000000000000032 /* RLVQRCodePayload.m in Sources */,
 				A00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */,
@@ -868,6 +888,8 @@
 				B00000000000000000000012 /* RLVHTTPResponse.m in Sources */,
 				B00000000000000000000013 /* RLVTransferRouter.m in Sources */,
 				B00000000000000000000014 /* RLVTransferService.m in Sources */,
+				B00000000000000000000045 /* RLVSystemPhotoSource.m in Sources */,
+				B00000000000000000000046 /* RLVSystemPhotoLibrary.m in Sources */,
 				B00000000000000000000015 /* RLVTransferViewController.m in Sources */,
 				B00000000000000000000032 /* RLVQRCodePayload.m in Sources */,
 				B00000000000000000000033 /* RLVQRCodeEncoder.m in Sources */,

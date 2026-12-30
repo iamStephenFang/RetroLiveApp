@@ -68,7 +68,10 @@ enum FramingGeometry {
         _ aspectRatio: ManifestV1.AspectRatio,
         for size: CGSize
     ) -> CGFloat {
-        size.width >= size.height
+        if aspectRatio == .original {
+            return size.height > 0 ? size.width / size.height : 1.0
+        }
+        return size.width >= size.height
             ? aspectRatio.landscapeValue
             : 1.0 / aspectRatio.landscapeValue
     }
@@ -89,6 +92,7 @@ enum FramingGeometry {
         motionSize: CGSize?,
         aspectRatio: ManifestV1.AspectRatio
     ) -> CGRect {
+        if aspectRatio == .original { return bounds }
         var aperture = bounds
         if let motionSize, motionSize.width > 0, motionSize.height > 0 {
             aperture = centeredCrop(in: bounds, ratio: motionSize.width / motionSize.height)

@@ -32,6 +32,7 @@
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSCameraUsageDescription</key><string>RetroLive uses the camera to capture local photo assets.</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>RetroLive reads photos already on this device only when the experimental Device Photo Transfer switch is on, so they can be shared with your paired device.</string>
     <key>NSLocationUsageDescription</key><string>RetroLive uses your location to record where photos are taken.</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>RetroLive uses your location to record where photos are taken.</string>
     <key>NSMicrophoneUsageDescription</key><string>RetroLive uses the microphone to include sound with motion photos.</string>

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "assetId": "6C0F2D5A-9A4E-5F6B-8C2D-4E7A1B3C9D02",
+  "createdAt": "2025-07-14T09:30:05.250Z",
+  "orientation": 1,
+  "aspectRatio": "original",
+  "deviceModelIdentifier": "iPhone4,1",
+  "photo": {
+    "width": 3264,
+    "height": 2448,
+    "byteLength": 3129440,
+    "sha256": "c13e12a7f30e2a6f3a6b1ecfa8f4c6e21f5a8e5f8e46a0e4c2d3f5a6b7c8d9ed"
+  },
+  "thumbnail": {
+    "byteLength": 42117,
+    "sha256": "b2d4f6a8c0e2f4a6b8c0d2e4f6a8c0d2e4f6a8c0d2e4f6a8c0d2e4f6a8c0d2e4"
+  }
+}

@@ -36,12 +36,15 @@ struct ManifestV1: Codable, Equatable, Sendable {
         case fourThree = "4:3"
         case square = "1:1"
         case sixteenNine = "16:9"
+        /// Uncropped device library photo; keeps the source image's own proportions.
+        case original = "original"
 
         var landscapeValue: CGFloat {
             switch self {
             case .fourThree: 4.0 / 3.0
             case .square: 1.0
             case .sixteenNine: 16.0 / 9.0
+            case .original: 1.0
             }
         }
     }
