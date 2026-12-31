@@ -298,7 +298,7 @@ struct ContentView: View {
         .background(RetroPalette.canvas.ignoresSafeArea())
         .navigationTitle(model.selectionMode ? L10n.format("batch.selected_count", model.selectedCount) : "")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(model.selectionMode ? .hidden : .automatic, for: .tabBar)
+        .toolbar(model.connectionState == .connected ? .hidden : .automatic, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.deviceInfo != nil {
@@ -357,6 +357,7 @@ struct ContentView: View {
 
     private var deviceList: some View {
         let cameras = model.cameras
+        let sections = CameraListEntry.sections(cameras, isRemembered: model.isRemembered)
         return Group {
             if cameras.isEmpty {
                 GeometryReader { geometry in
@@ -368,8 +369,8 @@ struct ContentView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
-                        cameraSection(cameras.filter { $0.bonjourName != nil }, title: "device.nearby")
-                        cameraSection(cameras.filter { $0.bonjourName == nil }, title: "device.saved_routes")
+                        cameraSection(sections.nearby, title: "device.nearby")
+                        cameraSection(sections.saved, title: "device.saved_routes")
                     }
                     .padding(20)
                     .frame(maxWidth: 640)
@@ -385,18 +386,34 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func cameraSection(_ cameras: [DiscoveredCamera], title: String) -> some View {
+    private func cameraSection(_ cameras: [CameraListEntry], title: String) -> some View {
         if !cameras.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.text(title))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(RetroPalette.secondaryInk)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(cameras) { camera in
-                    if camera.id != cameras.first?.id {
+                ForEach(cameras) { entry in
+                    if entry.id != cameras.first?.id {
                         Divider().padding(.leading, 58)
                     }
-                    deviceRow(camera)
+                    if !entry.alternatives.isEmpty {
+                        DisclosureGroup {
+                            ForEach([entry.camera] + entry.alternatives) { camera in
+                                deviceRow(camera)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(entry.camera.name).font(.headline)
+                                Text(L10n.format("device.address_count", entry.alternatives.count + 1))
+                                    .font(.caption)
+                                    .foregroundStyle(RetroPalette.secondaryInk)
+                            }
+                            .padding(.vertical, 12)
+                        }
+                    } else {
+                        deviceRow(entry.camera)
+                    }
                 }
             }
         }
@@ -511,11 +528,17 @@ struct ContentView: View {
                         }
                     }
 
-                    Text(verbatim: camera.endpointDescription)
-                        .font(.caption)
-                        .foregroundStyle(RetroPalette.secondaryInk)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: 6) {
+                        if remembered && camera.bonjourName != nil {
+                            Text(L10n.text("device.discovered"))
+                                .foregroundStyle(.green)
+                        }
+                        Text(verbatim: camera.endpointDescription)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(RetroPalette.secondaryInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 }
 
                 Spacer(minLength: 8)
@@ -715,7 +738,11 @@ struct ContentView: View {
             assetDays = AssetDay.sections(for: cameraAssets)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !model.visibleQueueItems.isEmpty {
+            if model.selectionMode {
+                if model.selectedCount > 0 {
+                    selectionStrip
+                }
+            } else if !model.visibleQueueItems.isEmpty {
                 queueBar(model.visibleQueueItems)
             }
         }
@@ -800,6 +827,32 @@ struct ContentView: View {
                 }
             }
             return days
+        }
+    }
+
+    private var selectionStrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 6) {
+                    ForEach(model.selectedAssets) { asset in
+                        RetroPalette.surface
+                            .frame(width: 54, height: 54)
+                            .overlay { remoteThumbnail(asset) }
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .accessibilityLabel(formattedDate(asset.createdAt))
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: 54)
+            .padding(.vertical, 8)
+            .background(.regularMaterial)
+            .onChange(of: model.selectedAssetIds) { previous, current in
+                guard current.count == previous.count + 1,
+                      let added = current.subtracting(previous).first else { return }
+                proxy.scrollTo(added, anchor: .center)
+            }
         }
     }
 
@@ -946,7 +999,7 @@ struct ContentView: View {
         } label: {
             RetroPalette.surface
                 .aspectRatio(1, contentMode: .fit)
-                .overlay { assetThumbnail(asset) }
+                .overlay { remoteThumbnail(asset) }
                 .overlay(alignment: .top) {
                     HStack(alignment: .top) {
                         if asset.isDeviceLibraryPhoto {
@@ -1000,9 +1053,6 @@ struct ContentView: View {
                 ? L10n.text(isSelected ? "batch.deselect_item" : "batch.select_item")
                 : L10n.text("preview.open")
         )
-        .task(id: "\(model.thumbnailRevision):\(asset.assetId)") {
-            await model.loadThumbnail(for: asset)
-        }
     }
 
     private func openPreview(_ asset: CameraAssetSummary, state: ImporterAssetState) {
@@ -1022,6 +1072,13 @@ struct ContentView: View {
         } else {
             previewAsset = asset
         }
+    }
+
+    private func remoteThumbnail(_ asset: CameraAssetSummary) -> some View {
+        assetThumbnail(asset)
+            .task(id: "\(model.thumbnailRevision):\(asset.assetId)") {
+                await model.loadThumbnail(for: asset)
+            }
     }
 
     private func assetThumbnail(_ asset: CameraAssetSummary) -> some View {

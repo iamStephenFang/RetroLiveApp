@@ -43,8 +43,8 @@ and icon and no searchable field. The exact system tab role used to achieve it
 is an implementation detail that may adapt to platform behavior; if a system
 update makes the workaround impossible, falling back to the platform's ordinary
 tab order is acceptable and should be recorded in the implementation notes.
-Native tab visibility continues to apply in asset previews and batch selection
-mode.
+Hide the tab bar throughout the connected camera grid, including batch selection,
+and in asset previews. Restore the tabs on return to the device list.
 Earlier systems retain the ordinary Devices, Library, Settings tab order.
 
 The importer supports portrait and landscape orientations on iPhone so it fills
@@ -67,7 +67,8 @@ icon-and-title labels so they remain available in the vertical bar on the
 iPhone Duo outer display. The number of selected assets stays visible even
 when toolbar buttons show only icons.
 
-Preview navigation stacks a localized day above the time. Identify an import
+Preview navigation stacks a localized day above the time. On iOS 26 and later,
+center both lines in one Liquid Glass capsule as the user pages. Identify an import
 date used in place of a missing capture date. For imported photos the info
 button or an upward swipe on fitted media opens details below the photo.
 Paging updates both together. The selected info button or a downward swipe
@@ -98,8 +99,14 @@ Importer clears the record only after Photos confirms deletion.
 Show the connection diagram when discovery is empty. Follow the
 [QR pairing entry points](qr-code-pairing.md#entry-point).
 Keep camera name and host:port on two lines, with the remembered mark beside
-the name. Distinguish saved routes from nearby services.
-Show one row per known camera. Prefer a live Bonjour service over its saved
+the name. List marked cameras under saved addresses even while discoverable.
+Reserve nearby devices for live services without a remembered mark.
+Mark a saved route as discovered only while its Bonjour service is present.
+When several saved addresses share a display name and have no live service,
+show the name once with an expandable address count. Expanding must expose
+each endpoint for independent connection. Keep live services individually
+selectable even when names match. Grouping never changes pairing records.
+Prefer a live Bonjour service over its saved
 address. Its hostname and resolved IPv4 addresses on the advertised port are
 alternate routes to the same service. Ignore hostname case and a final DNS dot.
 Keep the saved route available when discovery stops or the service disappears.
@@ -119,10 +126,18 @@ show one unmarked route and resolve the ID on selection. If the camera reports
 an unfamiliar ID, require pairing and retain the previous camera's record.
 Pairing with remembering disabled clears only the confirmed device's entries.
 
+When a remembered camera restarts sharing, one selection should reconnect
+without showing the code field. Refresh an empty pairing list on selection.
+Recheck an unavailable saved record before asking for a code. If the
+credential store remains unreadable, offer retry or manual pairing and
+preserve the record. Discard pending retries
+when the user leaves or switches cameras.
+
 Before automatic reconnect, request health without authorization. If the
 reported ID belongs to another remembered camera, use that camera's pairing
 and update only its route after successful verification. When health omits
-the ID, require a new code and keep the saved records. Never send a saved
+the ID, require a new code immediately without repeating the health request
+and keep the saved records. Never send a saved
 temporary session based on an address or service name alone.
 
 ### Technical design
@@ -323,6 +338,11 @@ notImported -> assembling -> ready -> submitting -> imported
   above the grid and model and OS accessible from the device menu. A compact
   bottom queue summary must surface failures and uncertain results and open
   the full queue with pause, resume, cancellation, retry and cleanup controls.
+  During selection, replace the queue summary with a horizontally scrollable
+  strip above the batch actions. Show only selected photos in import order.
+  Reveal each newly checked photo and remove deselected photos immediately.
+  Hide the empty strip. Import submits the entire selection, including photos
+  scrolled out of view. Cancelling selection restores any existing queue summary.
 - Keep the main-grid selection control in the trailing navigation area. A preview
   repeats the selection control in its trailing toolbar and keeps import as a
   separate bottom action.

@@ -203,6 +203,10 @@ final class ImporterViewModel: ObservableObject {
 
     var selectedCount: Int { selectedAssetIds.count }
 
+    var selectedAssets: [CameraAssetSummary] {
+        assets.filter { selectedAssetIds.contains($0.assetId) }
+    }
+
     var isPairingRetryDisabled: Bool {
         guard let pairingRetryAvailableAt else { return false }
         return pairingRetryAvailableAt > Date()
@@ -241,8 +245,7 @@ final class ImporterViewModel: ObservableObject {
         loadingThumbnailIds.removeAll()
         failedThumbnailIds.removeAll()
         assetAspectRatios = [:]
-        selectionMode = false
-        selectedAssetIds = []
+        setSelectionMode(false)
         pairingErrorMessage = nil
         pairingRetryAvailableAt = nil
         lastAttemptedPairingCode = nil
@@ -250,9 +253,7 @@ final class ImporterViewModel: ObservableObject {
         api = client
         isPairing = false
         selectedDeviceId = nil
-        // Addresses can move or be reused. Only /health selects the saved identity.
-        let canRestore = rememberedDevices.contains(where: \.canReconnectWithoutPairingCode)
-        if restoringRememberedSession && canRestore {
+        if restoringRememberedSession {
             restoreRememberedSession(for: camera, api: client)
         } else {
             connectionState = .pairing
@@ -568,6 +569,9 @@ final class ImporterViewModel: ObservableObject {
             let loaded = try await api.allAssets()
             guard generation == connectionGeneration, self.api === api else { return }
             assets = loaded
+            if !selectedAssetIds.isEmpty {
+                selectedAssetIds.formIntersection(loaded.map(\.assetId))
+            }
             // The list has no edit version. An explicit reload must also refresh
             // visible cells whose IDs did not change.
             thumbnailImages.removeAll()
@@ -623,8 +627,7 @@ final class ImporterViewModel: ObservableObject {
     }
 
     func startSelectedImports() {
-        let selected = assets.filter { selectedAssetIds.contains($0.assetId) }
-        enqueueAfterPreflight(selected)
+        enqueueAfterPreflight(selectedAssets)
     }
 
     func importAsset(_ summary: CameraAssetSummary) {
@@ -664,8 +667,7 @@ final class ImporterViewModel: ObservableObject {
                     }
                 }
                 guard !runnable.isEmpty else {
-                    selectedAssetIds = []
-                    selectionMode = false
+                    setSelectionMode(false)
                     return
                 }
                 var manifests: [ManifestV1] = []
@@ -704,8 +706,7 @@ final class ImporterViewModel: ObservableObject {
                     throw error
                 }
                 pendingQueuePersistenceItemIds.subtract(newItemIds)
-                selectedAssetIds = []
-                selectionMode = false
+                setSelectionMode(false)
                 overlayQueueStates()
                 startQueueIfPossible()
             } catch { errorMessage = error.localizedDescription }
@@ -1377,9 +1378,13 @@ final class ImporterViewModel: ObservableObject {
         }
     }
 
+    private func loadRememberedDevices() throws {
+        rememberedDevices = RememberedDeviceRecord.preferred(try rememberedDeviceStore.records())
+    }
+
     func refreshRememberedDevices() {
         do {
-            rememberedDevices = RememberedDeviceRecord.preferred(try rememberedDeviceStore.records())
+            try loadRememberedDevices()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1449,8 +1454,7 @@ final class ImporterViewModel: ObservableObject {
         assetAspectRatios = [:]
         loadingThumbnailIds = []
         failedThumbnailIds = []
-        selectedAssetIds = []
-        selectionMode = false
+        setSelectionMode(false)
         pairingCode = ""
         pairingErrorMessage = nil
         pairingRetryAvailableAt = nil
@@ -1475,12 +1479,33 @@ final class ImporterViewModel: ObservableObject {
         for camera: DiscoveredCamera,
         api: CameraAPIClient
     ) {
+        // The discovery snapshot can be stale. Only /health selects the saved identity.
+        do {
+            try loadRememberedDevices()
+        } catch {
+            connectionState = .reconnectFailed
+            return
+        }
+        guard rememberedDevices.contains(where: \.canReconnectWithoutPairingCode) else {
+            connectionState = .pairing
+            return
+        }
         let generation = connectionGeneration
         connectionState = .restoring
         Task { [weak self] in
             guard let self else { return }
             await self.performRememberedRestore(for: camera, api: api, generation: generation)
         }
+    }
+
+    /// A single account lookup can miss a usable entry. Re-read the store by
+    /// identity, never using a token from the discovery snapshot as a fallback.
+    private func reconnectRecord(for saved: RememberedDeviceRecord) throws -> RememberedDeviceRecord? {
+        if let current = rememberedDeviceStore.record(for: saved.serviceName) {
+            return current.deviceId == saved.deviceId ? current : nil
+        }
+        try loadRememberedDevices()
+        return rememberedDevices.first { $0.deviceId == saved.deviceId && $0.canReconnectWithoutPairingCode }
     }
 
     private func performRememberedRestore(
@@ -1496,8 +1521,7 @@ final class ImporterViewModel: ObservableObject {
             selectedDeviceId = health.deviceId
             guard let deviceId = health.deviceId,
                   let saved = rememberedDevices.first(where: { $0.deviceId == deviceId }),
-                  let record = rememberedDeviceStore.record(for: saved.serviceName),
-                  record.deviceId == deviceId else {
+                  let record = try reconnectRecord(for: saved) else {
                 connectionState = .pairing
                 return
             }
@@ -1523,7 +1547,7 @@ final class ImporterViewModel: ObservableObject {
                 return
             }
             guard info.deviceId == record.deviceId,
-                  rememberedDeviceStore.record(for: record.serviceName) == record else {
+                  try reconnectRecord(for: record) == record else {
                 selectedDeviceId = nil
                 await api.disconnect()
                 guard generation == connectionGeneration, self.api === api else { return }

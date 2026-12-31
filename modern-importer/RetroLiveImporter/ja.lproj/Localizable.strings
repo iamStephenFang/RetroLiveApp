@@ -6,6 +6,8 @@
 "error.operation_failed" = "操作に失敗しました";
 "app.title" = "RetroLive Importer";
 "device.saved_routes" = "保存済みのアドレス";
+"device.address_count" = "保存済みのアドレス %d 件";
+"device.discovered" = "検出済み";
 "device.nearby" = "近くのカメラ";
 "device.none.title" = "RetroLiveカメラに接続";
 "device.none.description" = "両方のiPhoneが同じWi-Fiに接続されていることを確認してください。";

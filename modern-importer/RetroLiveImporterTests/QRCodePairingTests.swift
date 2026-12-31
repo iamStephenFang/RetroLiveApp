@@ -54,7 +54,13 @@ private final class QRRequestLog: @unchecked Sendable {
 private final class InMemoryRememberedDeviceStore: RememberedDeviceStoring {
     var storage: [String: RememberedDeviceRecord] = [:]
 
+    var recordsUnavailable = false
+    var unavailableRecordReads: Set<Int> = []
+    private var readCount = 0
+
     func record(for serviceName: String) -> RememberedDeviceRecord? {
+        readCount += 1
+        if unavailableRecordReads.contains(readCount) { return nil }
         guard let record = storage[serviceName], record.canReconnectWithoutPairingCode else {
             return nil
         }
@@ -62,7 +68,8 @@ private final class InMemoryRememberedDeviceStore: RememberedDeviceStoring {
     }
 
     func records() throws -> [RememberedDeviceRecord] {
-        Array(storage.values)
+        if recordsUnavailable { throw RememberedDeviceStoreError.keychain(-25308) }
+        return Array(storage.values)
     }
 
     func save(_ record: RememberedDeviceRecord) throws {
@@ -546,6 +553,24 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertEqual(rows.map(\.endpointDescription), ["phone.local:8080", "phone.local:8181"])
     }
 
+    func testOneSenderAndTwoSameNamedSavedRoutesKeepBothChoices() {
+        let sender = DiscoveredCamera(
+            id: "sender", name: "4S", host: "sender.local.", port: 8080, bonjourName: "RetroLive-AAAA"
+        )
+        let ip = DiscoveredCamera(id: "ip", name: "Phone", host: "192.168.1.12", port: 8080)
+        let dns = DiscoveredCamera(id: "dns", name: "Phone", host: "phone.local", port: 8080)
+        let sections = CameraListEntry.sections([sender, ip, dns]) { _ in true }
+        XCTAssertTrue(sections.nearby.isEmpty)
+        XCTAssertEqual(sections.saved.map(\.camera), [sender, ip])
+        XCTAssertEqual(sections.saved.last?.alternatives, [dns])
+
+        let other = DiscoveredCamera(
+            id: "other", name: "4S", host: "other.local.", port: 8080, bonjourName: "RetroLive-BBBB"
+        )
+        let live = CameraListEntry.sections([sender, other]) { _ in true }
+        XCTAssertEqual(live.saved.map(\.camera), [sender, other])
+    }
+
     func testSameDisplayNameAndReusedAddressesDoNotMergeIdentities() throws {
         let first = makeStoredRecord(deviceId: deviceId)
         let second = RememberedDeviceRecord(
@@ -830,6 +855,97 @@ final class QRCodePairingTests: XCTestCase {
         XCTAssertTrue(needsCode)
         XCTAssertEqual(log.entries().map(\.path), ["/api/v1/health", "/api/v1/health"])
         XCTAssertEqual(store.storage[saved.serviceName], saved)
+    }
+
+    func testUnavailableKeychainOffersRetryWithoutRequiringNewCode() async throws {
+        let log = QRRequestLog()
+        let store = InMemoryRememberedDeviceStore()
+        let saved = makeStoredRecord(deviceId: deviceId)
+        try store.save(saved)
+        let model = try reconnectEnvironment(store: store, log: log).model
+        store.recordsUnavailable = true
+        model.select(try XCTUnwrap(model.cameras.first))
+        XCTAssertEqual(model.connectionState, .reconnectFailed)
+        XCTAssertTrue(log.entries().isEmpty)
+        XCTAssertEqual(store.storage[saved.serviceName], saved)
+        store.recordsUnavailable = false
+        model.retryRestoreSelectedDevice()
+        let connected = await waitUntil { model.connectionState == .connected }
+        XCTAssertTrue(connected)
+    }
+
+    func testMissingIdentityRequiresPairingWithoutRetryOrCredentials() async throws {
+        let log = QRRequestLog()
+        let store = InMemoryRememberedDeviceStore()
+        let saved = makeStoredRecord(deviceId: deviceId)
+        try store.save(saved)
+        let model = try makeEnvironment(store: store, log: log) { request in
+            XCTAssertEqual(request.url?.lastPathComponent, "health")
+            return Self.response(request, status: 200, json: Self.healthJSON())
+        }.model
+        model.select(try XCTUnwrap(model.cameras.first))
+        let pairing = await waitUntil { model.connectionState == .pairing }
+        XCTAssertTrue(pairing)
+        XCTAssertEqual(log.entries().map(\.path), ["/api/v1/health"])
+        XCTAssertTrue(log.entries().allSatisfy { $0.authorization == nil })
+        XCTAssertEqual(store.storage[saved.serviceName], saved)
+    }
+
+    func testSingleTapRecoversWhenSavedRecordIsTemporarilyUnavailable() async throws {
+        for missedRead in [1, 2] {
+            let log = QRRequestLog()
+            let store = InMemoryRememberedDeviceStore()
+            let saved = makeStoredRecord(deviceId: deviceId)
+            try store.save(saved)
+            store.unavailableRecordReads = [missedRead]
+            let model = try reconnectEnvironment(store: store, log: log).model
+            model.select(try XCTUnwrap(model.cameras.first))
+            let completed = await waitUntil { model.connectionState != .restoring }
+            XCTAssertTrue(completed)
+            XCTAssertEqual(model.connectionState, .connected)
+            XCTAssertEqual(log.entries().filter { $0.path.hasSuffix("/session") }.count, 1)
+            XCTAssertEqual(store.storage[saved.serviceName]?.deviceToken, saved.deviceToken)
+        }
+    }
+
+    func testSelectionRefreshesCredentialsMissingFromDiscoverySnapshot() async throws {
+        let store = InMemoryRememberedDeviceStore()
+        let log = QRRequestLog()
+        let model = try reconnectEnvironment(store: store, log: log).model
+        try store.save(makeStoredRecord(deviceId: deviceId))
+        model.select(DiscoveredCamera(id: "live", name: "Camera", host: "192.168.1.12", port: 8080))
+        let completed = await waitUntil { model.connectionState != .restoring }
+        XCTAssertTrue(completed)
+        XCTAssertEqual(model.connectionState, .connected)
+        XCTAssertEqual(log.entries().first?.path, "/api/v1/health")
+    }
+
+    private func reconnectEnvironment(
+        store: InMemoryRememberedDeviceStore, log: QRRequestLog
+    ) throws -> Environment {
+        let deviceId = self.deviceId
+        let token = self.token
+        return try makeEnvironment(store: store, log: log) { request in
+            switch request.url?.lastPathComponent {
+            case "health":
+                var health = Self.healthJSON()
+                health["deviceId"] = deviceId
+                health["challenge"] = String(repeating: "B", count: 64)
+                return Self.response(request, status: 200, json: health)
+            case "session":
+                let data = try XCTUnwrap(log.entries().last?.body)
+                let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                XCTAssertNil(body["pairingCode"])
+                XCTAssertNotNil(body["proof"])
+                return Self.response(request, status: 200, json: ["token": token, "expiresInSeconds": 900])
+            case "device":
+                return Self.response(request, status: 200, json: Self.deviceJSON(deviceId: deviceId))
+            case "assets":
+                return Self.response(request, status: 200, json: ["items": [], "nextCursor": NSNull()])
+            default:
+                throw URLError(.badURL)
+            }
+        }
     }
 
     func testStaleChallengeIsRefreshedOnceWhenReconnecting() async throws {

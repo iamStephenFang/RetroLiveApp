@@ -565,8 +565,42 @@ int main(void)
         RLVAssert([summaryA.assetId isEqualToString:assetA] && !summaryA.hasMotion &&
             [summaryB.assetId isEqualToString:assetB] && summaryB.hasMotion &&
             [summaryC.assetId isEqualToString:assetC] && !summaryC.hasMotion, @"summary order and media flags");
+        RLVAssert(!summaryA.hasThumbnail && summaryB.hasThumbnail && !summaryC.hasThumbnail,
+            @"summary thumbnail availability");
         RLVAssert([summaryA.createdAt isEqualToDate:[RLVManifest dateFromISO8601String:@"2026-08-08T12:00:00.000Z"]],
             @"summary creation date");
+
+        __block NSData *fetchedThumbnail = nil;
+        __block NSError *thumbnailError = nil;
+        __block BOOL thumbnailDone = NO;
+        [client fetchThumbnailWithAssetId:assetB completion:^(NSData *data, NSError *error) {
+            fetchedThumbnail = data;
+            thumbnailError = error;
+            thumbnailDone = YES;
+        }];
+        RLVAssert(RLVRunUntil(^BOOL { return thumbnailDone; }), @"timeout thumbnail fetch");
+        RLVAssert(thumbnailError == nil && [fetchedThumbnail isEqualToData:thumbnailB],
+            @"thumbnail bytes fetched");
+        thumbnailDone = NO; fetchedThumbnail = nil; thumbnailError = nil;
+        [client fetchThumbnailWithAssetId:assetA completion:^(NSData *data, NSError *error) {
+            fetchedThumbnail = data;
+            thumbnailError = error;
+            thumbnailDone = YES;
+        }];
+        RLVAssert(RLVRunUntil(^BOOL { return thumbnailDone; }), @"timeout missing thumbnail");
+        RLVAssert(fetchedThumbnail == nil &&
+            [thumbnailError.domain isEqualToString:RLVTransferClientErrorDomain] &&
+            thumbnailError.code == RLVTransferClientErrorNotFound &&
+            [client hasValidSession], @"missing thumbnail mapped to not found without clearing session");
+        thumbnailDone = NO; thumbnailError = nil;
+        [client fetchThumbnailWithAssetId:@"not-a-uuid" completion:^(NSData *data, NSError *error) {
+            (void)data;
+            thumbnailError = error;
+            thumbnailDone = YES;
+        }];
+        RLVAssert(RLVRunUntil(^BOOL { return thumbnailDone; }), @"timeout invalid thumbnail request");
+        RLVAssert(thumbnailError.code == RLVTransferClientErrorInvalidRequest,
+            @"invalid thumbnail asset identifier rejected locally");
 
         NSURL *downloadsURL = [baseURL URLByAppendingPathComponent:@"Downloads" isDirectory:YES];
         NSString *downloadErrorDomain = nil;

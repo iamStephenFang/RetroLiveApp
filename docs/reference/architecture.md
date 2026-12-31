@@ -68,8 +68,8 @@ Classic UI (iOS 8) ---/                         -> committed camera assets
 | `RLVTransferRouter` | Authorization, pagination, UUID validation, optional resources, byte ranges, and optional device photo source composition | Socket lifecycle or direct unvalidated path construction |
 | `RLVTransferService` | Listening socket, Bonjour, request parsing, streaming, and per-session device photo source and cache lifecycle | Asset discovery rules |
 | `RLVTransferBrowser` | Bonjour browsing, IPv4 resolution, camera list ordering, and main-thread delegate updates | Pairing, sockets, or asset state |
-| `RLVTransferClient` | Protocol V1 client requests, pagination, response validation, resumable verified downloads, and in-memory bearer session | Listening sockets, UI, or local-library commits |
-| `RLVTransferViewController`, `RLVReceiveViewController`, `RLVRemoteDeviceViewController` | Send/Receive mode selector, sharing controls, discovered-camera list, pairing form, receive progress, retry, and session-expiry return flow | Socket handling, protocol parsing, or asset-store validation |
+| `RLVTransferClient` | Protocol V1 client requests, pagination, response validation, thumbnail fetching, resumable verified downloads, and in-memory bearer session | Listening sockets, UI, or local-library commits |
+| `RLVTransferViewController`, `RLVReceiveViewController`, `RLVRemoteDeviceViewController`, `RLVRemoteAssetPreviewViewController`, `RLVReceiveStyle` | Send/Receive mode selector, sharing controls, discovered-camera card list, pairing card, thumbnail grid with imported and failure states, asset preview, receive progress, retry, and session-expiry return flow | Socket handling, protocol parsing, or asset-store validation |
 | `CameraAPIClient` | API requests, responses, authorization, and pagination | Download-cache commits |
 | `DownloadStore` | Resumable staging, length/hash verification, and immutable cache commits | Assembly output or Photos writes |
 | `LivePhotoAssembler` | Generated paired resources in a separate assembly workspace | Mutation of verified downloads or PhotoKit submission state |

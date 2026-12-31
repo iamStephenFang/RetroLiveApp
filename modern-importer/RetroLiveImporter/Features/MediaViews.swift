@@ -438,7 +438,7 @@ private struct PreviewDateTitle: View {
 
     var body: some View {
         if let date = date ?? importedAt {
-            VStack(spacing: 1) {
+            let title = VStack(spacing: 1) {
                 Text(self.date == nil ? L10n.text("library.preview.info.imported") : dayTitle(date))
                     .font(.subheadline.weight(.semibold))
                 Text(date.formatted(date: self.date == nil ? .numeric : .omitted, time: .shortened))
@@ -448,6 +448,14 @@ private struct PreviewDateTitle: View {
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .accessibilityElement(children: .combine)
+            if #available(iOS 26.0, *) {
+                title
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .glassEffect(.regular, in: Capsule())
+            } else {
+                title
+            }
         }
     }
 

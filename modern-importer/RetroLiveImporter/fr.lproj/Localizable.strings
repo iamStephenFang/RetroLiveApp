@@ -6,6 +6,8 @@
 "error.operation_failed" = "Échec de l’opération";
 "app.title" = "RetroLive Importer";
 "device.saved_routes" = "Adresses enregistrées";
+"device.address_count" = "%d adresses enregistrées";
+"device.discovered" = "Détecté";
 "device.nearby" = "Caméras à proximité";
 "device.none.title" = "Connectez votre caméra RetroLive";
 "device.none.description" = "Assurez-vous que les deux iPhone sont connectés au même réseau Wi-Fi.";

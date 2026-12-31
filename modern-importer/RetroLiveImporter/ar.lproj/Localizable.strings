@@ -6,6 +6,8 @@
 "error.operation_failed" = "فشلت العملية";
 "app.title" = "RetroLive Importer";
 "device.saved_routes" = "العناوين المحفوظة";
+"device.address_count" = "العناوين المحفوظة: %d";
+"device.discovered" = "تم الاكتشاف";
 "device.nearby" = "الكاميرات القريبة";
 "device.none.title" = "اتصل بكاميرا RetroLive";
 "device.none.description" = "تأكد من اتصال جهازي iPhone بشبكة Wi-Fi نفسها.";

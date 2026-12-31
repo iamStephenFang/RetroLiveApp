@@ -30,6 +30,7 @@ typedef NS_ENUM(NSInteger, RLVTransferClientErrorCode) {
 @property (nonatomic, copy, readonly) NSString *assetId;
 @property (nonatomic, strong, readonly) NSDate *createdAt;
 @property (nonatomic, assign, readonly) BOOL hasMotion;
+@property (nonatomic, assign, readonly) BOOL hasThumbnail;
 @end
 
 /// Read-only Protocol v1 client for receiving committed assets from another RetroLive camera.
@@ -49,6 +50,10 @@ typedef NS_ENUM(NSInteger, RLVTransferClientErrorCode) {
 - (void)fetchDeviceInfoWithCompletion:(void (^)(RLVRemoteDeviceInfo *deviceInfo, NSError *error))completion;
 /// Fetches every committed asset summary across all cursor pages.
 - (void)fetchAssetSummariesWithCompletion:(void (^)(NSArray *summaries, NSError *error))completion;
+/// Downloads one asset's thumbnail JPEG (maximum 2 MiB) for display only.
+/// The request is serialized with every other request on the client's private queue.
+- (void)fetchThumbnailWithAssetId:(NSString *)assetId
+                       completion:(void (^)(NSData *thumbnailData, NSError *error))completion;
 /// Downloads and verifies the manifest, photo, and optional motion/thumbnail resources for one asset.
 /// Files are staged beneath `directoryURL/{assetId}`; partially transferred resources are kept for
 /// range resumption on connection failures and discarded when verification fails.

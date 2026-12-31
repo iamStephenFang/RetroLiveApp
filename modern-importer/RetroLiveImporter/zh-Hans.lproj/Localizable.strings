@@ -6,6 +6,8 @@
 "error.operation_failed" = "操作失败";
 "app.title" = "RetroLive Importer";
 "device.saved_routes" = "已保存的地址";
+"device.address_count" = "%d 个已保存地址";
+"device.discovered" = "已发现";
 "device.nearby" = "附近的设备";
 "device.none.title" = "连接你的 RetroLive 相机";
 "device.none.description" = "请确保两部 iPhone 连接到同一个 Wi-Fi 网络。";

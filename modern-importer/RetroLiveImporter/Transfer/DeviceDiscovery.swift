@@ -54,6 +54,35 @@ extension DiscoveredCamera {
     }
 }
 
+/// Group saved routes for display only. Each address still selects its own camera.
+struct CameraListEntry: Identifiable {
+    let camera: DiscoveredCamera
+    var id: String { camera.id }
+    var alternatives: [DiscoveredCamera] = []
+
+    static func sections(_ cameras: [DiscoveredCamera], isRemembered: (DiscoveredCamera) -> Bool)
+        -> (nearby: [Self], saved: [Self]) {
+        var nearby: [Self] = []
+        var saved: [Self] = []
+        var historyByName: [String: Int] = [:]
+        for camera in cameras {
+            if camera.bonjourName != nil {
+                if isRemembered(camera) {
+                    saved.append(Self(camera: camera))
+                } else {
+                    nearby.append(Self(camera: camera))
+                }
+            } else if let index = historyByName[camera.name] {
+                saved[index].alternatives.append(camera)
+            } else {
+                historyByName[camera.name] = saved.count
+                saved.append(Self(camera: camera))
+            }
+        }
+        return (nearby, saved)
+    }
+}
+
 @MainActor
 final class DeviceDiscovery: NSObject, ObservableObject {
     @Published private(set) var cameras: [DiscoveredCamera] = []

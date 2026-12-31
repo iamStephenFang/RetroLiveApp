@@ -445,6 +445,7 @@ static id RLVTransferJSONObjectFromData(NSData *data, NSError **error)
 @property (nonatomic, copy, readwrite) NSString *assetId;
 @property (nonatomic, strong, readwrite) NSDate *createdAt;
 @property (nonatomic, assign, readwrite) BOOL hasMotion;
+@property (nonatomic, assign, readwrite) BOOL hasThumbnail;
 @end
 
 static RLVRemoteDeviceInfo *RLVTransferParseDeviceInfo(NSData *data, NSError **error)
@@ -517,6 +518,7 @@ static RLVRemoteAssetSummary *RLVTransferParseAssetSummary(id value, NSError **e
     summary.assetId = assetId;
     summary.createdAt = date;
     summary.hasMotion = hasMotion ? [hasMotion boolValue] : NO;
+    summary.hasThumbnail = [thumbnailURL isKindOfClass:[NSString class]];
     return summary;
 }
 
@@ -533,6 +535,7 @@ static RLVRemoteAssetSummary *RLVTransferParseAssetSummary(id value, NSError **e
 @synthesize assetId = _assetId;
 @synthesize createdAt = _createdAt;
 @synthesize hasMotion = _hasMotion;
+@synthesize hasThumbnail = _hasThumbnail;
 @end
 
 @interface RLVTransferClient () {
@@ -746,6 +749,45 @@ static RLVRemoteAssetSummary *RLVTransferParseAssetSummary(id value, NSError **e
             error.code == RLVTransferClientErrorUnauthorized) [self clearSession];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (completion) completion(result, error);
+        });
+    });
+}
+
+- (void)fetchThumbnailWithAssetId:(NSString *)assetId
+                       completion:(void (^)(NSData *thumbnailData, NSError *error))completion
+{
+    if (!RLVTransferIsUUIDString(assetId)) {
+        NSError *error = RLVTransferClientError(RLVTransferClientErrorInvalidRequest,
+            @"transfer.client.error.invalid_request");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion(nil, error);
+        });
+        return;
+    }
+    dispatch_async(_queue, ^{
+        NSError *error = nil;
+        NSData *thumbnail = nil;
+        NSString *authorization = [self authorizationValueWithError:&error];
+        if (authorization) {
+            NSInteger status = 0;
+            NSString *path = [NSString stringWithFormat:@"/api/v1/assets/%@/thumbnail", assetId];
+            NSData *response = RLVTransferPerformRequest(self.host, self.port, @"GET", path,
+                [NSDictionary dictionaryWithObject:authorization forKey:@"Authorization"], nil,
+                &status, &error);
+            if (response) {
+                if (status == 200) {
+                    if ([response length] > 0) thumbnail = response;
+                    else error = RLVTransferClientInvalidResponseError();
+                } else {
+                    error = RLVTransferClientErrorForHTTPStatus(status);
+                }
+            }
+        }
+        if (!error && !thumbnail) error = RLVTransferClientInvalidResponseError();
+        if ([error.domain isEqualToString:RLVTransferClientErrorDomain] &&
+            error.code == RLVTransferClientErrorUnauthorized) [self clearSession];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion(thumbnail, error);
         });
     });
 }

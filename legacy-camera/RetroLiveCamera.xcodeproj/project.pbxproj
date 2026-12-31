@@ -46,6 +46,8 @@
 		A00000000000000000000051 /* RLVTransferBrowser.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000051 /* RLVTransferBrowser.m */; };
 		A00000000000000000000052 /* RLVReceiveViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000052 /* RLVReceiveViewController.m */; };
 		A00000000000000000000053 /* RLVRemoteDeviceViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000053 /* RLVRemoteDeviceViewController.m */; };
+		A00000000000000000000054 /* RLVReceiveStyle.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000054 /* RLVReceiveStyle.m */; };
+		A00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m */; };
 		A00000000000000000000016 /* RLVLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000016 /* RLVLayout.m */; };
 		A00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000E01 /* RLVPerformanceTrace.m */; };
 		A00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* RLVLibraryTabBarController.m */; };
@@ -111,6 +113,8 @@
 		B00000000000000000000051 /* RLVTransferBrowser.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000051 /* RLVTransferBrowser.m */; };
 		B00000000000000000000052 /* RLVReceiveViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000052 /* RLVReceiveViewController.m */; };
 		B00000000000000000000053 /* RLVRemoteDeviceViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000053 /* RLVRemoteDeviceViewController.m */; };
+		B00000000000000000000054 /* RLVReceiveStyle.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000054 /* RLVReceiveStyle.m */; };
+		B00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m */; };
 		B00000000000000000000016 /* RLVLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000016 /* RLVLayout.m */; };
 		B00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000E01 /* RLVPerformanceTrace.m */; };
 		B00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* RLVLibraryTabBarController.m */; };
@@ -262,6 +266,10 @@
 		F20000000000000000000052 /* RLVReceiveViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVReceiveViewController.h; sourceTree = "<group>"; };
 		F00000000000000000000053 /* RLVRemoteDeviceViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVRemoteDeviceViewController.m; sourceTree = "<group>"; };
 		F20000000000000000000053 /* RLVRemoteDeviceViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVRemoteDeviceViewController.h; sourceTree = "<group>"; };
+		F00000000000000000000054 /* RLVReceiveStyle.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVReceiveStyle.m; sourceTree = "<group>"; };
+		F20000000000000000000054 /* RLVReceiveStyle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVReceiveStyle.h; sourceTree = "<group>"; };
+		F00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RLVRemoteAssetPreviewViewController.m; sourceTree = "<group>"; };
+		F20000000000000000000055 /* RLVRemoteAssetPreviewViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVRemoteAssetPreviewViewController.h; sourceTree = "<group>"; };
 		F20000000000000000000045 /* RLVSystemPhotoSource.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVSystemPhotoSource.h; sourceTree = "<group>"; };
 		F20000000000000000000046 /* RLVSystemPhotoLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVSystemPhotoLibrary.h; sourceTree = "<group>"; };
 		F20000000000000000000015 /* RLVLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLVLayout.h; sourceTree = "<group>"; };
@@ -610,6 +618,10 @@
 				F00000000000000000000052 /* RLVReceiveViewController.m */,
 				F20000000000000000000053 /* RLVRemoteDeviceViewController.h */,
 				F00000000000000000000053 /* RLVRemoteDeviceViewController.m */,
+				F20000000000000000000054 /* RLVReceiveStyle.h */,
+				F00000000000000000000054 /* RLVReceiveStyle.m */,
+				F20000000000000000000055 /* RLVRemoteAssetPreviewViewController.h */,
+				F00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m */,
 				F20000000000000000000045 /* RLVSystemPhotoSource.h */,
 				F00000000000000000000045 /* RLVSystemPhotoSource.m */,
 				F20000000000000000000046 /* RLVSystemPhotoLibrary.h */,
@@ -843,6 +855,8 @@
 				A00000000000000000000051 /* RLVTransferBrowser.m in Sources */,
 				A00000000000000000000052 /* RLVReceiveViewController.m in Sources */,
 				A00000000000000000000053 /* RLVRemoteDeviceViewController.m in Sources */,
+				A00000000000000000000054 /* RLVReceiveStyle.m in Sources */,
+				A00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m in Sources */,
 				A00000000000000000000016 /* RLVLayout.m in Sources */,
 				A00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */,
 				A00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */,
@@ -897,6 +911,8 @@
 				B00000000000000000000051 /* RLVTransferBrowser.m in Sources */,
 				B00000000000000000000052 /* RLVReceiveViewController.m in Sources */,
 				B00000000000000000000053 /* RLVRemoteDeviceViewController.m in Sources */,
+				B00000000000000000000054 /* RLVReceiveStyle.m in Sources */,
+				B00000000000000000000055 /* RLVRemoteAssetPreviewViewController.m in Sources */,
 				B00000000000000000000016 /* RLVLayout.m in Sources */,
 				B00000000000000000000E01 /* RLVPerformanceTrace.m in Sources */,
 				B00000000000000000000017 /* RLVLibraryTabBarController.m in Sources */,
